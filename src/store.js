@@ -1,69 +1,149 @@
 import { makeSeed, emptyState } from './seed.js';
-import { uid, iso } from './lib.js';
+import { uid, iso, DAY, fill } from './lib.js';
 
 // Data lives in this browser for now. The next phase swaps this file for a real
 // database (Supabase) so data syncs across devices and agents.
-const KEY = 'groundwork:v1';
-
+const KEY = 'groundwork:v2';
 export function loadState() {
-  try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s.version === 2) return s; } } catch (e) {}
   return makeSeed();
 }
 export function saveState(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
 
-const TOUCH = ['call', 'text', 'email', 'meeting'];
-const act = (contactId, type, body) => ({ id: uid('a'), contactId, type, body, at: iso(Date.now()) });
+const COMM = ['call', 'text', 'email', 'appt'];
+export const act = (contactId, type, body, x = {}) => ({ id: uid('a'), contactId, type, body, at: iso(Date.now()), by: 'u1', ...x });
+const mapC = (s, id, f) => ({ ...s, contacts: s.contacts.map((c) => (c.id === id ? f(c) : c)) });
+
+function addActivity(s, a) {
+  let out = { ...s, activities: [a, ...s.activities] };
+  if (COMM.includes(a.type)) out = mapC(out, a.contactId, (c) => ({ ...c, lastComm: a.at, ...(a.dir === 'in' ? { unread: true } : {}) }));
+  // An inbound reply pauses action plans set to pause on reply.
+  if (a.dir === 'in' && (a.type === 'text' || a.type === 'email')) {
+    const c = out.contacts.find((x) => x.id === a.contactId);
+    const pausing = (c?.runs || []).filter((r) => r.status === 'running' && out.plans.find((p) => p.id === r.planId)?.pauseOnReply);
+    if (pausing.length) {
+      const ids = pausing.map((r) => r.id);
+      out = mapC(out, a.contactId, (x) => ({ ...x, runs: x.runs.map((r) => (ids.includes(r.id) ? { ...r, status: 'paused' } : r)) }));
+      out.tasks = out.tasks.filter((t) => t.done || !ids.includes(t.runId));
+      out.activities = [act(a.contactId, 'plan', 'Action plan paused — they replied', { by: null }), ...out.activities];
+    }
+  }
+  return out;
+}
+
+function applyPlan(s, contactId, planId) {
+  const plan = s.plans.find((p) => p.id === planId);
+  const c = s.contacts.find((x) => x.id === contactId);
+  if (!plan || !c) return s;
+  const runId = uid('r');
+  const start = Date.now();
+  const agent = s.users.find((u) => u.id === c.agentId);
+  const tasks = plan.steps.map((st) => {
+    const d = new Date(start + st.day * DAY); if (st.day > 0) d.setHours(9, 0, 0, 0);
+    return { id: uid('t'), title: st.title, type: st.type, due: iso(d), contactId, done: false, agentId: c.agentId, runId, body: fill(st.body, c, agent), subject: st.subject };
+  });
+  let out = mapC(s, contactId, (x) => ({ ...x, runs: [...(x.runs || []), { id: runId, planId, started: iso(start), status: 'running' }] }));
+  out = { ...out, tasks: [...tasks, ...out.tasks] };
+  return addActivity(out, act(contactId, 'plan', 'Action plan started: ' + plan.name, { by: null }));
+}
+
+function setStage(s, id, stage) {
+  const c = s.contacts.find((x) => x.id === id);
+  if (!c || c.stage === stage) return s;
+  return addActivity(mapC(s, id, (x) => ({ ...x, stage })), act(id, 'stage', `Stage changed: ${c.stage} → ${stage}`));
+}
 
 export function reducer(s, a) {
   switch (a.type) {
     case 'contact/add': {
-      const { contact, deal } = a;
-      const out = { ...s, contacts: [contact, ...s.contacts], activities: [act(contact.id, 'lead', `Added — source: ${contact.source}`), ...s.activities] };
-      if (deal) out.deals = [deal, ...s.deals];
+      const rule = s.leadFlow.find((r) => r.source === a.contact.source);
+      const contact = { runs: [], unread: false, ...a.contact, agentId: a.contact.agentId || rule?.agentId || s.me };
+      let out = { ...s, contacts: [contact, ...s.contacts] };
+      out = addActivity(out, act(contact.id, 'lead', `New lead — source: ${contact.source}${rule ? ' · routed to ' + (s.users.find((u) => u.id === contact.agentId)?.name || '') : ''}`, { by: null }));
+      if (a.note) out = addActivity(out, act(contact.id, 'note', a.note));
+      const planId = a.planId === undefined ? rule?.planId : a.planId;
+      if (planId) out = applyPlan(out, contact.id, planId);
+      else out.tasks = [{ id: uid('t'), title: 'First call', type: 'Call', due: iso(Date.now()), contactId: contact.id, done: false, agentId: contact.agentId }, ...out.tasks];
       return out;
     }
-    case 'contact/update':
-      return { ...s, contacts: s.contacts.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
-    case 'deal/add':
-      return { ...s, deals: [a.deal, ...s.deals], activities: [act(a.deal.contactId, 'stage', `New ${a.deal.kind.toLowerCase()} deal — ${a.deal.stage}`), ...s.activities] };
+    case 'contact/update': {
+      let out = s;
+      const { stage, ...rest } = a.patch;
+      if (stage) out = setStage(out, a.id, stage);
+      return mapC(out, a.id, (c) => ({ ...c, ...rest }));
+    }
+    case 'contact/read': return mapC(s, a.id, (c) => ({ ...c, unread: false }));
+    case 'bulk': {
+      let out = s;
+      for (const id of a.ids) {
+        if (a.stage) out = setStage(out, id, a.stage);
+        if (a.agentId) out = mapC(out, id, (c) => ({ ...c, agentId: a.agentId }));
+        if (a.tag) out = mapC(out, id, (c) => (c.tags.includes(a.tag) ? c : { ...c, tags: [...c.tags, a.tag] }));
+        if (a.planId) out = applyPlan(out, id, a.planId);
+      }
+      return out;
+    }
+    case 'activity/add': return addActivity(s, a.activity);
+    case 'plan/apply': return applyPlan(s, a.contactId, a.planId);
+    case 'plan/stop': {
+      let out = mapC(s, a.contactId, (c) => ({ ...c, runs: c.runs.map((r) => (r.id === a.runId ? { ...r, status: 'stopped' } : r)) }));
+      out = { ...out, tasks: out.tasks.filter((t) => t.done || t.runId !== a.runId) };
+      return addActivity(out, act(a.contactId, 'plan', 'Action plan stopped'));
+    }
+    case 'plan/save': return { ...s, plans: s.plans.some((p) => p.id === a.plan.id) ? s.plans.map((p) => (p.id === a.plan.id ? a.plan : p)) : [...s.plans, a.plan] };
+    case 'plan/delete': return { ...s, plans: s.plans.filter((p) => p.id !== a.id), leadFlow: s.leadFlow.map((r) => (r.planId === a.id ? { ...r, planId: '' } : r)) };
+    case 'template/save': return { ...s, templates: s.templates.some((t) => t.id === a.template.id) ? s.templates.map((t) => (t.id === a.template.id ? a.template : t)) : [...s.templates, a.template] };
+    case 'template/delete': return { ...s, templates: s.templates.filter((t) => t.id !== a.id) };
+    case 'leadflow/save': return { ...s, leadFlow: a.rules };
+    case 'list/save': return { ...s, lists: [...s.lists.filter((l) => l.id !== a.list.id), a.list] };
+    case 'list/delete': return { ...s, lists: s.lists.filter((l) => l.id !== a.id) };
+    case 'user/add': return { ...s, users: [...s.users, a.user] };
+
+    case 'deal/add': return addActivity({ ...s, deals: [a.deal, ...s.deals] }, act(a.deal.contactId, 'deal', `Deal created: ${a.deal.name} — ${a.deal.stage}`));
     case 'deal/update': {
       const old = s.deals.find((d) => d.id === a.id);
       if (!old) return s;
       const patch = { ...a.patch };
-      let activities = s.activities;
+      let out = s;
       if (patch.stage && patch.stage !== old.stage) {
         patch.stageSince = iso(Date.now());
         if (patch.stage === 'Closed' && !old.closeDate) patch.closeDate = iso(Date.now());
-        activities = [act(old.contactId, 'stage', `Moved to ${patch.stage}`), ...activities];
+        out = addActivity(out, act(old.contactId, 'deal', `${old.name}: ${old.stage} → ${patch.stage}`));
+        // Keep the person's stage in step with the deal, like FUB does.
+        if (patch.stage === 'Under Contract') out = setStage(out, old.contactId, 'Pending');
+        if (patch.stage === 'Closed') out = setStage(out, old.contactId, 'Closed');
       }
-      return { ...s, activities, deals: s.deals.map((d) => (d.id === a.id ? { ...d, ...patch } : d)) };
+      return { ...out, deals: out.deals.map((d) => (d.id === a.id ? { ...d, ...patch } : d)) };
     }
-    case 'deal/delete':
-      return { ...s, deals: s.deals.filter((d) => d.id !== a.id) };
-    case 'task/add':
-      return { ...s, tasks: [a.task, ...s.tasks] };
+    case 'deal/delete': return { ...s, deals: s.deals.filter((d) => d.id !== a.id) };
+
+    case 'task/save': return { ...s, tasks: s.tasks.some((t) => t.id === a.task.id) ? s.tasks.map((t) => (t.id === a.task.id ? a.task : t)) : [a.task, ...s.tasks] };
+    case 'task/delete': return { ...s, tasks: s.tasks.filter((t) => t.id !== a.id) };
     case 'task/toggle': {
       const t = s.tasks.find((x) => x.id === a.id);
-      const nowDone = !t.done;
-      let out = { ...s, tasks: s.tasks.map((x) => (x.id === a.id ? { ...x, done: nowDone, doneAt: nowDone ? iso(Date.now()) : null } : x)) };
-      if (nowDone && t.contactId && ['Call', 'Text', 'Email', 'Showing'].includes(t.type)) {
-        const type = { Call: 'call', Text: 'text', Email: 'email', Showing: 'meeting' }[t.type];
-        out = reducer(out, { type: 'activity/add', activity: act(t.contactId, type, `Completed: ${t.title}`) });
+      const done = !t.done;
+      let out = { ...s, tasks: s.tasks.map((x) => (x.id === a.id ? { ...x, done, doneAt: done ? iso(Date.now()) : null } : x)) };
+      if (done && t.contactId && (t.type === 'Text' || t.type === 'Email')) {
+        out = addActivity(out, act(t.contactId, t.type.toLowerCase(), t.body || t.title, { dir: 'out', subject: t.subject, by: t.agentId }));
       }
       return out;
     }
-    case 'task/delete':
-      return { ...s, tasks: s.tasks.filter((t) => t.id !== a.id) };
-    case 'activity/add': {
-      const contacts = TOUCH.includes(a.activity.type)
-        ? s.contacts.map((c) => (c.id === a.activity.contactId ? { ...c, lastContact: a.activity.at } : c))
-        : s.contacts;
-      return { ...s, contacts, activities: [a.activity, ...s.activities] };
+
+    case 'appt/save': {
+      const isNew = !s.appts.some((x) => x.id === a.appt.id);
+      let out = { ...s, appts: isNew ? [a.appt, ...s.appts] : s.appts.map((x) => (x.id === a.appt.id ? a.appt : x)) };
+      if (isNew && a.appt.contactId) out = addActivity(out, act(a.appt.contactId, 'appt', `Appointment set: ${a.appt.title}`, { when: a.appt.start }));
+      return out;
+    }
+    case 'appt/delete': return { ...s, appts: s.appts.filter((x) => x.id !== a.id) };
+
+    case 'import': {
+      let out = s;
+      for (const c of a.contacts) out = { ...out, contacts: [c, ...out.contacts], activities: [act(c.id, 'lead', 'Imported from CSV', { by: null }), ...out.activities] };
+      return out;
     }
     case 'reset': return makeSeed();
     case 'clear': return emptyState();
     default: return s;
   }
 }
-
-export { act };
