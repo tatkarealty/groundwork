@@ -393,3 +393,13 @@ table.grid .r { text-align: right; }
 .temp-pw { font-family: var(--mono); font-size: 20px; letter-spacing: 0.04em; background: var(--bg); border: 1px solid var(--line-2); border-radius: 7px; padding: 6px 12px; user-select: all; }
 .add-login { gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); }
 .add-login .input:not(.auto) { flex: 1; min-width: 160px; }
+
+/* Sync */
+.save-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.save-status .dot { background: var(--good); }
+.save-status.saving .dot { background: var(--warn); }
+.save-status.error { color: var(--bad); }
+.save-status.error .dot { background: var(--bad); }
+.bad-banner { border-color: rgba(236, 95, 86, 0.45); background: var(--bad-wash); }
+.loading-screen { display: grid; place-items: center; min-height: 60vh; color: var(--dim); }
+@media (max-width: 600px) { .save-status { display: none; } }

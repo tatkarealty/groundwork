@@ -9,6 +9,7 @@ export function loadState() {
   return makeSeed();
 }
 export function saveState(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+export function clearSaved() { try { localStorage.removeItem(KEY); } catch (e) {} }
 
 const COMM = ['call', 'text', 'email', 'appt'];
 export const act = (contactId, type, body, x = {}) => ({ id: uid('a'), contactId, type, body, at: iso(Date.now()), by: 'u1', ...x });
@@ -150,6 +151,12 @@ export function reducer(s, a) {
       for (const c of a.contacts) out = { ...out, contacts: [c, ...out.contacts], activities: [act(c.id, 'lead', 'Imported from CSV', { by: null }), ...out.activities] };
       return out;
     }
+    case 'remote/load': {
+      const d = a.data;
+      const me = d.users.some((u) => u.id === s.me) ? s.me : (d.users[0]?.id || s.me);
+      return { ...s, ...d, plans: d.plans.length ? d.plans : s.plans, templates: d.templates, sample: false, me };
+    }
+    case 'replace': return a.state;
     case 'reset': return makeSeed();
     case 'clear': return emptyState();
     default: return s;

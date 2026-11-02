@@ -5,15 +5,15 @@ const { useState, useEffect, useRef } = React;
 
 // Asks the server who's signed in. Returns null in the offline preview.
 export function useAccount() {
-  const [account, setAccount] = useState(null);
+  const [auth, setAuth] = useState({ account: null, checked: false });
   useEffect(() => {
-    if (!/^https?:$/.test(location.protocol)) return;
+    if (!/^https?:$/.test(location.protocol)) { setAuth({ account: null, checked: true }); return; }
     fetch('/api/auth/me', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((a) => a && a.email && setAccount(a))
-      .catch(() => {});
+      .then((a) => setAuth({ account: a && a.email ? a : null, checked: true }))
+      .catch(() => setAuth({ account: null, checked: true }));
   }, []);
-  return account;
+  return auth;
 }
 
 export const api = async (path, body) => {

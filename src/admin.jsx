@@ -230,7 +230,7 @@ function ImportExport() {
         <div className="panel-h"><h2>Export</h2></div>
         <div className="pad row" style={{ gap: 10, flexWrap: 'wrap' }}><span className="muted grow">Copy everyone as CSV to paste into a spreadsheet.</span><button className="btn" onClick={exportCsv}><Icon name="copy" />Copy {s.contacts.length} people as CSV</button></div>
       </div>
-      <ResetBox />
+      {!useApp().account && <ResetBox />}
     </>
   );
 }

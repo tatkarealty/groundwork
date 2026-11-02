@@ -1,4 +1,5 @@
-import { reducer, loadState, saveState } from './store.js';
+import { reducer, loadState, saveState, clearSaved } from './store.js';
+import { useSync } from './sync.js';
 import { Ctx, useApp, go } from './ctx.js';
 import { Icon, Logo, Avatar, StagePill } from './ui.jsx';
 import { fullName, phoneFmt, primaryPhone, primaryEmail, dayDiff } from './lib.js';
@@ -27,13 +28,16 @@ export function App() {
   const [modal, setModal] = useState(null);
   const [toastMsg, setToast] = useState(null);
   const route = useHash();
-  const account = useAccount();
-  useEffect(() => saveState(s), [s]);
-  useEffect(() => { if (account) dispatch({ type: 'me/sync', account }); }, [account?.email]);
+  const auth = useAccount();
+  const account = auth.account;
+  const sync = useSync(s, dispatch, auth);
+  // Browser storage is only for the offline preview; on the live site the database is the copy.
+  useEffect(() => { if (sync.mode === 'local') saveState(s); }, [s, sync.mode]);
+  useEffect(() => { if (sync.mode === 'synced') clearSaved(); }, [sync.mode]);
   useEffect(() => { window.scrollTo(0, 0); }, [route.split('-')[0]]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToast(null), 2400); return () => clearTimeout(t); }, [toastMsg]);
 
-  const ctx = { s, dispatch, open: setModal, toast: setToast, account };
+  const ctx = { s, dispatch, open: setModal, toast: setToast, account, sync };
   const [base, arg] = route.includes('-') ? [route.slice(0, route.indexOf('-')), route.slice(route.indexOf('-') + 1)] : [route, null];
 
   let screen;
@@ -74,14 +78,16 @@ export function App() {
           <N id="admin" label="Admin" icon="gear" />
         </nav>
         <div className="top-end">
+          <SaveStatus sync={sync} />
           <Search />
           <button className="btn primary" onClick={() => setModal({ kind: 'person' })} aria-label="Add person"><Icon name="plus" /><span className="add-label">Add Person</span></button>
           {account ? <AccountMenu account={account} /> : <span className="me-av" title={me?.name}><Avatar c={me} sm /></span>}
         </div>
       </header>
       <main className="page">
-        {s.sample && <SampleBanner />}
-        {screen}
+        {sync.mode === 'local' && s.sample && <SampleBanner />}
+        <DbBanner sync={sync} />
+        {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}
       </main>
       {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
@@ -91,6 +97,28 @@ export function App() {
       {modal?.kind === 'call' && <CallMode ids={modal.ids} onClose={() => setModal(null)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </Ctx.Provider>
+  );
+}
+
+function SaveStatus({ sync }) {
+  if (sync.mode !== 'synced') return null;
+  const label = { saved: 'Saved', saving: 'Saving…', error: 'Not saved — retrying' }[sync.status];
+  return <span className={'save-status ' + sync.status} role="status"><span className="dot" />{label}</span>;
+}
+
+function DbBanner({ sync }) {
+  const { s } = useApp();
+  const [confirm, setConfirm] = useState(false);
+  if (sync.mode === 'error') return <div className="banner bad-banner"><span className="grow"><b>Can't reach the database.</b> {sync.error}</span><button className="btn sm" onClick={sync.retry}>Try again</button></div>;
+  if (sync.mode !== 'empty') return null;
+  const n = s.contacts.length;
+  return (
+    <div className="banner">
+      <span className="grow"><b>The shared database is empty.</b> {s.sample ? 'This browser only has the made-up sample data.' : `This browser has ${n} ${n === 1 ? 'person' : 'people'} saved.`} Choose what to start with — after this, everyone who signs in sees the same data.</span>
+      {confirm
+        ? <><span className="muted">Upload {s.sample ? 'the sample data' : n + ' people'} for everyone?</span><button className="btn sm primary" onClick={() => sync.seedDb(true)}>Yes, upload</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></>
+        : <><button className="btn sm primary" onClick={() => sync.seedDb(false)}>Start empty</button><button className="btn sm" onClick={() => setConfirm(true)}>Upload this browser's data</button></>}
+    </div>
   );
 }
 
