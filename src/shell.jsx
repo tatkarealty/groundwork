@@ -11,6 +11,7 @@ import { Deals } from './deals.jsx';
 import { Reporting } from './reports.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
+import { AccountMenu, PasswordModal, useAccount } from './account.jsx';
 
 const { useState, useEffect, useReducer, useMemo } = React;
 
@@ -26,11 +27,13 @@ export function App() {
   const [modal, setModal] = useState(null);
   const [toastMsg, setToast] = useState(null);
   const route = useHash();
+  const account = useAccount();
   useEffect(() => saveState(s), [s]);
+  useEffect(() => { if (account) dispatch({ type: 'me/sync', account }); }, [account?.email]);
   useEffect(() => { window.scrollTo(0, 0); }, [route.split('-')[0]]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToast(null), 2400); return () => clearTimeout(t); }, [toastMsg]);
 
-  const ctx = { s, dispatch, open: setModal, toast: setToast };
+  const ctx = { s, dispatch, open: setModal, toast: setToast, account };
   const [base, arg] = route.includes('-') ? [route.slice(0, route.indexOf('-')), route.slice(route.indexOf('-') + 1)] : [route, null];
 
   let screen;
@@ -73,7 +76,7 @@ export function App() {
         <div className="top-end">
           <Search />
           <button className="btn primary" onClick={() => setModal({ kind: 'person' })} aria-label="Add person"><Icon name="plus" /><span className="add-label">Add Person</span></button>
-          <span className="me-av" title={me?.name}><Avatar c={me} sm /></span>
+          {account ? <AccountMenu account={account} /> : <span className="me-av" title={me?.name}><Avatar c={me} sm /></span>}
         </div>
       </header>
       <main className="page">
@@ -84,6 +87,7 @@ export function App() {
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
       {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'appt' && <ApptModal appt={modal.appt} contactId={modal.contactId} date={modal.date} onClose={() => setModal(null)} />}
+      {modal?.kind === 'password' && <PasswordModal onClose={() => setModal(null)} />}
       {modal?.kind === 'call' && <CallMode ids={modal.ids} onClose={() => setModal(null)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </Ctx.Provider>

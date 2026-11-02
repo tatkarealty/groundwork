@@ -19,3 +19,9 @@ Open `dist/index.html` in a browser. Netlify runs the same build on every push t
 - `src/inbox.jsx`, `tasks.jsx` (tasks + calendar), `deals.jsx`, `reports.jsx`, `admin.jsx`, `dashboard.jsx`
 - `src/store.js` — all data changes (reducer). Saves to the browser for now; the database swap happens here.
 - `src/seed.js` — sample data
+
+## Sign-in
+
+Every page is behind a login (`netlify/edge-functions/gate.mjs`). Sign-in, password changes and agent logins are handled by `netlify/functions/auth.mjs` (logic in `netlify/lib/auth-core.mjs`). Logins live in the `groundwork-auth` Blobs store; passwords are scrypt-hashed.
+
+Netlify env vars: `GW_SESSION_SECRET` (signs session cookies — changing it signs everyone out) and `GW_OWNER` (seeds the first owner login if no logins exist).

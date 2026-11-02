@@ -98,6 +98,14 @@ export function reducer(s, a) {
     case 'list/save': return { ...s, lists: [...s.lists.filter((l) => l.id !== a.list.id), a.list] };
     case 'list/delete': return { ...s, lists: s.lists.filter((l) => l.id !== a.id) };
     case 'user/add': return { ...s, users: [...s.users, a.user] };
+    case 'me/sync': {
+      // Match the signed-in login to a team member in this browser's data.
+      const email = a.account.email.toLowerCase();
+      const found = s.users.find((u) => (u.email || '').toLowerCase() === email);
+      if (found) return found.id === s.me ? s : { ...s, me: found.id };
+      const user = { id: uid('u'), name: a.account.name, email, role: a.account.role === 'owner' ? 'Broker / Owner' : 'Agent' };
+      return { ...s, users: [...s.users, user], me: user.id };
+    }
 
     case 'deal/add': return addActivity({ ...s, deals: [a.deal, ...s.deals] }, act(a.deal.contactId, 'deal', `Deal created: ${a.deal.name} — ${a.deal.stage}`));
     case 'deal/update': {

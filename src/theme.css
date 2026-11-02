@@ -379,3 +379,17 @@ table.grid .r { text-align: right; }
   .kpi .v { font-size: 23px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Account */
+.acct-btn { border: 0; background: none; padding: 0; border-radius: 50%; display: inline-grid; }
+.acct-btn:hover .avatar { border-color: var(--blue); }
+.menu.right { left: auto; right: 0; min-width: 230px; }
+.menu-head { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; }
+.menu-head span { color: var(--dim); font-size: 12.5px; }
+.menu form { margin: 0; }
+.menu .danger-item { color: var(--bad); }
+.err-box { background: var(--bad-wash); color: var(--bad); border-radius: 7px; padding: 8px 12px; font-size: 13.5px; }
+.issued { border-color: var(--blue-line); }
+.temp-pw { font-family: var(--mono); font-size: 20px; letter-spacing: 0.04em; background: var(--bg); border: 1px solid var(--line-2); border-radius: 7px; padding: 6px 12px; user-select: all; }
+.add-login { gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); }
+.add-login .input:not(.auto) { flex: 1; min-width: 160px; }

@@ -1,16 +1,18 @@
 import { useApp, go } from './ctx.js';
 import { Icon } from './ui.jsx';
+import { Logins } from './account.jsx';
 import { STAGES, SOURCES, TASK_TYPES, PIPELINES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
-const TABS = [['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['templates', 'Templates'], ['team', 'Team'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
+const TABS = [['logins', 'Logins'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['templates', 'Templates'], ['team', 'Team'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
 
 export function Admin({ tab }) {
-  const t = TABS.some(([k]) => k === tab) ? tab : 'plans';
+  const t = TABS.some(([k]) => k === tab) ? tab : 'logins';
   return (
     <div className="admin">
       <nav className="panel admin-nav" aria-label="Admin">{TABS.map(([k, l]) => <a key={k} href={'#admin-' + k} className={t === k ? 'on' : ''}>{l}</a>)}</nav>
       <div className="col" style={{ minWidth: 0 }}>
+        {t === 'logins' && <Logins />}
         {t === 'plans' && <Plans />}
         {t === 'flow' && <LeadFlow />}
         {t === 'templates' && <Templates />}
@@ -134,7 +136,7 @@ function Team() {
         <input id="tm-email" className="input" style={{ maxWidth: 260 }} placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <button className="btn" disabled={!name.trim()} onClick={() => { dispatch({ type: 'user/add', user: { id: uid('u'), name: name.trim(), email: email.trim(), role: 'Agent' } }); setName(''); setEmail(''); toast('Agent added'); }}><Icon name="plus" />Add agent</button>
       </div>
-      <div className="pad dim" style={{ fontSize: 12.5 }}>Agents can be assigned leads now. Their own logins and permissions (agents see only their people; you see everyone) come with the database phase.</div>
+      <div className="pad dim" style={{ fontSize: 12.5 }}>Agents can be assigned leads now. Give them a sign-in under Admin → Logins. Seeing only their own people comes with the shared database.</div>
     </div>
   );
 }
