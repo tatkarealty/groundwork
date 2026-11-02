@@ -66,7 +66,7 @@ export function Avatar({ c, lg, sm }) {
 
 export const StagePill = ({ stage }) => <span className={'pill ' + (STAGE_TONE[stage] || '')}>{stage}</span>;
 
-export function Modal({ title, onClose, children, footer, wide }) {
+export function Modal({ title, onClose, children, footer, wide, icon }) {
   React.useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -75,7 +75,7 @@ export function Modal({ title, onClose, children, footer, wide }) {
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-h"><h3>{title}</h3><button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button></div>
+        <div className="modal-h">{icon && <span className="modal-ic"><Icon name={icon} size={18} /></span>}<h3>{title}</h3><button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button></div>
         {children}
         {footer && <div className="modal-f">{footer}</div>}
       </div>

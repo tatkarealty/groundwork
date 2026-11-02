@@ -2,6 +2,7 @@ import { useApp, openTasks, userName, dueTone } from './ctx.js';
 import { Icon, Avatar, StagePill, Side, Menu } from './ui.jsx';
 import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, shortDate, stamp, time, money, moneyFull, priceRange, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
+import { Details } from './details.jsx';
 
 const { useState, useEffect } = React;
 
@@ -31,7 +32,7 @@ export function Person({ c }) {
                 <div className="p-name">{fullName(c)}</div>
                 <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>{c.sides.map((x) => <span key={x} className="pill"><Side side={x} />{x === 'res' ? 'Residential' : 'Commercial'}</span>)}</div>
               </div>
-              <button className="btn sm" onClick={() => open({ kind: 'person', contact: c })}>Edit</button>
+              <button className="btn sm ghost" onClick={() => open({ kind: 'person', contact: c })} aria-label="Edit name">Edit</button>
             </div>
             <div className="two">
               <label className="field"><span>Stage</span><select id="pp-stage" className="input" value={c.stage} onChange={(e) => update({ stage: e.target.value }, 'Stage updated')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select></label>
@@ -43,18 +44,7 @@ export function Person({ c }) {
               <a className="btn" href={'mailto:' + primaryEmail(c)}><Icon name="mail" />Email</a>
             </div>
           </div>
-          <dl className="kv">
-            {c.phones.map((p, i) => <React.Fragment key={'p' + i}><dt>{p.label || 'Phone'}</dt><dd className="row" style={{ gap: 4 }}><span className="num">{phoneFmt(p.v)}</span><button className="icon-btn xs" onClick={() => copy(phoneFmt(p.v))} aria-label="Copy phone"><Icon name="copy" size={12} /></button></dd></React.Fragment>)}
-            {c.emails.map((m, i) => <React.Fragment key={'e' + i}><dt>{m.label || 'Email'}</dt><dd className="row" style={{ gap: 4 }}><span className="ellipsis">{m.v}</span><button className="icon-btn xs" onClick={() => copy(m.v)} aria-label="Copy email"><Icon name="copy" size={12} /></button></dd></React.Fragment>)}
-            {!c.phones.length && !c.emails.length && <><dt>Contact</dt><dd className="dim">No phone or email</dd></>}
-            {c.address && <><dt>Address</dt><dd>{c.address}</dd></>}
-            <dt>Source</dt><dd>{c.source}</dd>
-            <dt>Created</dt><dd>{shortDate(c.created)} · {ago(c.created)}</dd>
-            <dt>Last comm.</dt><dd>{c.lastComm ? ago(c.lastComm) : <span style={{ color: 'var(--bad)' }}>Never contacted</span>}</dd>
-            <dt>Price</dt><dd className="num">{priceRange(c) || '—'}</dd>
-            <dt>Timeframe</dt><dd>{c.timeframe || '—'}</dd>
-            <dt>Lender</dt><dd>{c.lender || '—'}</dd>
-          </dl>
+          <Details c={c} />
           <Tags c={c} />
           <Background c={c} />
         </div>

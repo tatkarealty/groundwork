@@ -6,58 +6,63 @@ const { useState } = React;
 const byName = (s) => [...s.contacts].filter((c) => c.stage !== 'Trash').sort((a, b) => fullName(a).localeCompare(fullName(b)));
 
 export function PersonModal({ edit, onClose }) {
+  return edit ? <EditPersonModal edit={edit} onClose={onClose} /> : <AddPersonModal onClose={onClose} />;
+}
+
+// Quick add, like Follow Up Boss: the basics now, everything else on their profile.
+function AddPersonModal({ onClose }) {
   const { s, dispatch, toast, sides: mySides = ['res', 'com'] } = useApp();
-  const ruleFor = (src) => s.leadFlow.find((r) => r.source === src);
-  const [f, setF] = useState(() => edit
-    ? { first: edit.first, last: edit.last, phone: edit.phones[0]?.v || '', phone2: edit.phones[1]?.v || '', email: edit.emails[0]?.v || '', stage: edit.stage, source: edit.source, agentId: edit.agentId, priceMin: edit.priceMin || '', priceMax: edit.priceMax || '', timeframe: edit.timeframe, lender: edit.lender, address: edit.address, tags: edit.tags.join(', '), sides: edit.sides }
-    : { first: '', last: '', phone: '', phone2: '', email: '', stage: 'Lead', source: 'Website', agentId: ruleFor('Website')?.agentId || s.me, planId: ruleFor('Website')?.planId || '', priceMin: '', priceMax: '', timeframe: '', lender: '', address: '', tags: '', note: '', sides: mySides.includes('res') ? ['res'] : ['com'] });
-  const set = (k) => (e) => {
-    const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    if (k === 'source' && !edit) { const r = ruleFor(v); setF({ ...f, source: v, agentId: r?.agentId || s.me, planId: r?.planId || '' }); return; }
-    setF({ ...f, [k]: v });
-  };
+  const [f, setF] = useState({ first: '', last: '', email: '', phone: '', source: '', sides: mySides.includes('res') ? ['res'] : ['com'] });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ok = (f.first.trim() || f.last.trim()) && (f.phone.trim() || f.email.trim());
   const save = () => {
     if (!ok) return;
-    const data = {
-      first: f.first.trim(), last: f.last.trim(), stage: f.stage, source: f.source, agentId: f.agentId,
-      phones: [f.phone, f.phone2].filter((p) => p.trim()).map((p, i) => ({ v: p.replace(/\D/g, ''), label: i ? 'Other' : 'Mobile' })),
-      emails: f.email.trim() ? [{ v: f.email.trim(), label: 'Personal' }] : [],
-      priceMin: num(f.priceMin), priceMax: num(f.priceMax), timeframe: f.timeframe, lender: f.lender.trim(), address: f.address.trim(),
-      tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean), sides: f.sides,
+    const source = f.source || 'Other';
+    const rule = s.leadFlow.find((r) => r.source === source);
+    const contact = {
+      id: uid('c'), first: f.first.trim(), last: f.last.trim(), stage: 'Lead', source, agentId: rule?.agentId || s.me,
+      phones: f.phone.trim() ? [{ v: f.phone.replace(/\D/g, ''), label: 'Mobile' }] : [], emails: f.email.trim() ? [{ v: f.email.trim(), label: 'Personal' }] : [],
+      address: '', lender: '', timeframe: '', priceMin: null, priceMax: null, tags: [], background: '', details: {}, sides: f.sides,
+      created: iso(Date.now()), lastComm: null,
     };
-    if (edit) { dispatch({ type: 'contact/update', id: edit.id, patch: data }); toast('Saved'); onClose(); return; }
-    const contact = { id: uid('c'), ...data, background: '', created: iso(Date.now()), lastComm: null };
-    dispatch({ type: 'contact/add', contact, planId: f.planId || null, note: f.note.trim() });
-    toast(f.planId ? 'Added — action plan started' : 'Added — first call task created'); onClose(); go('person-' + contact.id);
+    dispatch({ type: 'contact/add', contact, planId: rule?.planId || null });
+    toast(rule?.planId ? 'Added — action plan started' : 'Added — fill in their details'); onClose(); go('person-' + contact.id);
   };
+  const both = mySides.length === 2;
   return (
-    <Modal wide title={edit ? 'Edit person' : 'Add person'} onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={!ok}>{edit ? 'Save' : 'Add person'}</button></>}>
-      <form className="modal-b three" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Field label="First name"><input id="p-first" className="input" value={f.first} onChange={set('first')} autoFocus /></Field>
-        <Field label="Last name"><input id="p-last" className="input" value={f.last} onChange={set('last')} /></Field>
-        <Field label="Stage"><select id="p-stage" className="input" value={f.stage} onChange={set('stage')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Mobile phone"><input id="p-phone" className="input" inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
-        <Field label="Other phone"><input id="p-phone2" className="input" inputMode="tel" value={f.phone2} onChange={set('phone2')} /></Field>
-        <Field label="Email"><input id="p-email" className="input" type="email" value={f.email} onChange={set('email')} /></Field>
-        <Field label="Lead source"><select id="p-source" className="input" value={f.source} onChange={set('source')}>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Assigned to"><select id="p-agent" className="input" value={f.agentId} onChange={set('agentId')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
-        {!edit ? <Field label="Action plan"><select id="p-plan" className="input" value={f.planId} onChange={set('planId')}><option value="">None</option>{s.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field> : <Field label="Timeframe"><input id="p-time" className="input" value={f.timeframe} onChange={set('timeframe')} placeholder="0–3 months" /></Field>}
-        <Field label="Price min"><input id="p-pmin" className="input" inputMode="numeric" value={f.priceMin} onChange={set('priceMin')} placeholder="400000" /></Field>
-        <Field label="Price max"><input id="p-pmax" className="input" inputMode="numeric" value={f.priceMax} onChange={set('priceMax')} placeholder="500000" /></Field>
-        {!edit ? <Field label="Timeframe"><input id="p-time" className="input" value={f.timeframe} onChange={set('timeframe')} placeholder="0–3 months" /></Field> : <Field label="Lender"><input id="p-lender" className="input" value={f.lender} onChange={set('lender')} /></Field>}
-        <Field label="Address" full><input id="p-address" className="input" value={f.address} onChange={set('address')} placeholder="Current address or property" /></Field>
-        <Field label="Tags (comma separated)" full><input id="p-tags" className="input" value={f.tags} onChange={set('tags')} placeholder="Pre-approved, VA loan" /></Field>
-        {!edit && <Field label="Note" full><textarea id="p-note" className="input" value={f.note} onChange={set('note')} placeholder="How they found you, timing, motivation…" /></Field>}
-        <div className="full row" style={{ gap: 14, color: 'var(--muted)', flexWrap: 'wrap' }}>
-          <span>Client type</span>
-          {[['res', 'Residential'], ['com', 'Commercial']].map(([k, l]) => {
-            const locked = !mySides.includes(k);
-            const on = f.sides.includes(k);
-            return <label key={k} className="row" style={{ gap: 6, opacity: locked ? 0.5 : 1 }} title={locked ? 'You don\u2019t have access to this side' : ''}><input id={'p-side-' + k} type="checkbox" checked={on} disabled={locked || (on && f.sides.length === 1)} onChange={() => setF({ ...f, sides: ['res', 'com'].filter((x) => (x === k ? !on : f.sides.includes(x))) })} />{l}</label>;
-          })}
-        </div>
-        {!ok && <div className="full dim" style={{ fontSize: 12.5 }}>Add a name and a phone or email.</div>}
+    <Modal title="Add Person" icon="user" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={!ok}>Add person</button></>}>
+      <form className="modal-b quick" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <input id="p-first" className="input lg" placeholder="First Name" aria-label="First name" value={f.first} onChange={set('first')} autoFocus />
+        <input id="p-last" className="input lg" placeholder="Last Name" aria-label="Last name" value={f.last} onChange={set('last')} />
+        <input id="p-email" className="input lg" type="email" placeholder="Email" aria-label="Email" value={f.email} onChange={set('email')} />
+        <input id="p-phone" className="input lg" inputMode="tel" placeholder="Phone" aria-label="Phone" value={f.phone} onChange={set('phone')} />
+        <select id="p-source" className={'input lg' + (f.source ? '' : ' placeholder')} aria-label="Lead source" value={f.source} onChange={set('source')}>
+          <option value="">Select a lead source</option>{[...SOURCES, 'Other'].filter((x) => x !== 'Import').map((x) => <option key={x}>{x}</option>)}
+        </select>
+        {both ? (
+          <div className="side-choice" role="group" aria-label="Client type">
+            {[['res', 'Residential'], ['com', 'Commercial']].map(([k, l]) => {
+              const on = f.sides.includes(k);
+              return <button type="button" key={k} id={'p-side-' + k} className={'side-tag' + (on ? ' on' : '')} aria-pressed={on} onClick={() => { const next = on ? f.sides.filter((x) => x !== k) : [...f.sides, k]; if (next.length) setF({ ...f, sides: ['res', 'com'].filter((x) => next.includes(x)) }); }}>{on && <Icon name="check" size={12} stroke={2.5} />}{l}</button>;
+            })}
+          </div>
+        ) : <span />}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+function EditPersonModal({ edit, onClose }) {
+  const { dispatch, toast } = useApp();
+  const [f, setF] = useState({ first: edit.first, last: edit.last });
+  const save = () => { if (!(f.first.trim() || f.last.trim())) return; dispatch({ type: 'contact/update', id: edit.id, patch: { first: f.first.trim(), last: f.last.trim() } }); toast('Saved'); onClose(); };
+  return (
+    <Modal title="Edit name" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save</button></>}>
+      <form className="modal-b quick" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <input id="e-first" className="input lg" placeholder="First Name" aria-label="First name" value={f.first} onChange={(e) => setF({ ...f, first: e.target.value })} autoFocus />
+        <input id="e-last" className="input lg" placeholder="Last Name" aria-label="Last name" value={f.last} onChange={(e) => setF({ ...f, last: e.target.value })} />
+        <div className="full dim" style={{ fontSize: 12.5 }}>Everything else is edited right on their profile. Click any detail to change it.</div>
         <button type="submit" hidden />
       </form>
     </Modal>
