@@ -2,6 +2,7 @@
 import { getStore } from '@netlify/blobs';
 import { currentUser, STORE, SECURITY_HEADERS } from '../lib/session.mjs';
 import { makeDb, clean } from '../lib/db.mjs';
+import { makeAccess } from '../lib/access.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
 
@@ -16,16 +17,31 @@ export default async (req) => {
   if (!db) return json({ error: 'The database is not connected yet.', code: 'no_db' }, 503);
 
   try {
-    if (req.method === 'GET') return json({ records: await db.all() });
+    if (req.method === 'GET') {
+      const rows = await db.all();
+      const access = makeAccess(me, rows);
+      return json({ records: access.full ? rows : rows.filter(access.canSee), sides: access.sides });
+    }
     if (req.method === 'POST') {
       const origin = req.headers.get('origin');
       if (origin && new URL(origin).host !== new URL(req.url).host) return json({ error: 'Cross-site request blocked.' }, 403);
       const body = await req.json().catch(() => ({}));
-      const upserts = clean(body.upserts, true);
-      const deletes = clean(body.deletes, false);
+      let upserts = clean(body.upserts, true);
+      let deletes = clean(body.deletes, false);
+      let skipped = 0;
+      if (me.role !== 'owner') {
+        const access = makeAccess(me, await db.all());
+        // New contacts in this batch count when checking their tasks, deals and notes.
+        const newContacts = upserts.filter((x) => x.kind === 'contacts' && access.canWrite('contacts', x.id, x.data));
+        access.addContacts(newContacts);
+        const n = upserts.length + deletes.length;
+        upserts = upserts.filter((x) => access.canWrite(x.kind, x.id, x.data));
+        deletes = deletes.filter((x) => access.canWrite(x.kind, x.id, null));
+        skipped = n - upserts.length - deletes.length;
+      }
       if (upserts.length) await db.upsert(upserts, me.email);
       if (deletes.length) await db.remove(deletes);
-      return json({ ok: true, saved: upserts.length, deleted: deletes.length });
+      return json({ ok: true, saved: upserts.length, deleted: deletes.length, skipped });
     }
     return json({ error: 'Not found.' }, 404);
   } catch (e) {

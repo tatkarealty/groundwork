@@ -37,7 +37,10 @@ export function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [route.split('-')[0]]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToast(null), 2400); return () => clearTimeout(t); }, [toastMsg]);
 
-  const ctx = { s, dispatch, open: setModal, toast: setToast, account, sync };
+  const sides = account?.sides || ['res', 'com'];
+  const canRes = sides.includes('res'), canCom = sides.includes('com');
+  const isOwner = !account || account.role === 'owner';
+  const ctx = { s, dispatch, open: setModal, toast: setToast, account, sync, sides };
   const [base, arg] = route.includes('-') ? [route.slice(0, route.indexOf('-')), route.slice(route.indexOf('-') + 1)] : [route, null];
 
   let screen;
@@ -46,9 +49,9 @@ export function App() {
   else if (base === 'inbox') screen = <Inbox sel={arg} />;
   else if (base === 'tasks') screen = <Tasks />;
   else if (base === 'calendar') screen = <Calendar />;
-  else if (base === 'deals') screen = <Deals />;
+  else if (base === 'deals') screen = canRes ? <Deals /> : <NoAccess />;
   else if (base === 'reporting') screen = <Reporting />;
-  else if (base === 'admin') screen = <Admin tab={arg} />;
+  else if (base === 'admin') screen = isOwner ? <Admin tab={arg} /> : <NoAccess />;
   else if (base === 'commercial') screen = <Commercial />;
   else screen = <People />;
 
@@ -64,8 +67,8 @@ export function App() {
       <header className="top">
         <a href="#people" className="brand" aria-label="Groundwork home"><Logo /><span className="brand-word">Groundwork</span></a>
         <div className="side-switch" role="tablist" aria-label="Section">
-          <a href="#people" className={navKey !== 'commercial' ? 'on' : ''}>Residential</a>
-          <a href="#commercial" className={navKey === 'commercial' ? 'on' : ''}>Commercial</a>
+          {canRes && <a href="#people" className={navKey !== 'commercial' ? 'on' : ''}>Residential</a>}
+          {canCom && <a href="#commercial" className={navKey === 'commercial' || !canRes ? 'on' : ''}>Commercial</a>}
         </div>
         <nav className="topnav" aria-label="Main">
           <N id="dashboard" label="Dashboard" icon="dash" />
@@ -73,9 +76,9 @@ export function App() {
           <N id="inbox" label="Inbox" icon="inbox" badge={unread} />
           <N id="tasks" label="Tasks" icon="tasks" badge={dueCount} />
           <N id="calendar" label="Calendar" icon="cal" />
-          <N id="deals" label="Deals" icon="board" />
+          {canRes && <N id="deals" label="Deals" icon="board" />}
           <N id="reporting" label="Reporting" icon="chart" />
-          <N id="admin" label="Admin" icon="gear" />
+          {isOwner && <N id="admin" label="Admin" icon="gear" />}
         </nav>
         <div className="top-end">
           <SaveStatus sync={sync} />
@@ -98,6 +101,10 @@ export function App() {
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </Ctx.Provider>
   );
+}
+
+function NoAccess() {
+  return <div className="panel empty">You don't have access to this page. Ask your broker if you need it.</div>;
 }
 
 function SaveStatus({ sync }) {

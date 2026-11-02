@@ -86,7 +86,8 @@ export function Logins() {
   const { account, toast } = useApp();
   const [users, setUsers] = useState(null);
   const [err, setErr] = useState('');
-  const [f, setF] = useState({ name: '', email: '', role: 'agent' });
+  const BLANK = { name: '', email: '', role: 'agent', sides: ['res'] };
+  const [f, setF] = useState(BLANK);
   const [issued, setIssued] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const load = () => api('users').then(setUsers).catch((e) => setErr(e.message));
@@ -117,6 +118,12 @@ export function Logins() {
               <Avatar c={{ first: u.name.split(' ')[0], last: u.name.split(' ')[1] || '' }} sm />
               <div className="grow">
                 <div className="row" style={{ gap: 6 }}><span>{u.name}</span><span className="pill xs">{u.role === 'owner' ? 'Owner' : 'Agent'}</span>{u.email === account.email && <span className="pill xs blue">You</span>}{u.mustChange && <span className="pill xs warn">Hasn't set password</span>}</div>
+                <div className="sees">
+                  <span className="dim">Sees</span>
+                  {u.role === 'owner'
+                    ? <><span className="side-tag on">Residential</span><span className="side-tag on">Commercial</span><span className="dim">· owners see everything</span></>
+                    : <SidePicker value={u.sides} onChange={(sides) => run(() => api('users/update', { email: u.email, sides }), 'Access updated')} />}
+                </div>
                 <div className="dim" style={{ fontSize: 12.5 }}>{u.email} · {u.lastLogin ? 'last signed in ' + new Date(u.lastLogin).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'never signed in'}</div>
               </div>
               {u.email !== account.email && (confirm === u.email
@@ -125,14 +132,36 @@ export function Logins() {
             </div>
           ))}</div>
         ) : <div className="empty">Loading…</div>}
-        <form className="pad row add-login" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await api('users', f); setF({ name: '', email: '', role: 'agent' }); return r; }, 'Login created'); }}>
+        <form className="pad row add-login" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await api('users', f); setF(BLANK); return r; }, 'Login created'); }}>
           <input id="lg-name" className="input" placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input id="lg-email" className="input" type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <select id="lg-role" className="input auto" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="agent">Agent</option><option value="owner">Owner</option></select>
+          <div className="sees full-row">
+            <span className="muted">Access</span>
+            {f.role === 'owner' ? <span className="dim">Owners see residential and commercial.</span> : <SidePicker value={f.sides} onChange={(sides) => setF({ ...f, sides })} />}
+            <span className="dim">{f.role === 'owner' ? '' : f.sides.length === 2 ? 'Will see residential and commercial.' : f.sides[0] === 'com' ? 'Will see commercial only.' : 'Will see residential only.'}</span>
+          </div>
           <button className="btn primary" type="submit" disabled={!f.name.trim() || !f.email.trim()}><Icon name="plus" />Create login</button>
         </form>
-        <div className="pad dim" style={{ fontSize: 12.5, paddingTop: 0 }}>Removing a login or resetting a password signs that person out right away.</div>
+        <div className="pad dim" style={{ fontSize: 12.5, paddingTop: 0 }}>Click Residential or Commercial on a login to turn that side on or off. Changes apply on their next refresh. Removing a login or resetting a password signs that person out right away.</div>
       </div>
     </>
+  );
+}
+
+// Two toggles; at least one must stay on.
+function SidePicker({ value, onChange }) {
+  const toggle = (side) => {
+    const next = value.includes(side) ? value.filter((x) => x !== side) : [...value, side];
+    if (next.length) onChange(['res', 'com'].filter((x) => next.includes(x)));
+  };
+  return (
+    <span className="side-pick" role="group" aria-label="Access">
+      {[['res', 'Residential'], ['com', 'Commercial']].map(([k, l]) => (
+        <button type="button" key={k} className={'side-tag' + (value.includes(k) ? ' on' : '')} aria-pressed={value.includes(k)} title={value.includes(k) && value.length === 1 ? 'At least one side is required' : ''} onClick={() => toggle(k)}>
+          {value.includes(k) && <Icon name="check" size={12} stroke={2.5} />}{l}
+        </button>
+      ))}
+    </span>
   );
 }

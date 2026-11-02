@@ -31,7 +31,11 @@ export function tempPassword(len = 14) {
 }
 
 const normEmail = (e) => String(e || '').trim().toLowerCase();
-const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role, mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin || null });
+export const SIDES = ['res', 'com'];
+// Owners always see both sides. Logins made before sides existed default to both.
+export const sidesOf = (u) => (u.role === 'owner' || !Array.isArray(u.sides) ? [...SIDES] : u.sides.filter((x) => SIDES.includes(x)));
+const cleanSides = (v) => { const a = (Array.isArray(v) ? v : []).filter((x) => SIDES.includes(x)); return a.length ? [...new Set(a)] : null; };
+const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role, sides: sidesOf(u), mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin || null });
 
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json', ...extra } });
 const redirect = (to, cookie) => {
@@ -142,8 +146,11 @@ export async function handle(req, deps) {
     if (route === 'users' && method === 'POST') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Enter a valid email.' }, 400);
       if (users[email]) return json({ error: 'That email already has a login.' }, 409);
+      const role = data.role === 'owner' ? 'owner' : 'agent';
+      const sides = role === 'owner' ? [...SIDES] : cleanSides(data.sides);
+      if (!sides) return json({ error: 'Pick Residential, Commercial, or both.' }, 400);
       const pw = tempPassword();
-      users[email] = { email, name: String(data.name || '').trim() || email, role: data.role === 'owner' ? 'owner' : 'agent', ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString() };
+      users[email] = { email, name: String(data.name || '').trim() || email, role, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString() };
       await saveUsers(users);
       return json({ user: publicUser(users[email]), tempPassword: pw }, 201);
     }
@@ -153,6 +160,17 @@ export async function handle(req, deps) {
       Object.assign(users[email], await hashPassword(pw), { ver: users[email].ver + 1, mustChange: true });
       await saveUsers(users);
       return json({ user: publicUser(users[email]), tempPassword: pw });
+    }
+    if (route === 'users/update' && method === 'POST') {
+      const u = users[email];
+      if (data.role !== undefined && email !== me.email) u.role = data.role === 'owner' ? 'owner' : 'agent';
+      if (data.sides !== undefined) {
+        const sides = cleanSides(data.sides);
+        if (!sides && u.role !== 'owner') return json({ error: 'Pick Residential, Commercial, or both.' }, 400);
+        u.sides = u.role === 'owner' ? [...SIDES] : sides;
+      }
+      await saveUsers(users);
+      return json({ user: publicUser(u) });
     }
     if (route === 'users/remove' && method === 'POST') {
       if (email === me.email) return json({ error: 'You can’t remove your own login.' }, 400);

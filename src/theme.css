@@ -403,3 +403,12 @@ table.grid .r { text-align: right; }
 .bad-banner { border-color: rgba(236, 95, 86, 0.45); background: var(--bad-wash); }
 .loading-screen { display: grid; place-items: center; min-height: 60vh; color: var(--dim); }
 @media (max-width: 600px) { .save-status { display: none; } }
+
+/* Side access */
+.sees { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; margin: 3px 0 2px; }
+.sees.full-row { flex-basis: 100%; order: 10; margin: 2px 0 0; font-size: 13px; }
+.side-pick { display: inline-flex; gap: 4px; }
+.side-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; border: 1px dashed var(--line-2); background: transparent; color: var(--dim); }
+button.side-tag:hover { color: var(--fg); border-color: #3d444b; }
+.side-tag.on { border-style: solid; border-color: var(--blue-line); background: var(--blue-wash); color: var(--blue-hi); }
+.add-login .btn.primary { order: 11; }

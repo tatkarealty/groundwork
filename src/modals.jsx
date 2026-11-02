@@ -6,11 +6,11 @@ const { useState } = React;
 const byName = (s) => [...s.contacts].filter((c) => c.stage !== 'Trash').sort((a, b) => fullName(a).localeCompare(fullName(b)));
 
 export function PersonModal({ edit, onClose }) {
-  const { s, dispatch, toast } = useApp();
+  const { s, dispatch, toast, sides: mySides = ['res', 'com'] } = useApp();
   const ruleFor = (src) => s.leadFlow.find((r) => r.source === src);
   const [f, setF] = useState(() => edit
-    ? { first: edit.first, last: edit.last, phone: edit.phones[0]?.v || '', phone2: edit.phones[1]?.v || '', email: edit.emails[0]?.v || '', stage: edit.stage, source: edit.source, agentId: edit.agentId, priceMin: edit.priceMin || '', priceMax: edit.priceMax || '', timeframe: edit.timeframe, lender: edit.lender, address: edit.address, tags: edit.tags.join(', '), com: edit.sides.includes('com') }
-    : { first: '', last: '', phone: '', phone2: '', email: '', stage: 'Lead', source: 'Website', agentId: ruleFor('Website')?.agentId || s.me, planId: ruleFor('Website')?.planId || '', priceMin: '', priceMax: '', timeframe: '', lender: '', address: '', tags: '', note: '', com: false });
+    ? { first: edit.first, last: edit.last, phone: edit.phones[0]?.v || '', phone2: edit.phones[1]?.v || '', email: edit.emails[0]?.v || '', stage: edit.stage, source: edit.source, agentId: edit.agentId, priceMin: edit.priceMin || '', priceMax: edit.priceMax || '', timeframe: edit.timeframe, lender: edit.lender, address: edit.address, tags: edit.tags.join(', '), sides: edit.sides }
+    : { first: '', last: '', phone: '', phone2: '', email: '', stage: 'Lead', source: 'Website', agentId: ruleFor('Website')?.agentId || s.me, planId: ruleFor('Website')?.planId || '', priceMin: '', priceMax: '', timeframe: '', lender: '', address: '', tags: '', note: '', sides: mySides.includes('res') ? ['res'] : ['com'] });
   const set = (k) => (e) => {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (k === 'source' && !edit) { const r = ruleFor(v); setF({ ...f, source: v, agentId: r?.agentId || s.me, planId: r?.planId || '' }); return; }
@@ -24,7 +24,7 @@ export function PersonModal({ edit, onClose }) {
       phones: [f.phone, f.phone2].filter((p) => p.trim()).map((p, i) => ({ v: p.replace(/\D/g, ''), label: i ? 'Other' : 'Mobile' })),
       emails: f.email.trim() ? [{ v: f.email.trim(), label: 'Personal' }] : [],
       priceMin: num(f.priceMin), priceMax: num(f.priceMax), timeframe: f.timeframe, lender: f.lender.trim(), address: f.address.trim(),
-      tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean), sides: ['res', ...(f.com ? ['com'] : [])],
+      tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean), sides: f.sides,
     };
     if (edit) { dispatch({ type: 'contact/update', id: edit.id, patch: data }); toast('Saved'); onClose(); return; }
     const contact = { id: uid('c'), ...data, background: '', created: iso(Date.now()), lastComm: null };
@@ -49,7 +49,14 @@ export function PersonModal({ edit, onClose }) {
         <Field label="Address" full><input id="p-address" className="input" value={f.address} onChange={set('address')} placeholder="Current address or property" /></Field>
         <Field label="Tags (comma separated)" full><input id="p-tags" className="input" value={f.tags} onChange={set('tags')} placeholder="Pre-approved, VA loan" /></Field>
         {!edit && <Field label="Note" full><textarea id="p-note" className="input" value={f.note} onChange={set('note')} placeholder="How they found you, timing, motivation…" /></Field>}
-        <label className="full row" style={{ gap: 8, color: 'var(--muted)' }}><input id="p-com" type="checkbox" checked={f.com} onChange={set('com')} />Also a commercial client</label>
+        <div className="full row" style={{ gap: 14, color: 'var(--muted)', flexWrap: 'wrap' }}>
+          <span>Client type</span>
+          {[['res', 'Residential'], ['com', 'Commercial']].map(([k, l]) => {
+            const locked = !mySides.includes(k);
+            const on = f.sides.includes(k);
+            return <label key={k} className="row" style={{ gap: 6, opacity: locked ? 0.5 : 1 }} title={locked ? 'You don\u2019t have access to this side' : ''}><input id={'p-side-' + k} type="checkbox" checked={on} disabled={locked || (on && f.sides.length === 1)} onChange={() => setF({ ...f, sides: ['res', 'com'].filter((x) => (x === k ? !on : f.sides.includes(x))) })} />{l}</label>;
+          })}
+        </div>
         {!ok && <div className="full dim" style={{ fontSize: 12.5 }}>Add a name and a phone or email.</div>}
         <button type="submit" hidden />
       </form>
