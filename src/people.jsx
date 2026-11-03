@@ -97,7 +97,7 @@ export function People() {
                   return (
                     <tr key={c.id} className={sel.includes(c.id) ? 'sel' : ''} onClick={() => go('person-' + c.id)}>
                       <td className="cb" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} aria-label={'Select ' + fullName(c)} /></td>
-                      <td className="name-cell"><div className="row"><Avatar c={c} sm /><div style={{ minWidth: 0 }}><div className="row" style={{ gap: 6 }}><span className={c.unread ? 'unread' : ''} style={{ fontWeight: 500 }}>{fullName(c)}</span>{c.unread && <span className="dot" style={{ background: 'var(--blue)' }} title="Unread message" />}{c.sides.includes('com') && <Side side="com" />}</div><div className="dim" style={{ fontSize: 12 }}>{phoneFmt(primaryPhone(c))}</div></div></div></td>
+                      <td className="name-cell"><div className="row"><Avatar c={c} sm /><div style={{ minWidth: 0 }}><div className="row" style={{ gap: 6 }}><span className={c.unread ? 'unread' : ''} style={{ fontWeight: 500 }}>{fullName(c)}</span>{c.unread && <span className="dot" style={{ background: 'var(--blue)' }} title="Unread message" />}{c.sides.includes('com') && <Side side="com" />}{c.sample && <span className="pill xs">Sample</span>}</div><div className="dim" style={{ fontSize: 12 }}>{phoneFmt(primaryPhone(c))}</div></div></div></td>
                       <td><StagePill stage={c.stage} /></td>
                       <td className="muted hide-sm">{userName(s, c.agentId).split(' ')[0]}</td>
                       <td className="muted hide-sm">{c.source}</td>

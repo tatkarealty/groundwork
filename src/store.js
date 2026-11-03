@@ -157,6 +157,28 @@ export function reducer(s, a) {
       return { ...s, ...d, plans: d.plans.length ? d.plans : s.plans, templates: d.templates, sample: false, me };
     }
     case 'replace': return a.state;
+    case 'sample/add': {
+      // Adds the made-up sample records next to real data. Every one is tagged so it can be removed later.
+      const seed = makeSeed();
+      const P = 'sx-';
+      const id = (x) => (x ? P + x : x);
+      const who = (u) => (u === 'u1' ? s.me : u ? P + u : u);
+      const tag = (x) => ({ ...x, sample: true });
+      const clean = reducer(s, { type: 'sample/remove' });
+      return {
+        ...clean,
+        users: [...clean.users, ...seed.users.filter((u) => u.id !== 'u1').map((u) => tag({ ...u, id: id(u.id) }))],
+        contacts: [...seed.contacts.map((c) => tag({ ...c, id: id(c.id), agentId: who(c.agentId), runs: (c.runs || []).map((r) => ({ ...r, id: id(r.id) })) })), ...clean.contacts],
+        deals: [...seed.deals.map((d) => tag({ ...d, id: id(d.id), contactId: id(d.contactId), agentId: who(d.agentId) })), ...clean.deals],
+        tasks: [...seed.tasks.map((t) => tag({ ...t, id: id(t.id), contactId: id(t.contactId), runId: id(t.runId), agentId: who(t.agentId) })), ...clean.tasks],
+        appts: [...seed.appts.map((a) => tag({ ...a, id: id(a.id), contactId: id(a.contactId), agentId: who(a.agentId) })), ...clean.appts],
+        activities: [...seed.activities.map((a) => tag({ ...a, id: id(a.id), contactId: id(a.contactId), by: who(a.by) })), ...clean.activities],
+      };
+    }
+    case 'sample/remove': {
+      const keep = (list) => (list || []).filter((x) => !x.sample);
+      return { ...s, users: keep(s.users), contacts: keep(s.contacts), deals: keep(s.deals), tasks: keep(s.tasks), appts: keep(s.appts), activities: keep(s.activities) };
+    }
     case 'reset': return makeSeed();
     case 'clear': return emptyState();
     default: return s;

@@ -230,8 +230,25 @@ function ImportExport() {
         <div className="panel-h"><h2>Export</h2></div>
         <div className="pad row" style={{ gap: 10, flexWrap: 'wrap' }}><span className="muted grow">Copy everyone as CSV to paste into a spreadsheet.</span><button className="btn" onClick={exportCsv}><Icon name="copy" />Copy {s.contacts.length} people as CSV</button></div>
       </div>
-      {!useApp().account && <ResetBox />}
+      {useApp().account ? <LiveSampleBox /> : <ResetBox />}
     </>
+  );
+}
+
+function LiveSampleBox() {
+  const { s, dispatch, toast } = useApp();
+  const [c, setC] = useState(false);
+  const n = s.contacts.filter((x) => x.sample).length;
+  return (
+    <div className="panel">
+      <div className="panel-h"><h2>Sample data</h2>{n > 0 && <span className="sub">{n} sample people in the database</span>}</div>
+      <div className="pad row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <span className="muted grow">{n ? 'Remove the made-up people, deals, tasks and appointments. Your real data stays.' : 'Add made-up people, deals, tasks and appointments to try things out. Everyone who signs in will see them. Your real data stays, and you can remove the samples anytime.'}</span>
+        {n
+          ? (c ? <><button className="btn sm danger" onClick={() => { dispatch({ type: 'sample/remove' }); toast('Sample data removed'); setC(false); }}>Remove sample data</button><button className="btn sm ghost" onClick={() => setC(false)}>Cancel</button></> : <button className="btn" onClick={() => setC(true)}>Remove sample data</button>)
+          : <button className="btn primary" onClick={() => { dispatch({ type: 'sample/add' }); toast('Sample data added'); }}>Add sample data</button>}
+      </div>
+    </div>
   );
 }
 
