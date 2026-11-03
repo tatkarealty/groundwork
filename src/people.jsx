@@ -1,5 +1,5 @@
 import { useApp, go, SMART, EMPTY_FILTERS, passes, listTest, openTasks, userName, dueTone } from './ctx.js';
-import { Icon, Avatar, StagePill, Side, Modal, Menu } from './ui.jsx';
+import { Icon, Avatar, StagePill, Side, Modal, Menu, ConfirmSelect } from './ui.jsx';
 import { STAGES, SOURCES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, daysSince, priceRange, uid, iso, at, stamp } from './lib.js';
 import { act } from './store.js';
 
@@ -162,7 +162,7 @@ export function CallMode({ ids, onClose }) {
           <div className="label">Follow-up task</div>
           <div className="chips">{[['None', null], ['Tomorrow', 1], ['3 days', 3], ['1 week', 7], ['30 days', 30]].map(([l, n]) => <button key={l} className={'chip' + (follow === n ? ' on' : '')} onClick={() => setFollow(n)}>{l}</button>)}</div>
           <div className="label">Stage</div>
-          <select id="call-stage" className="input" value={c.stage} onChange={(e) => { dispatch({ type: 'contact/update', id: c.id, patch: { stage: e.target.value } }); toast('Stage updated'); }}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>
+          <ConfirmSelect key={c.id} id="call-stage" value={c.stage} onSave={(v) => { dispatch({ type: 'contact/update', id: c.id, patch: { stage: v } }); toast('Stage updated'); }}>{STAGES.map((x) => <option key={x}>{x}</option>)}</ConfirmSelect>
         </div>
       </div>
     </Modal>

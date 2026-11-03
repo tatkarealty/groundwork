@@ -104,3 +104,26 @@ export function Menu({ label, icon, items, className = 'btn sm' }) {
     </span>
   );
 }
+
+// Green check saves, red X cancels.
+export function ConfirmButtons({ onSave, onCancel, disabled }) {
+  return (
+    <span className="confirm-btns">
+      <button type="button" className="cf-btn ok" onMouseDown={(e) => e.preventDefault()} onClick={onSave} disabled={disabled} aria-label="Save" title="Save (Enter)"><Icon name="check" size={15} stroke={2.6} /></button>
+      <button type="button" className="cf-btn no" onMouseDown={(e) => e.preventDefault()} onClick={onCancel} aria-label="Cancel" title="Cancel (Esc)"><Icon name="x" size={15} stroke={2.6} /></button>
+    </span>
+  );
+}
+
+// A dropdown whose change only applies after the check is clicked.
+export function ConfirmSelect({ id, value, onSave, children }) {
+  const [v, setV] = React.useState(value);
+  React.useEffect(() => setV(value), [value]);
+  const dirty = v !== value;
+  return (
+    <span className={'confirm-field' + (dirty ? ' dirty' : '')}>
+      <select id={id} className="input" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setV(value); if (e.key === 'Enter' && dirty) { e.preventDefault(); onSave(v); } }}>{children}</select>
+      {dirty && <ConfirmButtons onSave={() => onSave(v)} onCancel={() => setV(value)} />}
+    </span>
+  );
+}

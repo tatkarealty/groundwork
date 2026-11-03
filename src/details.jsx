@@ -1,5 +1,5 @@
 import { useApp } from './ctx.js';
-import { Icon } from './ui.jsx';
+import { Icon, ConfirmButtons } from './ui.jsx';
 import { SOURCES, phoneFmt, money, shortDate, ago, num } from './lib.js';
 
 const { useState, useEffect, useRef } = React;
@@ -97,25 +97,27 @@ function InlineField({ c, f }) {
     setEditing(false);
     if (String(val ?? '') === String(cur ?? '')) return;
     dispatch({ type: 'contact/update', id: c.id, patch: f.set(c, val) });
+    toast(f.label + ' saved');
   };
+  const cancel = () => setEditing(false);
   const copy = (e) => { e.stopPropagation(); try { navigator.clipboard.writeText(show(f, cur)).then(() => toast('Copied'), () => {}); } catch (er) {} };
   const id = 'df-' + f.label.replace(/\W+/g, '-').toLowerCase();
 
   let input;
   if (f.options) {
-    input = <select id={id} ref={ref} className="input sm" value={v} onChange={(e) => save(e.target.value)} onBlur={() => setEditing(false)} onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}><option value="">—</option>{f.options.map((o) => <option key={o}>{o}</option>)}</select>;
+    input = <select id={id} ref={ref} className="input sm" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') cancel(); if (e.key === 'Enter') { e.preventDefault(); save(); } }}><option value="">—</option>{f.options.map((o) => <option key={o}>{o}</option>)}</select>;
   } else if (f.multiline) {
-    input = <textarea id={id} ref={ref} className="input sm" rows={3} value={v} placeholder={f.placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => save()} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); }} />;
+    input = <textarea id={id} ref={ref} className="input sm" rows={3} value={v} placeholder={f.placeholder} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') cancel(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); }} />;
   } else {
     const type = f.type === 'money' ? 'text' : f.type || 'text';
-    input = <input id={id} ref={ref} className="input sm" type={type} inputMode={f.type === 'money' || f.type === 'number' ? 'numeric' : f.type === 'tel' ? 'tel' : undefined} value={v} placeholder={f.placeholder} onChange={(e) => setV(e.target.value)} onBlur={() => save()} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }} />;
+    input = <input id={id} ref={ref} className="input sm" type={type} inputMode={f.type === 'money' || f.type === 'number' ? 'numeric' : f.type === 'tel' ? 'tel' : undefined} value={v} placeholder={f.placeholder} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') cancel(); }} />;
   }
   const shown = show(f, cur);
   return (
     <>
       <dt><label htmlFor={editing ? id : undefined}>{f.label}</label></dt>
       <dd>
-        {editing ? input : (
+        {editing ? <div className="edit-row">{input}<ConfirmButtons onSave={() => save()} onCancel={cancel} /></div> : (
           <button className={'inline-val' + (shown ? '' : ' empty')} onClick={start} aria-label={`Edit ${f.label}`}>
             <span className={f.type === 'tel' || f.type === 'money' ? 'num' : ''}>{shown || 'Add'}</span>
             {shown && f.copy && <span className="icon-btn xs" role="button" tabIndex={-1} onClick={copy} aria-label={'Copy ' + f.label}><Icon name="copy" size={12} /></span>}

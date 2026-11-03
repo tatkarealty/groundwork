@@ -1,5 +1,5 @@
 import { useApp, openTasks, userName, dueTone } from './ctx.js';
-import { Icon, Avatar, StagePill, Side, Menu } from './ui.jsx';
+import { Icon, Avatar, StagePill, Side, Menu, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, shortDate, stamp, time, money, moneyFull, priceRange, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
 import { Details } from './details.jsx';
@@ -35,8 +35,8 @@ export function Person({ c }) {
               <button className="btn sm ghost" onClick={() => open({ kind: 'person', contact: c })} aria-label="Edit name">Edit</button>
             </div>
             <div className="two">
-              <label className="field"><span>Stage</span><select id="pp-stage" className="input" value={c.stage} onChange={(e) => update({ stage: e.target.value }, 'Stage updated')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select></label>
-              <label className="field"><span>Assigned to</span><select id="pp-agent" className="input" value={c.agentId} onChange={(e) => update({ agentId: e.target.value }, 'Reassigned')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
+              <label className="field"><span>Stage</span><ConfirmSelect id="pp-stage" value={c.stage} onSave={(v) => update({ stage: v }, 'Stage updated')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</ConfirmSelect></label>
+              <label className="field"><span>Assigned to</span><ConfirmSelect id="pp-agent" value={c.agentId} onSave={(v) => update({ agentId: v }, 'Reassigned')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</ConfirmSelect></label>
             </div>
             <div className="actions">
               <a className="btn" href={'tel:' + digits}><Icon name="phone" />Call</a>
@@ -89,7 +89,7 @@ function Background({ c }) {
     <div className="box">
       <div className="label">Background</div>
       <textarea id="bg" className="input" style={{ minHeight: 64 }} value={v} placeholder="Motivation, family, timing, what matters to them…" onChange={(e) => setV(e.target.value)} />
-      {dirty && <div><button className="btn sm primary" onClick={() => { dispatch({ type: 'contact/update', id: c.id, patch: { background: v } }); toast('Saved'); }}>Save</button></div>}
+      {dirty && <div><ConfirmButtons onSave={() => { dispatch({ type: 'contact/update', id: c.id, patch: { background: v } }); toast('Saved'); }} onCancel={() => setV(c.background || '')} /></div>}
     </div>
   );
 }
