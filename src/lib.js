@@ -5,12 +5,19 @@ export const daysFrom = (n) => iso(Date.now() + n * DAY);
 export const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 
 // Person stages (where the relationship is). Deals have their own pipelines.
-export const STAGES = ['Lead', 'Prospect', 'Hot Prospect', 'Nurture', 'Active Client', 'Pending', 'Closed', 'Past Client', 'Sphere', 'Trash'];
-export const STAGE_TONE = { Lead: 'good', Prospect: '', 'Hot Prospect': 'bad', Nurture: '', 'Active Client': 'blue', Pending: 'warn', Closed: 'solid', 'Past Client': 'solid', Sphere: '', Trash: 'dim' };
+// Same stages as Austin's Follow Up Boss account.
+export const STAGES = ['Lead', 'Attempted Contact', 'Spoke with Customer', 'Appointment Set', 'Met with Customer', 'Showing Homes', 'Submitting Offers', 'Listing Agreement', 'Active Listing', 'Under Contract', 'Closed', 'Nurture', 'Trash'];
+export const STAGE_TONE = {
+  Lead: 'good', 'Attempted Contact': '', 'Spoke with Customer': '', 'Appointment Set': 'blue', 'Met with Customer': 'blue',
+  'Showing Homes': 'blue', 'Submitting Offers': 'blue', 'Listing Agreement': 'blue', 'Active Listing': 'blue',
+  'Under Contract': 'warn', Closed: 'solid', Nurture: '', Trash: 'dim',
+};
+export const TIMEFRAMES = ['0-3 Months', '3-6 Months', '6-12 Months', '12+ Months', 'No Plans'];
+export const TIMEFRAME_MONTHS = { '0-3 Months': 3, '3-6 Months': 6, '6-12 Months': 12 };
 
 export const PIPELINES = {
-  buyers: { name: 'Buyers', stages: ['Buyer Consult', 'Showing', 'Offer Submitted', 'Under Contract', 'Closed'] },
-  sellers: { name: 'Sellers', stages: ['Listing Appointment', 'Pre-Listing', 'Active Listing', 'Under Contract', 'Closed'] },
+  buyers: { name: 'Buyers', stages: ['Buyer Contract', 'Offer', 'Pending', 'Closed'] },
+  sellers: { name: 'Sellers', stages: ['Listed', 'Offer', 'Pending', 'Closed'] },
 };
 
 export const SOURCES = ['Zillow', 'Realtor.com', 'Website', 'AZ Flat List', 'Open House', 'Referral', 'Sphere', 'Sign Call', 'Facebook', 'Import'];

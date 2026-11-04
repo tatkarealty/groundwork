@@ -58,7 +58,7 @@ export function Deals() {
           );
         })}
       </div>
-      <div className="dim" style={{ fontSize: 12.5 }}>Moving a deal to Under Contract sets the person to Pending; Closed sets them to Closed.</div>
+      <div className="dim" style={{ fontSize: 12.5 }}>Moving a deal updates the person's stage too: Pending → Under Contract, Closed → Closed.</div>
     </>
   );
 }

@@ -41,77 +41,103 @@ export function People() {
   };
   const Th = ({ k, children }) => <th><button className={'th-sort' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{children}{sort === k && <Icon name="down" size={11} />}</button></th>;
 
+  const cur = SMART.find((l) => l.id === listId);
+  const count = (test) => s.contacts.filter((c) => test(c, s)).length;
+  const target = sel.length ? sel : [];
+  const [showFilters, setShowFilters] = useState(false);
+  const nFilters = Object.values(f).filter(Boolean).length;
+  const Item = ({ l }) => {
+    const n = l.id === 'all' ? null : count(l.test);
+    return (
+      <button className={'sl' + (listId === l.id ? ' on' : '')} onClick={() => pickList(l.id)} title={l.desc}>
+        <span className="sl-ic" aria-hidden="true">{l.icon || ''}</span><span className="grow ellipsis">{l.label}</span>{n ? <span className="sl-n">{n}</span> : null}
+      </button>
+    );
+  };
   return (
-    <div className="people-layout">
-      <aside className="panel lists" aria-label="Smart lists">
-        <div className="label">Smart Lists</div>
-        {SMART.map((l) => <button key={l.id} className={listId === l.id ? 'on' : ''} onClick={() => pickList(l.id)} title={l.hint}>{l.label}<span className="n">{s.contacts.filter((c) => l.test(c, s)).length}</span></button>)}
-        {s.lists.length > 0 && <div className="label">My Lists</div>}
+    <div className="people-page">
+      <aside className="people-side" aria-label="Smart lists">
+        <div className="side-h"><Icon name="people" size={16} /><b>People</b></div>
+        <Item l={SMART[0]} />
+        <div className="side-label">Smart Lists</div>
+        {SMART.filter((l) => l.group === 'smart').map((l) => <Item key={l.id} l={l} />)}
+        {s.lists.length > 0 && <div className="side-label">My Lists</div>}
         {s.lists.map((l) => (
           <div key={l.id} className="custom-list">
-            <button className={listId === l.id ? 'on' : ''} onClick={() => pickList(l.id)}>{l.name}<span className="n">{s.contacts.filter((c) => passes(c, l.filters, s)).length}</span></button>
+            <button className={'sl' + (listId === l.id ? ' on' : '')} onClick={() => pickList(l.id)}><span className="sl-ic" /><span className="grow ellipsis">{l.name}</span><span className="sl-n">{s.contacts.filter((c) => passes(c, l.filters, s)).length}</span></button>
             <button className="icon-btn xs" aria-label={'Delete list ' + l.name} onClick={() => { dispatch({ type: 'list/delete', id: l.id }); if (listId === l.id) pickList('all'); }}><Icon name="x" size={12} /></button>
           </div>
         ))}
+        <div className="side-label">More</div>
+        {SMART.filter((l) => l.group === 'more').map((l) => <Item key={l.id} l={l} />)}
       </aside>
 
-      <section className="panel" style={{ minWidth: 0 }}>
-        <div className="panel-h wrap">
-          <h2>{curName}</h2><span className="sub">{rows.length} {rows.length === 1 ? 'person' : 'people'}</span>
-          <div className="end">
-            <button className="btn sm" disabled={!rows.length} onClick={() => open({ kind: 'call', ids: (sel.length ? sel : rows.map((r) => r.id)) })}><Icon name="phone" size={14} />Start Calling{sel.length ? ` (${sel.length})` : ''}</button>
+      <section className="people-main">
+        <div className="list-title">
+          <h1><span aria-hidden="true">{cur?.icon || ''}</span> {curName}</h1>
+          {cur?.desc && <p className="list-desc">{cur.desc}</p>}
+        </div>
+
+        <div className="people-tools">
+          <span className="count">{sel.length ? `${sel.length} selected` : `${rows.length} ${rows.length === 1 ? 'person' : 'people'}`}</span>
+          <div className="icon-group" role="toolbar" aria-label="Actions for selected people">
+            <button className="tool" title="Start calling" aria-label="Start calling" disabled={!rows.length} onClick={() => open({ kind: 'call', ids: sel.length ? sel : rows.map((r) => r.id) })}><Icon name="phone" size={15} /></button>
+            <Menu className="tool" icon="user" label="" title="Assign" disabled={!target.length} items={s.users.map((u) => ({ label: 'Assign to ' + u.name, onClick: () => bulk({ agentId: u.id }, `Assigned to ${u.name}`) }))} />
+            <Menu className="tool" icon="stage" label="" title="Change stage" disabled={!target.length} items={STAGES.map((st) => ({ label: st, onClick: () => bulk({ stage: st }, `Moved to ${st}`) }))} />
+            <Menu className="tool" icon="plan" label="" title="Start action plan" disabled={!target.length} items={s.plans.map((p) => ({ label: p.name, onClick: () => bulk({ planId: p.id }, `Started “${p.name}”`) }))} />
+            <button className="tool" title="Add tag" aria-label="Add tag" disabled={!target.length} onClick={() => setTagging(!tagging)}><Icon name="tag" size={15} /></button>
           </div>
+          {tagging && target.length > 0 && <span className="row" style={{ gap: 6 }}><input id="bulk-tag" className="input pill-in" style={{ width: 160 }} placeholder="Tag" list="tag-list" value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && tag.trim()) { bulk({ tag: tag.trim() }, 'Tag added'); setTag(''); setTagging(false); } }} autoFocus /><datalist id="tag-list">{allTags.map((t) => <option key={t} value={t} />)}</datalist><button className="btn sm primary" disabled={!tag.trim()} onClick={() => { bulk({ tag: tag.trim() }, 'Tag added'); setTag(''); setTagging(false); }}>Add</button></span>}
+          {sel.length > 0 && <button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>}
+          <span className="grow" />
+          <select id="f-agent" className="input pill-select" value={f.agentId} onChange={setFilter('agentId')} aria-label="Agent"><option value="">Everyone</option>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+          <button className={'btn sm' + (showFilters || nFilters ? ' on' : '')} onClick={() => setShowFilters(!showFilters)}><Icon name="filter" size={14} />Filters{nFilters ? ` (${nFilters})` : ''}</button>
         </div>
-        <div className="filters">
-          <select id="f-stage" className="input" value={f.stage} onChange={setFilter('stage')} aria-label="Stage"><option value="">Any stage</option>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select id="f-source" className="input" value={f.source} onChange={setFilter('source')} aria-label="Source"><option value="">Any source</option>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select>
-          <select id="f-agent" className="input" value={f.agentId} onChange={setFilter('agentId')} aria-label="Agent"><option value="">Any agent</option>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-          <select id="f-tag" className="input" value={f.tag} onChange={setFilter('tag')} aria-label="Tag"><option value="">Any tag</option>{allTags.map((x) => <option key={x}>{x}</option>)}</select>
-          <select id="f-last" className="input" value={f.last} onChange={setFilter('last')} aria-label="Last communication"><option value="">Any last contact</option><option value="never">Never contacted</option><option value="7">No contact 7+ days</option><option value="30">No contact 30+ days</option><option value="90">No contact 90+ days</option></select>
-          {filtering && <button className="btn sm ghost" onClick={() => setF(EMPTY_FILTERS)}>Clear</button>}
-          {filtering && !saving && <button className="btn sm" onClick={() => setSaving(true)}>Save as smart list</button>}
-          {saving && <span className="row" style={{ gap: 6 }}><input id="list-name" className="input" style={{ width: 180 }} placeholder="List name" value={listName} onChange={(e) => setListName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveList()} autoFocus /><button className="btn sm primary" onClick={saveList}>Save</button><button className="btn sm ghost" onClick={() => setSaving(false)}>Cancel</button></span>}
-        </div>
-        {sel.length > 0 && (
-          <div className="bulkbar">
-            <b>{sel.length} selected</b>
-            <Menu label="Stage" items={STAGES.map((st) => ({ label: st, onClick: () => bulk({ stage: st }, `Moved to ${st}`) }))} />
-            <Menu label="Assign" items={s.users.map((u) => ({ label: u.name, onClick: () => bulk({ agentId: u.id }, `Assigned to ${u.name}`) }))} />
-            <Menu label="Action Plan" items={s.plans.map((p) => ({ label: p.name, onClick: () => bulk({ planId: p.id }, `Started “${p.name}”`) }))} />
-            {tagging
-              ? <span className="row" style={{ gap: 6 }}><input id="bulk-tag" className="input" style={{ width: 150 }} placeholder="Tag" list="tag-list" value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && tag.trim()) { bulk({ tag: tag.trim() }, 'Tag added'); setTag(''); setTagging(false); } }} autoFocus /><datalist id="tag-list">{allTags.map((t) => <option key={t} value={t} />)}</datalist><button className="btn sm primary" disabled={!tag.trim()} onClick={() => { bulk({ tag: tag.trim() }, 'Tag added'); setTag(''); setTagging(false); }}>Add</button></span>
-              : <button className="btn sm" onClick={() => setTagging(true)}><Icon name="tag" size={14} />Add Tag</button>}
-            <button className="btn sm ghost" onClick={() => setSel([])}>Clear</button>
+
+        {(showFilters || nFilters > 0) && (
+          <div className="filters">
+            <select id="f-stage" className="input" value={f.stage} onChange={setFilter('stage')} aria-label="Stage"><option value="">Any stage</option>{STAGES.map((x) => <option key={x}>{x}</option>)}</select>
+            <select id="f-source" className="input" value={f.source} onChange={setFilter('source')} aria-label="Source"><option value="">Any source</option>{SOURCES.map((x) => <option key={x}>{x}</option>)}</select>
+            <select id="f-tag" className="input" value={f.tag} onChange={setFilter('tag')} aria-label="Tag"><option value="">Any tag</option>{allTags.map((x) => <option key={x}>{x}</option>)}</select>
+            <select id="f-last" className="input" value={f.last} onChange={setFilter('last')} aria-label="Last communication"><option value="">Any last contact</option><option value="never">Never contacted</option><option value="7">No contact 7+ days</option><option value="30">No contact 30+ days</option><option value="90">No contact 90+ days</option></select>
+            {nFilters > 0 && <button className="btn sm ghost" onClick={() => setF(EMPTY_FILTERS)}>Clear filters</button>}
+            {nFilters > 0 && !saving && <button className="btn sm" onClick={() => setSaving(true)}>Save as smart list</button>}
+            {saving && <span className="row" style={{ gap: 6 }}><input id="list-name" className="input" style={{ width: 180 }} placeholder="List name" value={listName} onChange={(e) => setListName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveList()} autoFocus /><button className="btn sm primary" onClick={saveList}>Save</button><button className="btn sm ghost" onClick={() => setSaving(false)}>Cancel</button></span>}
           </div>
         )}
-        {rows.length ? (
-          <div className="table-wrap">
-            <table className="grid">
-              <thead><tr>
-                <th className="cb"><input id="sel-all" type="checkbox" checked={allSel} onChange={() => setSel(allSel ? [] : rows.map((r) => r.id))} aria-label="Select all" /></th>
-                <Th k="name">Name</Th><Th k="stage">Stage</Th><th className="hide-sm">Agent</th><th className="hide-sm">Source</th><th className="hide-sm">Price</th><Th k="lastComm">Last Comm.</Th><th>Next Task</th><th className="hide-sm"><button className={'th-sort' + (sort === 'created' ? ' on' : '')} onClick={() => setSort('created')}>Created{sort === 'created' && <Icon name="down" size={11} />}</button></th>
-              </tr></thead>
-              <tbody>
-                {rows.map((c) => {
-                  const t = openTasks(s, c.id)[0];
-                  return (
-                    <tr key={c.id} className={sel.includes(c.id) ? 'sel' : ''} onClick={() => go('person-' + c.id)}>
-                      <td className="cb" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} aria-label={'Select ' + fullName(c)} /></td>
-                      <td className="name-cell"><div className="row"><Avatar c={c} sm /><div style={{ minWidth: 0 }}><div className="row" style={{ gap: 6 }}><span className={c.unread ? 'unread' : ''} style={{ fontWeight: 500 }}>{fullName(c)}</span>{c.unread && <span className="dot" style={{ background: 'var(--blue)' }} title="Unread message" />}{c.sides.includes('com') && <Side side="com" />}{c.sample && <span className="pill xs">Sample</span>}</div><div className="dim" style={{ fontSize: 12 }}>{phoneFmt(primaryPhone(c))}</div></div></div></td>
-                      <td><StagePill stage={c.stage} /></td>
-                      <td className="muted hide-sm">{userName(s, c.agentId).split(' ')[0]}</td>
-                      <td className="muted hide-sm">{c.source}</td>
-                      <td className="num muted hide-sm">{priceRange(c) || '—'}</td>
-                      <td><span className={'when' + (!c.lastComm && c.stage === 'Lead' ? ' late' : c.lastComm && daysSince(c.lastComm) >= 30 ? ' warn' : '')}>{c.lastComm ? ago(c.lastComm) : 'Never'}</span></td>
-                      <td>{t ? <span className={'when' + dueTone(t.due)}>{t.type} · {due(t.due)}</span> : <span className="dim">—</span>}</td>
-                      <td className="when hide-sm">{ago(c.created)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : <div className="empty">{s.contacts.length ? 'No one matches this list.' : 'No people yet. Click “Add Person” or import a CSV in Admin.'}</div>}
+
+        <div className="card">
+          {rows.length ? (
+            <div className="table-wrap">
+              <table className="grid">
+                <thead><tr>
+                  <th className="cb"><input id="sel-all" type="checkbox" checked={allSel} onChange={() => setSel(allSel ? [] : rows.map((r) => r.id))} aria-label="Select all" /></th>
+                  <Th k="name">Name</Th><Th k="stage">Stage</Th><th className="hide-sm">Phone</th><th className="hide-sm">Price</th><th className="hide-sm">Agent</th><Th k="lastComm">Last Comm.</Th><th className="hide-sm">Next Task</th><th className="hide-sm"><button className={'th-sort' + (sort === 'created' ? ' on' : '')} onClick={() => setSort('created')}>Created{sort === 'created' && <Icon name="down" size={11} />}</button></th>
+                </tr></thead>
+                <tbody>
+                  {rows.map((c) => {
+                    const t = openTasks(s, c.id)[0];
+                    return (
+                      <tr key={c.id} className={sel.includes(c.id) ? 'sel' : ''} onClick={() => go('person-' + c.id)}>
+                        <td className="cb" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} aria-label={'Select ' + fullName(c)} /></td>
+                        <td className="name-cell"><div className="row" style={{ gap: 6 }}><span className={'pname' + (c.unread ? ' unread' : '')}>{fullName(c)}</span>{c.unread && <span className="dot" style={{ background: 'var(--blue)' }} title="Unread message" />}{c.sides.includes('com') && <Side side="com" />}{c.sample && <span className="pill xs">Sample</span>}</div><div className="sub-line">{c.source}</div></td>
+                        <td><StagePill stage={c.stage} /></td>
+                        <td className="hide-sm num">{phoneFmt(primaryPhone(c)) || <span className="dim">—</span>}</td>
+                        <td className="num hide-sm">{priceRange(c) || <span className="dim">—</span>}</td>
+                        <td className="hide-sm">{userName(s, c.agentId).split(' ')[0]}</td>
+                        <td><span className={'when' + (!c.lastComm && c.stage === 'Lead' ? ' late' : c.lastComm && daysSince(c.lastComm) >= 30 ? ' warn' : '')}>{c.lastComm ? ago(c.lastComm) : 'Never'}</span></td>
+                        <td className="hide-sm">{t ? <span className={'when' + dueTone(t.due)}>{t.type} · {due(t.due)}</span> : <span className="dim">—</span>}</td>
+                        <td className="when hide-sm">{ago(c.created)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="empty big"><Icon name="people" size={34} /><div>{s.contacts.length ? 'No people match this list right now.' : 'No people yet. Click + to add someone, or import a CSV in Admin.'}</div></div>
+          )}
+        </div>
       </section>
     </div>
   );

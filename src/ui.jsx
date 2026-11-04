@@ -36,6 +36,7 @@ const P = {
   route: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 15V9a4 4 0 0 1 4-4h6M18 9v6a4 4 0 0 1-4 4H8',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   in: 'M15 5H5v14h10M10 12h11M17 8l4 4-4 4',
+  filter: 'M4 5h16l-6 8v5l-4 2v-7z',
 };
 
 export function Icon({ name, size = 16, stroke = 1.75 }) {
@@ -88,7 +89,7 @@ export const Field = ({ label, full, children }) => (
 );
 
 // Small dropdown menu used for bulk actions and row menus.
-export function Menu({ label, icon, items, className = 'btn sm' }) {
+export function Menu({ label, icon, items, className = 'btn sm', title, disabled }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef(null);
   React.useEffect(() => {
@@ -99,7 +100,7 @@ export function Menu({ label, icon, items, className = 'btn sm' }) {
   }, [open]);
   return (
     <span className="menu-wrap" ref={ref}>
-      <button className={className} onClick={() => setOpen(!open)} aria-expanded={open}>{icon && <Icon name={icon} size={14} />}{label}<Icon name="down" size={13} /></button>
+      <button className={className} onClick={() => setOpen(!open)} aria-expanded={open} title={title} aria-label={title || label} disabled={disabled}>{icon && <Icon name={icon} size={label ? 14 : 15} />}{label}{label ? <Icon name="down" size={13} /> : null}</button>
       {open && <div className="menu">{items.map((it) => it.label === '-' ? <hr key={Math.random()} /> : <button key={it.label} onClick={() => { setOpen(false); it.onClick(); }}>{it.label}</button>)}</div>}
     </span>
   );

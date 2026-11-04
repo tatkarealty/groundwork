@@ -36,7 +36,7 @@ export function Reporting() {
       src, n: ls.length,
       contacted: ls.filter((c) => c.lastComm).length,
       appts: ls.filter((c) => s.appts.some((p) => p.contactId === c.id)).length,
-      active: all.filter((c) => ['Active Client', 'Pending', 'Closed', 'Past Client'].includes(c.stage)).length,
+      active: all.filter((c) => ['Appointment Set', 'Met with Customer', 'Showing Homes', 'Submitting Offers', 'Listing Agreement', 'Active Listing', 'Under Contract', 'Closed'].includes(c.stage)).length,
       closed: closed.length, vol: closed.reduce((t, d) => t + (d.price || 0), 0),
     };
   }).filter((r) => r.n || r.closed || r.active);
@@ -47,7 +47,7 @@ export function Reporting() {
   const fmtMin = (m) => (m == null ? '—' : m < 60 ? Math.round(m) + ' min' : m < 1440 ? (m / 60).toFixed(1) + ' hr' : (m / 1440).toFixed(1) + ' days');
 
   const closed = s.deals.filter((d) => d.stage === 'Closed' && inRange(d.closeDate));
-  const pending = s.deals.filter((d) => d.stage === 'Under Contract');
+  const pending = s.deals.filter((d) => d.stage === 'Pending');
   const gci = (ds) => ds.reduce((t, d) => t + (d.price || 0) * (d.commissionPct || 0) / 100, 0);
 
   return (

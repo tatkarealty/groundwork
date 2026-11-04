@@ -16,7 +16,7 @@ export function Dashboard() {
   const talked = calls.filter((a) => a.outcome === 'Talked').length;
   const appts = s.appts.filter((a) => mine(a) && dayDiff(a.start) >= 0 && dayDiff(a.start) <= 6);
   const todayAppts = s.appts.filter((a) => mine(a) && sameDay(a.start, Date.now())).sort((a, b) => a.start.localeCompare(b.start));
-  const pending = s.deals.filter((d) => d.stage === 'Under Contract');
+  const pending = s.deals.filter((d) => d.stage === 'Pending');
   const dueNow = s.tasks.filter((t) => !t.done && mine(t) && dayDiff(t.due) <= 0).sort((a, b) => a.due.localeCompare(b.due));
   const unread = s.contacts.filter((c) => c.unread);
   const callIds = [...new Set(dueNow.filter((t) => t.type === 'Call' && t.contactId).map((t) => t.contactId))];

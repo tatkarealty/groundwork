@@ -87,7 +87,7 @@ export function App() {
           {account ? <AccountMenu account={account} /> : <span className="me-av" title={me?.name}><Avatar c={me} sm /></span>}
         </div>
       </header>
-      <main className="page">
+      <main className={'page' + (base === 'people' ? ' bleed' : '')}>
         {sync.mode === 'local' && s.sample && <SampleBanner />}
         <DbBanner sync={sync} />
         {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}

@@ -1,10 +1,9 @@
 import { useApp } from './ctx.js';
 import { Icon, ConfirmButtons } from './ui.jsx';
-import { SOURCES, phoneFmt, money, shortDate, ago, num } from './lib.js';
+import { SOURCES, TIMEFRAMES, phoneFmt, money, shortDate, ago, num } from './lib.js';
 
 const { useState, useEffect, useRef } = React;
 
-const TIMEFRAMES = ['ASAP', '0–3 months', '3–6 months', '6–12 months', '12+ months', 'Just looking'];
 const YES_NO = ['Yes', 'No', 'Not sure'];
 
 // Field definitions. `get`/`set` map a field to where it lives on the contact.
@@ -118,7 +117,7 @@ function InlineField({ c, f }) {
       <dt><label htmlFor={editing ? id : undefined}>{f.label}</label></dt>
       <dd>
         {editing ? <div className="edit-row">{input}<ConfirmButtons onSave={() => save()} onCancel={cancel} /></div> : (
-          <button className={'inline-val' + (shown ? '' : ' empty')} onClick={start} aria-label={`Edit ${f.label}`}>
+          <button className={'inline-val' + (shown ? '' : ' is-empty')} onClick={start} aria-label={`Edit ${f.label}`}>
             <span className={f.type === 'tel' || f.type === 'money' ? 'num' : ''}>{shown || 'Add'}</span>
             {shown && f.copy && <span className="icon-btn xs" role="button" tabIndex={-1} onClick={copy} aria-label={'Copy ' + f.label}><Icon name="copy" size={12} /></span>}
           </button>

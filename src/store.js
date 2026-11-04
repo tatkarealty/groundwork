@@ -1,11 +1,12 @@
 import { makeSeed, emptyState } from './seed.js';
+import { migrateState } from './records.js';
 import { uid, iso, DAY, fill } from './lib.js';
 
 // Data lives in this browser for now. The next phase swaps this file for a real
 // database (Supabase) so data syncs across devices and agents.
 const KEY = 'groundwork:v2';
 export function loadState() {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s.version === 2) return s; } } catch (e) {}
+  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s.version === 2) return migrateState(s); } } catch (e) {}
   return makeSeed();
 }
 export function saveState(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
@@ -70,6 +71,7 @@ export function reducer(s, a) {
     case 'contact/update': {
       let out = s;
       const { stage, ...rest } = a.patch;
+      if ('timeframe' in rest) rest.timeframeAt = rest.timeframe ? iso(Date.now()) : null;
       if (stage) out = setStage(out, a.id, stage);
       return mapC(out, a.id, (c) => ({ ...c, ...rest }));
     }
@@ -119,8 +121,9 @@ export function reducer(s, a) {
         if (patch.stage === 'Closed' && !old.closeDate) patch.closeDate = iso(Date.now());
         out = addActivity(out, act(old.contactId, 'deal', `${old.name}: ${old.stage} → ${patch.stage}`));
         // Keep the person's stage in step with the deal, like FUB does.
-        if (patch.stage === 'Under Contract') out = setStage(out, old.contactId, 'Pending');
-        if (patch.stage === 'Closed') out = setStage(out, old.contactId, 'Closed');
+        // Keep the person's stage in step with the deal, like FUB does.
+        const personStage = { Pending: 'Under Contract', Closed: 'Closed', Listed: 'Active Listing', 'Buyer Contract': 'Showing Homes', Offer: old.pipeline === 'buyers' ? 'Submitting Offers' : null }[patch.stage];
+        if (personStage) out = setStage(out, old.contactId, personStage);
       }
       return { ...out, deals: out.deals.map((d) => (d.id === a.id ? { ...d, ...patch } : d)) };
     }
@@ -152,7 +155,7 @@ export function reducer(s, a) {
       return out;
     }
     case 'remote/load': {
-      const d = a.data;
+      const d = migrateState(a.data);
       const me = d.users.some((u) => u.id === s.me) ? s.me : (d.users[0]?.id || s.me);
       return { ...s, ...d, plans: d.plans.length ? d.plans : s.plans, templates: d.templates, sample: false, me };
     }

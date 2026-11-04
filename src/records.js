@@ -1,4 +1,28 @@
 // Converting between app state and database rows. Pure, so the server can use it too.
+// One-time upgrade of older Groundwork data to the Follow Up Boss stage names.
+const STAGE_MAP = { Prospect: 'Spoke with Customer', 'Hot Prospect': 'Appointment Set', 'Active Client': 'Showing Homes', Pending: 'Under Contract', 'Past Client': 'Closed', Sphere: 'Nurture' };
+const TF_MAP = { ASAP: '0-3 Months', '0–3 months': '0-3 Months', '3–6 months': '3-6 Months', '6–12 months': '6-12 Months', '12+ months': '12+ Months', 'Just looking': 'No Plans' };
+const DEAL_MAP = {
+  buyers: { 'Buyer Consult': 'Buyer Contract', Showing: 'Buyer Contract', 'Offer Submitted': 'Offer', 'Under Contract': 'Pending' },
+  sellers: { 'Listing Appointment': 'Listed', 'Pre-Listing': 'Listed', 'Active Listing': 'Listed', 'Under Contract': 'Pending' },
+};
+export function migrateState(s) {
+  let changed = false;
+  const contacts = (s.contacts || []).map((c) => {
+    const stage = STAGE_MAP[c.stage], tf = TF_MAP[c.timeframe];
+    if (!stage && !tf) return c;
+    changed = true;
+    return { ...c, ...(stage ? { stage } : {}), ...(tf ? { timeframe: tf, timeframeAt: c.timeframeAt || c.created } : {}) };
+  });
+  const deals = (s.deals || []).map((d) => {
+    const stage = DEAL_MAP[d.pipeline]?.[d.stage];
+    if (!stage) return d;
+    changed = true;
+    return { ...d, stage };
+  });
+  return changed ? { ...s, contacts, deals } : s;
+}
+
 export const COLS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users'];
 
 export function toRecords(s) {

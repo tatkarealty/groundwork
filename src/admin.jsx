@@ -2,7 +2,7 @@ import { useApp, go } from './ctx.js';
 import { Icon } from './ui.jsx';
 import { Logins } from './account.jsx';
 import { ApiKeys } from './apikeys.jsx';
-import { STAGES, SOURCES, TASK_TYPES, PIPELINES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
+import { STAGES, SOURCES, TASK_TYPES, PIPELINES, TIMEFRAMES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
 const TABS = [['logins', 'Logins'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['team', 'Team'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
@@ -169,7 +169,7 @@ const MAP = [
   ['email', (h) => /e-?mail/.test(h)], ['phone', (h) => /phone|mobile|cell/.test(h)], ['stage', (h) => /stage|status/.test(h)],
   ['source', (h) => /source/.test(h)], ['tags', (h) => /tag/.test(h)], ['agent', (h) => /assigned|agent|owner/.test(h)],
   ['address', (h) => /street|address/.test(h)], ['city', (h) => /city/.test(h)], ['state', (h) => /^state|province/.test(h)], ['zip', (h) => /zip|postal/.test(h)],
-  ['background', (h) => /background|notes?$/.test(h)], ['price', (h) => /price/.test(h)],
+  ['background', (h) => /background|notes?$/.test(h)], ['price', (h) => /price/.test(h)], ['timeframe', (h) => /timeframe/.test(h)],
 ];
 function ImportExport() {
   const { s, dispatch, toast } = useApp();
@@ -193,12 +193,12 @@ function ImportExport() {
     const g = (k) => (parsed.cols[k] != null ? (row[parsed.cols[k]] || '').trim() : '');
     let first = g('first'), last = g('last');
     if (!first && g('name')) { const p = g('name').split(' '); first = p[0]; last = p.slice(1).join(' '); }
-    const stage = STAGES.find((x) => x.toLowerCase() === g('stage').toLowerCase()) || (/past/i.test(g('stage')) ? 'Past Client' : /active/i.test(g('stage')) ? 'Active Client' : 'Lead');
+    const stage = STAGES.find((x) => x.toLowerCase() === g('stage').toLowerCase()) || (/past|closed/i.test(g('stage')) ? 'Closed' : /contract|pending/i.test(g('stage')) ? 'Under Contract' : /nurture/i.test(g('stage')) ? 'Nurture' : 'Lead');
     const agent = s.users.find((u) => u.name.toLowerCase() === g('agent').toLowerCase());
     const addr = [g('address'), g('city'), [g('state'), g('zip')].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     return {
       id: uid('c'), first, last, stage, phones: g('phone') ? [{ v: g('phone').replace(/\D/g, ''), label: 'Mobile' }] : [], emails: g('email') ? [{ v: g('email'), label: 'Personal' }] : [],
-      address: addr, source: g('source') || 'Import', agentId: agent?.id || s.me, lender: '', timeframe: '', priceMin: null, priceMax: num(g('price')), tags: g('tags') ? g('tags').split(/[,;|]/).map((t) => t.trim()).filter(Boolean) : [],
+      address: addr, source: g('source') || 'Import', agentId: agent?.id || s.me, lender: '', timeframe: TIMEFRAMES.find((t) => t.toLowerCase() === g('timeframe').toLowerCase().replace(/\s+/g, ' ')) || '', timeframeAt: iso(Date.now()), priceMin: null, priceMax: num(g('price')), tags: g('tags') ? g('tags').split(/[,;|]/).map((t) => t.trim()).filter(Boolean) : [],
       background: g('background'), created: iso(Date.now()), lastComm: null, sides: ['res'], runs: [], unread: false,
     };
   }).filter((c) => c.first || c.last);

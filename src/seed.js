@@ -1,4 +1,5 @@
 import { daysAgo, daysFrom, at, DAY, iso } from './lib.js';
+import { migrateState } from './records.js';
 
 // Sample data so the app opens in a working state. Every person here is invented.
 const USERS = [
@@ -55,7 +56,7 @@ export function makeSeed() {
     created: daysAgo(created), lastComm: lastComm == null ? null : daysAgo(lastComm), sides: ['res'], runs: [], unread: false, ...x,
   });
   const contacts = [
-    C('c1', 'Priya', 'Raman', 'Active Client', '6025550141', 'priya.raman@example.com', 'Referral', 40, 1, { sides: ['res', 'com'], priceMax: 1200000, timeframe: '0–3 months', tags: ['Relocating', 'Pre-approved'], lender: 'Scottsdale Mortgage Advisors', background: 'Physician, owns Desert Ridge Pediatrics (commercial client too). Moving from Chandler. Wants a big lot and a pool.' }),
+    C('c1', 'Priya', 'Raman', 'Active Client', '6025550141', 'priya.raman@example.com', 'Referral', 40, 1, { sides: ['res', 'com'], priceMax: 1200000, timeframe: '0–3 months', tags: ['Relocating', 'Pre-approved', 'Important'], lender: 'Scottsdale Mortgage Advisors', background: 'Physician, owns Desert Ridge Pediatrics (commercial client too). Moving from Chandler. Wants a big lot and a pool.' }),
     C('c2', 'Marcus', 'Delgado', 'Pending', '4805550188', 'mdelgado@example.com', 'Zillow', 62, 0, { priceMin: 550000, priceMax: 625000, tags: ['First-time buyer', 'FHA'], address: '3417 E Sweetwater Ave, Phoenix, AZ' }),
     C('c3', 'Hannah', 'Brooks', 'Active Client', '6235550119', 'hbrooks@example.com', 'AZ Flat List', 35, 3, { tags: ['Upgraded to full service'], address: '2218 W Wahalla Ln, Phoenix, AZ', background: 'Started on the $995 flat-fee plan, upgraded to full service. Credit add-ons at closing.' }),
     C('c4', 'Tyler', 'Nguyen', 'Nurture', '6025550172', 'tnguyen@example.com', 'Website', 28, 12, { priceMin: 375000, priceMax: 420000, timeframe: '6–12 months', tags: ['First-time buyer'], runs: [{ id: 'r4', planId: 'p3', started: daysAgo(12), status: 'running' }] }),
@@ -146,11 +147,11 @@ export function makeSeed() {
     A('c16', 'call', 'Number disconnected.', 44, { outcome: 'Bad Number', dir: 'out' }),
   ];
 
-  return {
+  return migrateState({
     version: 2, sample: true, me: 'u1',
     users: USERS, contacts, deals, tasks, appts, activities,
     plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW, lists: [],
-  };
+  });
 }
 
 export function emptyState() {
