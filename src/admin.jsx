@@ -1,10 +1,11 @@
 import { useApp, go } from './ctx.js';
 import { Icon } from './ui.jsx';
 import { Logins } from './account.jsx';
+import { ApiKeys } from './apikeys.jsx';
 import { STAGES, SOURCES, TASK_TYPES, PIPELINES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
-const TABS = [['logins', 'Logins'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['templates', 'Templates'], ['team', 'Team'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
+const TABS = [['logins', 'Logins'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['team', 'Team'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
 
 export function Admin({ tab }) {
   const t = TABS.some(([k]) => k === tab) ? tab : 'logins';
@@ -15,6 +16,7 @@ export function Admin({ tab }) {
         {t === 'logins' && <Logins />}
         {t === 'plans' && <Plans />}
         {t === 'flow' && <LeadFlow />}
+        {t === 'api' && <ApiKeys />}
         {t === 'templates' && <Templates />}
         {t === 'team' && <Team />}
         {t === 'stages' && <Stages />}
@@ -89,7 +91,7 @@ function LeadFlow() {
             <td><select className="input" value={r.agentId} onChange={(e) => set(src, 'agentId', e.target.value)} aria-label={'Agent for ' + src}><option value="">Whoever adds them</option>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></td>
             <td><select className="input" value={r.planId} onChange={(e) => set(src, 'planId', e.target.value)} aria-label={'Plan for ' + src}><option value="">None (just a first-call task)</option>{s.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></td></tr>); })}</tbody>
       </table></div>
-      <div className="pad dim" style={{ fontSize: 12.5 }}>Applies to people added by hand now, and to website and portal leads once lead capture is connected.</div>
+      <div className="pad dim" style={{ fontSize: 12.5 }}>Applies to people added by hand and to leads sent in through the API (Admin → API).</div>
     </div>
   );
 }

@@ -61,7 +61,7 @@ export function reducer(s, a) {
       const contact = { runs: [], unread: false, ...a.contact, agentId: a.contact.agentId || rule?.agentId || s.me };
       let out = { ...s, contacts: [contact, ...s.contacts] };
       out = addActivity(out, act(contact.id, 'lead', `New lead — source: ${contact.source}${rule ? ' · routed to ' + (s.users.find((u) => u.id === contact.agentId)?.name || '') : ''}`, { by: null }));
-      if (a.note) out = addActivity(out, act(contact.id, 'note', a.note));
+      if (a.note) out = addActivity(out, act(contact.id, a.noteType || 'note', a.note, a.noteBy !== undefined ? { by: a.noteBy } : {}));
       const planId = a.planId === undefined ? rule?.planId : a.planId;
       if (planId) out = applyPlan(out, contact.id, planId);
       else out.tasks = [{ id: uid('t'), title: 'First call', type: 'Call', due: iso(Date.now()), contactId: contact.id, done: false, agentId: contact.agentId }, ...out.tasks];

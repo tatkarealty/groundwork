@@ -3,6 +3,7 @@
 import { scrypt as _scrypt, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { signSession, sessionCookie, clearCookie, currentUser, SECURITY_HEADERS } from './session.mjs';
+import { KEYS_BLOB, newKey, normOrigin, publicKey } from './apikeys.mjs';
 
 const scrypt = promisify(_scrypt);
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -178,6 +179,27 @@ export async function handle(req, deps) {
       await saveUsers(users);
       return json({ ok: true });
     }
+  }
+
+  /* ---- API keys (owner only) ---- */
+  if (route.startsWith('apikeys')) {
+    if (me.role !== 'owner') return json({ error: 'Only the owner can manage API keys.' }, 403);
+    const keys = (await store.get(KEYS_BLOB, { type: 'json', consistency: 'strong' })) || {};
+    if (route === 'apikeys' && method === 'GET') return json(Object.values(keys).filter((k) => !k.revoked).map(publicKey).sort((a, b) => b.created.localeCompare(a.created)));
+    const { data } = await readBody(req);
+    if (route === 'apikeys' && method === 'POST') {
+      const name = String(data.name || '').trim().slice(0, 60);
+      if (!name) return json({ error: 'Give the key a name, like the website it\u2019s for.' }, 400);
+      const origins = (Array.isArray(data.origins) ? data.origins : String(data.origins || '').split(/[\s,]+/)).map(normOrigin).filter(Boolean).slice(0, 10);
+      const k = newKey();
+      const id = 'k' + randomBytes(5).toString('hex');
+      keys[id] = { id, name, prefix: k.prefix, hash: k.hash, source: String(data.source || 'Website').slice(0, 60), side: data.side === 'com' ? 'com' : 'res', origins: [...new Set(origins)], created: new Date(now()).toISOString(), createdBy: me.email, uses: 0 };
+      await store.setJSON(KEYS_BLOB, keys);
+      return json({ key: k.key, info: publicKey(keys[id]) }, 201);
+    }
+    const k = keys[String(data.id || '')];
+    if (!k || k.revoked) return json({ error: 'No such key.' }, 404);
+    if (route === 'apikeys/revoke' && method === 'POST') { k.revoked = true; k.revokedAt = new Date(now()).toISOString(); await store.setJSON(KEYS_BLOB, keys); return json({ ok: true }); }
   }
 
   return json({ error: 'Not found.' }, 404);

@@ -1,7 +1,7 @@
 {
   "name": "groundwork",
   "version": "1.0.0",
-  "description": "Groundwork CRM — residential + commercial real estate CRM",
+  "description": "Groundwork CRM \u2014 residential + commercial real estate CRM",
   "scripts": {
     "build": "node build.mjs"
   },
@@ -13,5 +13,6 @@
   "private": true,
   "dependencies": {
     "@netlify/blobs": "^11.1.7"
-  }
+  },
+  "type": "module"
 }
