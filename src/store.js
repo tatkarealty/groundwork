@@ -75,6 +75,10 @@ export function reducer(s, a) {
       if (stage) out = setStage(out, a.id, stage);
       return mapC(out, a.id, (c) => ({ ...c, ...rest }));
     }
+    case 'contact/delete': {
+      const keep = (x) => x.contactId !== a.id;
+      return { ...s, contacts: s.contacts.filter((c) => c.id !== a.id), tasks: s.tasks.filter(keep), appts: s.appts.filter(keep), activities: s.activities.filter(keep), deals: s.deals.filter(keep) };
+    }
     case 'contact/read': return mapC(s, a.id, (c) => ({ ...c, unread: false }));
     case 'bulk': {
       let out = s;

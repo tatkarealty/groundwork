@@ -2,6 +2,7 @@ import { useApp, go, SMART, EMPTY_FILTERS, passes, listTest, openTasks, userName
 import { Icon, Avatar, StagePill, Side, Modal, Menu, ConfirmSelect } from './ui.jsx';
 import { STAGES, SOURCES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, daysSince, priceRange, uid, iso, at, stamp } from './lib.js';
 import { act } from './store.js';
+import { listOrder } from './person.jsx';
 
 const { useState, useMemo } = React;
 
@@ -41,6 +42,7 @@ export function People() {
   };
   const Th = ({ k, children }) => <th><button className={'th-sort' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{children}{sort === k && <Icon name="down" size={11} />}</button></th>;
 
+  listOrder.ids = rows.map((r) => r.id);
   const cur = SMART.find((l) => l.id === listId);
   const count = (test) => s.contacts.filter((c) => test(c, s)).length;
   const target = sel.length ? sel : [];

@@ -37,6 +37,13 @@ const P = {
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   in: 'M15 5H5v14h10M10 12h11M17 8l4 4-4 4',
   filter: 'M4 5h16l-6 8v5l-4 2v-7z',
+  up: 'M6 15l6-6 6 6',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  money: 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 10v.01M18 14v.01',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01',
+  sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
+  edit: 'M4 20h4L18.5 9.5a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',
+  home: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',
 };
 
 export function Icon({ name, size = 16, stroke = 1.75 }) {
