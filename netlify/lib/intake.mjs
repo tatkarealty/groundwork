@@ -21,13 +21,13 @@ export function normalize(body) {
   const phones = [...listOf(p.phones), ...listOf(pick(p, 'phone', 'Phone', 'mobile', 'cell'))].map(digits).filter((d) => d.length >= 7);
   const tagsRaw = pick(p, 'tags', 'tag');
   const tags = (Array.isArray(tagsRaw) ? tagsRaw : String(tagsRaw || '').split(',')).map((t) => str(t, 40)).filter(Boolean).slice(0, 10);
-  const address = [str(pick(prop, 'street', 'address', 'propertyAddress', 'property_address'), 200), str(pick(prop, 'city'), 80), [str(pick(prop, 'state'), 20), str(pick(prop, 'zip', 'zipcode', 'postal'), 12)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const address = [str(pick(prop, 'street', 'address', 'propertyAddress', 'property_address'), 200), str(pick(prop, 'city'), 80), [str(pick(prop, 'state'), 20), str(pick(prop, 'zip', 'zipcode', 'postal', 'code'), 12)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const sideRaw = str(pick(body, 'side', 'division'), 20).toLowerCase();
   return {
     first, last, emails: [...new Set(emails)], phones: [...new Set(phones)], tags,
     source: str(pick(body, 'source', 'lead_source', 'leadSource'), 60),
     type: str(pick(body, 'type', 'inquiry', 'form'), 60),
-    message: str(pick(body, 'message', 'notes', 'comments', 'description'), 4000),
+    message: [str(pick(body, 'message', 'notes', 'comments'), 3000), str(body.description, 1000), str(prop.url || body.pageUrl, 300) && 'Link: ' + str(prop.url || body.pageUrl, 300)].filter(Boolean).join('\n'),
     address,
     price: num(pick(prop, 'price', 'listPrice', 'value', 'budget')),
     side: sideRaw.startsWith('com') ? 'com' : sideRaw.startsWith('res') ? 'res' : '',
