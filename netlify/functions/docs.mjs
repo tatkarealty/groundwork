@@ -10,7 +10,8 @@ const readBody = async (req) => { try { return { data: (await req.json()) || {} 
 
 export default async (req) => {
   const store = getStore({ name: STORE, consistency: 'strong' });
-  const me = await currentUser(req, Netlify.env.get('GW_SESSION_SECRET'), () => store.get('users', { type: 'json' }));
+  let authUsers = {};
+  const me = await currentUser(req, Netlify.env.get('GW_SESSION_SECRET'), async () => (authUsers = (await store.get('users', { type: 'json' })) || {}));
   if (!me) return json({ error: 'Not signed in.' }, 401);
   if (me.mustChange) return json({ error: 'Set a new password first.' }, 403);
   if (req.method !== 'GET') {
@@ -21,7 +22,7 @@ export default async (req) => {
   const db = makeDb(env);
   if (!db) return json({ error: 'The database is not connected yet.' }, 503);
   try {
-    return await handleDocs(req, { me, db, storage: makeStorage(env), json, readBody });
+    return await handleDocs(req, { me, db, storage: makeStorage(env), json, readBody, authUsers });
   } catch (e) {
     console.error(e);
     return json({ error: 'Something went wrong with that document. Try again.' }, 500);

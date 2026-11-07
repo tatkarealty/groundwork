@@ -54,3 +54,18 @@ Groundwork has its own e-signing, built in (no DocuSign account needed).
 - **Email (optional):** set `RESEND_API_KEY` and `ESIGN_FROM` (e.g. `Groundwork <sign@groundhq.app>`, on a domain verified in Resend) and Groundwork emails invitations, reminders and completed copies. Without them, copy each link and send it yourself.
 - **Limits:** PDFs only; locked/password-protected PDFs and rotated pages need to be printed to a new PDF first. Signers sign in any order.
 - Code: `netlify/lib/esign-core.mjs` (rules), `netlify/lib/esign-pdf.mjs` (stamping + certificate), `src/esign.jsx` (sender), `src/sign/` (signer page, bundled into `netlify/lib/sign-page.gen.mjs` by `build.mjs`).
+
+## Teams and roles
+
+- **Owner (broker):** sees and manages everything; creates teams and logins under Admin → Users & teams.
+- **Team lead:** adds, resets and removes the agents on their team (Admin → My team), sees their team's people, reassigns leads within the team, and reviews their team's transaction documents.
+- **Agent:** sees only their own people (assigned to them, or shared with them as a collaborator).
+- **Outside brokerage teams:** mark a team "Outside brokerage" and its documents are reviewed by its own team lead; they don't appear in the owner's review queue.
+- Teams live in the Blobs store (`teams`); logins carry `role` and `team`. Visibility rules are in `netlify/lib/access.mjs`.
+
+## Email and texting
+
+- **Email** (`/api/comm/email`) goes through Resend. Agents whose address is on a verified domain (`MAIL_DOMAINS`, default: the `ESIGN_FROM` domain) send as themselves; others send as "Name via Groundwork" with replies to their own address. Only a person's own saved addresses can be emailed. Every send is logged on the timeline.
+- **Texting** (`/api/comm/text`) goes through Twilio. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` (or `TWILIO_FROM_NUMBER`). In Twilio, point the number's incoming-message webhook to `https://groundhq.app/api/twilio/sms` (HTTP POST). Delivery updates come back to `/api/twilio/status`.
+- Incoming texts land in the Inbox and on the person's timeline (a text from an unknown number becomes a new lead). Every webhook is checked against Twilio's signature.
+- **STOP / START:** opt-outs are stored per phone number (`optouts`, written only by the server) and block sending until the person texts START.

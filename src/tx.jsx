@@ -1,4 +1,4 @@
-import { useApp, go, contactOf, userName } from './ctx.js';
+import { useApp, go, contactOf, userName, canReview, reviewQueue } from './ctx.js';
 import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateInput, num, phoneFmt, fromInputs } from './lib.js';
 import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
@@ -31,9 +31,9 @@ const relDays = (d) => { const n = dayDiff(d + 'T12:00'); return n === 0 ? 'toda
 
 /* ---------- list ---------- */
 export function Transactions() {
-  const { s, open, account } = useApp();
-  const isOwner = !account || account.role === 'owner';
-  const queue = (s.docs || []).filter((d) => d.status === 'submitted').sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  const { s, open, account, sync } = useApp();
+  const isOwner = canReview(account);
+  const queue = reviewQueue(s, account, sync?.meta?.external).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   const [tab, setTab] = useState(isOwner && queue.length ? 'review' : 'open');
   const txs = (s.transactions || []).filter((t) => (tab === 'closed' ? t.status !== 'Open' : t.status === 'Open')).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created));
   return (
@@ -398,7 +398,7 @@ function ChecklistRow({ tx, item, doc, live, save }) {
   const na = !hasFile && !item.required && item.key !== 'other' && (tx.na || []).includes(item.key);
   const setNa = (on) => { save({ na: on ? [...new Set([...(tx.na || []), item.key])] : (tx.na || []).filter((k) => k !== item.key) }, `${item.name} ${on ? 'marked not needed' : 'marked needed again'}`); toast(on ? 'Marked not needed' : 'Back on the checklist'); };
   const outFor = doc && (s.envelopes || []).find((e) => e.docId === doc.id && (e.status === 'sent' || e.status === 'finalizing'));
-  const isOwner = account?.role === 'owner';
+  const isOwner = !!account && canReview(account);
   const { upload, busy } = useUpload(tx);
   const [reviewing, setReviewing] = useState(null);
   const [note, setNote] = useState('');

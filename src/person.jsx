@@ -4,6 +4,7 @@ import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, pri
 import { act } from './store.js';
 import { GROUPS, addressField, InlineField, FieldRows, filledCount } from './details.jsx';
 import { txProgress } from './tx.jsx';
+import { useComm, sendComm, TEXT_STATUS, optedOut } from './comm.js';
 import { TX_TYPES } from './txdata.js';
 
 const { useState, useEffect } = React;
@@ -40,7 +41,7 @@ function Section({ id, icon, title, count, onAdd, addLabel, children, defaultOpe
 }
 
 export function Person({ c }) {
-  const { s, dispatch, open, toast } = useApp();
+  const { s, dispatch, open, toast, account } = useApp();
   useEffect(() => { if (c.unread) dispatch({ type: 'contact/read', id: c.id }); }, [c.id]);
   // ← / → to the previous / next person in the list, unless typing.
   useEffect(() => {
@@ -56,6 +57,10 @@ export function Person({ c }) {
   }, [c.id]);
 
   const agent = s.users.find((u) => u.id === c.agentId);
+  // Owners reassign to anyone; team leads within their team; agents can't reassign.
+  const role = account?.role;
+  const canAssign = !account || role === 'owner' || role === 'lead';
+  const assignable = role === 'lead' ? s.users.filter((u) => u.team === account.team || u.id === c.agentId) : s.users;
   const update = (patch, msg) => { dispatch({ type: 'contact/update', id: c.id, patch }); if (msg) toast(msg); };
   const pos = listOrder.ids.indexOf(c.id);
 
@@ -68,7 +73,7 @@ export function Person({ c }) {
           <Section id="details" icon="list" title="Details">
             <dl className="kv fub-kv">
               <dt>Stage</dt><dd><ConfirmSelect id="pp-stage" value={c.stage} onSave={(v) => update({ stage: v }, 'Stage updated')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</ConfirmSelect></dd>
-              <dt>Assigned to</dt><dd><ConfirmSelect id="pp-agent" value={c.agentId} onSave={(v) => update({ agentId: v }, 'Reassigned')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</ConfirmSelect></dd>
+              <dt>Assigned to</dt><dd>{canAssign ? <ConfirmSelect id="pp-agent" value={c.agentId} onSave={(v) => update({ agentId: v }, 'Reassigned')}>{assignable.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</ConfirmSelect> : <span className="pp-static">{agent?.name || 'Unassigned'}</span>}</dd>
               {GROUPS.details.map((f) => <InlineField key={f.label} c={c} f={f} />)}
               <dt>Tags</dt><dd><Tags c={c} /></dd>
             </dl>
@@ -220,8 +225,12 @@ function DeletePerson({ c }) {
 }
 
 function Timeline({ c, agent }) {
-  const { s, dispatch, toast } = useApp();
+  const { s, dispatch, toast, account } = useApp();
+  const comm = useComm(account);
   const [mode, setMode] = useState('note');
+  const [to, setTo] = useState('');
+  const [copyMe, setCopyMe] = useState(false);
+  const [sending, setSending] = useState(false);
   const [body, setBody] = useState('');
   const [subject, setSubject] = useState('');
   const [outcome, setOutcome] = useState('Talked');
@@ -232,10 +241,27 @@ function Timeline({ c, agent }) {
   const count = (k) => mine.filter((a) => (k === 'sys' ? SYS.includes(a.type) : a.type === k)).length;
   const acts = mine.filter((a) => filter === 'all' || (filter === 'sys' ? SYS.includes(a.type) : a.type === filter)).sort((a, b) => b.at.localeCompare(a.at));
   const ok = mode === 'call' || body.trim();
+  // Real sending when it's set up (and this isn't logging something they sent you).
+  const addrs = mode === 'email' ? (c.emails || []).map((e) => e.v) : mode === 'text' ? (c.phones || []).map((p) => p.v) : [];
+  const canSend = !inbound && (mode === 'email' ? comm?.email : mode === 'text' ? comm?.text : false) && addrs.length > 0;
+  const dest = addrs.includes(to) ? to : addrs[0] || '';
+  const blocked = mode === 'text' && canSend && optedOut(s, dest);
+  const send = async () => {
+    if (!body.trim() || (mode === 'email' && !subject.trim()) || blocked) return;
+    setSending(true);
+    try {
+      const activity = await sendComm(mode, { contactId: c.id, to: dest, body: body.trim(), subject: subject.trim(), copyMe });
+      dispatch({ type: 'activity/add', activity });
+      toast(mode === 'text' ? 'Text sent' : 'Email sent');
+      setBody(''); setSubject('');
+    } catch (e) { toast(e.message); }
+    setSending(false);
+  };
   const log = () => {
     if (!ok) return;
+    if (canSend) { send(); return; }
     const x = mode === 'call' ? { outcome, dir: 'out' } : mode === 'note' ? {} : { dir: inbound ? 'in' : 'out', subject: mode === 'email' ? subject : undefined };
-    dispatch({ type: 'activity/add', activity: act(c.id, mode, body.trim() || outcome, x) });
+    dispatch({ type: 'activity/add', activity: act(c.id, mode, body.trim() || outcome, { by: s.me, ...x }) });
     if (inbound) dispatch({ type: 'contact/read', id: c.id });
     toast((mode === 'call' ? 'Call' : TL[mode][1]) + ' logged');
     setBody(''); setSubject(''); setInbound(false);
@@ -258,12 +284,21 @@ function Timeline({ c, agent }) {
               <label className="row dim" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={inbound} onChange={(e) => setInbound(e.target.checked)} />They sent this (inbound)</label>
             </div>
           )}
+          {canSend && (
+            <div className="row send-to" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <span className="dim">To</span>
+              {addrs.length > 1 ? <select id="send-to" className="input sm auto" value={dest} onChange={(e) => setTo(e.target.value)}>{addrs.map((a) => <option key={a} value={a}>{mode === 'text' ? phoneFmt(a) : a}</option>)}</select> : <b>{mode === 'text' ? phoneFmt(dest) : dest}</b>}
+              <span className="dim">· from {mode === 'text' ? (comm.textNumber ? phoneFmt(comm.textNumber) : 'your Groundwork number') : comm.emailFrom}</span>
+              {mode === 'email' && <label className="row dim" style={{ gap: 5, fontSize: 13 }}><input type="checkbox" checked={copyMe} onChange={(e) => setCopyMe(e.target.checked)} />Send me a copy</label>}
+            </div>
+          )}
+          {blocked && <div className="banner warn-banner">{c.first || 'This person'} replied STOP, so texts to them are blocked. They can text START to opt back in.</div>}
           {mode === 'email' && <input id="em-subject" className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
           <textarea id="composer-body" className="input" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) log(); }}
             placeholder={{ note: 'Add notes about ' + (c.first || 'this person') + '…', call: 'What did you talk about?', text: `Text to ${c.first}…`, email: `Email to ${c.first}…` }[mode]} />
           <div className="row">
-            <span className="dim grow" style={{ fontSize: 12 }}>{mode === 'text' || mode === 'email' ? 'Logs the message here. Sending from Groundwork turns on when texting and email are connected.' : '⌘/Ctrl + Enter to save'}</span>
-            <button className="btn primary" disabled={!ok} onClick={log}>{{ note: 'Create Note', call: 'Log Call', text: inbound ? 'Log received text' : 'Log Text', email: inbound ? 'Log received email' : 'Log Email' }[mode]}</button>
+            <span className="dim grow" style={{ fontSize: 12 }}>{(mode === 'text' || mode === 'email') && !canSend && !inbound ? (!addrs.length ? `No ${mode === 'text' ? 'phone number' : 'email'} on file — this logs the message only.` : account && comm && !comm[mode] ? `${mode === 'text' ? 'Texting' : 'Email'} isn’t set up yet — this logs the message only.` : 'Logs the message here.') : canSend ? '⌘/Ctrl + Enter to send' : '⌘/Ctrl + Enter to save'}</span>
+            <button className="btn primary" id="composer-go" disabled={!ok || sending || blocked || (canSend && mode === 'email' && !subject.trim())} onClick={log}>{canSend ? (sending ? 'Sending…' : mode === 'text' ? 'Send Text' : 'Send Email') : { note: 'Create Note', call: 'Log Call', text: inbound ? 'Log received text' : 'Log Text', email: inbound ? 'Log received email' : 'Log Email' }[mode]}</button>
           </div>
         </div>
       </div>
@@ -284,6 +319,8 @@ function Timeline({ c, agent }) {
                   <b>{a.by ? userName(s, a.by) : (TL[a.type] || TL.note)[1]}</b>
                   <span>{a.by ? { call: 'logged a call', text: a.dir === 'in' ? 'received a text' : 'sent a text', email: a.dir === 'in' ? 'received an email' : 'sent an email', note: 'added a note', appt: 'set an appointment', stage: 'changed the stage', deal: 'updated a deal', plan: 'action plan', lead: '' }[a.type] || '' : ''}</span>
                   {a.dir === 'in' && <span className="pill blue xs">Received</span>}
+                  {a.type === 'text' && a.sent && a.status && <span className={'pill xs ' + (['failed', 'undelivered'].includes(a.status) ? 'bad' : a.status === 'delivered' ? 'good' : '')} title={a.error || ''}>{TEXT_STATUS[a.status] || a.status}{a.error ? ' · ' + a.error : ''}</span>}
+                  {a.type === 'email' && a.sent && <span className="pill xs good">Sent</span>}
                   {a.outcome && <span className={'pill xs ' + (a.outcome === 'Talked' ? 'good' : a.outcome === 'Bad Number' ? 'bad' : '')}>{a.outcome}</span>}
                   <span className="grow" />
                   <span>{stamp(a.at)}</span>

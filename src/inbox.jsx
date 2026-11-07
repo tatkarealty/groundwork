@@ -1,3 +1,4 @@
+import { useComm, sendComm, TEXT_STATUS, optedOut } from './comm.js';
 import { useApp, go, contactOf } from './ctx.js';
 import { Icon, Avatar, StagePill, Menu } from './ui.jsx';
 import { fullName, phoneFmt, primaryPhone, primaryEmail, stamp, fill } from './lib.js';
@@ -36,7 +37,9 @@ export function Inbox({ sel }) {
 }
 
 function Thread({ c }) {
-  const { s, dispatch, toast } = useApp();
+  const { s, dispatch, toast, account } = useApp();
+  const comm = useComm(account);
+  const [sending, setSending] = useState(false);
   const [mode, setMode] = useState(primaryPhone(c) ? 'text' : 'email');
   const [body, setBody] = useState('');
   const [subject, setSubject] = useState('');
@@ -44,9 +47,19 @@ function Thread({ c }) {
   const msgs = s.activities.filter((a) => a.contactId === c.id && (a.type === 'text' || a.type === 'email')).sort((a, b) => a.at.localeCompare(b.at));
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, c.id]);
   const agent = s.users.find((u) => u.id === c.agentId);
-  const send = () => {
-    if (!body.trim()) return;
-    dispatch({ type: 'activity/add', activity: act(c.id, mode, body.trim(), { dir: 'out', subject: mode === 'email' ? subject : undefined }) });
+  const dest = mode === 'text' ? c.phones?.[0]?.v : c.emails?.[0]?.v;
+  const live = !!(dest && (mode === 'text' ? comm?.text : comm?.email));
+  const blocked = live && mode === 'text' && optedOut(s, dest);
+  const send = async () => {
+    if (!body.trim() || blocked) return;
+    if (live) {
+      if (mode === 'email' && !subject.trim()) { toast('Add a subject'); return; }
+      setSending(true);
+      try { const activity = await sendComm(mode, { contactId: c.id, to: dest, body: body.trim(), subject: subject.trim() }); dispatch({ type: 'activity/add', activity }); setBody(''); setSubject(''); toast(mode === 'text' ? 'Text sent' : 'Email sent'); }
+      catch (e) { toast(e.message); }
+      setSending(false); return;
+    }
+    dispatch({ type: 'activity/add', activity: act(c.id, mode, body.trim(), { dir: 'out', by: s.me, subject: mode === 'email' ? subject : undefined }) });
     setBody(''); setSubject(''); toast('Reply logged');
   };
   return (
@@ -62,7 +75,7 @@ function Thread({ c }) {
           <div key={m.id} className={'bubble ' + (m.dir === 'in' ? 'in' : 'out') + (m.type === 'email' ? ' email' : '')}>
             {m.type === 'email' && <div className="b-subj"><Icon name="mail" size={12} /> {m.subject || 'Email'}</div>}
             <div>{m.body}</div>
-            <div className="b-meta">{stamp(m.at)}</div>
+            <div className="b-meta">{stamp(m.at)}{m.type === 'text' && m.sent && m.status ? ' · ' + (TEXT_STATUS[m.status] || m.status) : ''}</div>
           </div>
         ))}
         <div ref={end} />
@@ -74,7 +87,8 @@ function Thread({ c }) {
         </div>
         {mode === 'email' && <input id="ib-subject" className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
         <textarea id="ib-body" className="input" placeholder={`Reply to ${c.first}…`} value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(); }} />
-        <div className="row"><span className="dim grow" style={{ fontSize: 12 }}>Replies are logged for now. Real two-way texting and email connect in a later phase.</span><button className="btn primary" disabled={!body.trim()} onClick={send}>Log reply</button></div>
+        {blocked && <div className="banner warn-banner">{c.first || 'This person'} replied STOP, so texts to them are blocked.</div>}
+        <div className="row"><span className="dim grow" style={{ fontSize: 12 }}>{live ? `Sends to ${mode === 'text' ? phoneFmt(dest) : dest}${mode === 'text' && comm.textNumber ? ' from ' + phoneFmt(comm.textNumber) : ''}. Replies to texts land here.` : !dest ? `No ${mode === 'text' ? 'phone' : 'email'} on file — logs only.` : `${mode === 'text' ? 'Texting' : 'Email'} isn’t set up yet — logs only.`}</span><button className="btn primary" id="ib-send" disabled={!body.trim() || sending || blocked} onClick={send}>{live ? (sending ? 'Sending…' : 'Send') : 'Log reply'}</button></div>
       </div>
     </div>
   );

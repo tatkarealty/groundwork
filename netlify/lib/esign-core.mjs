@@ -127,7 +127,7 @@ export async function handleEsign(req, ctx) {
   const route = url.pathname.replace(/^\/api\/esign\/?/, '').replace(/\/$/, '');
   if (!storage) return json({ error: 'Document storage isn’t connected.' }, 503);
   const rows = await db.all();
-  const access = makeAccess(me, rows);
+  const access = makeAccess(me, rows, ctx.authUsers || {});
   const find = (kind, id) => rows.find((r) => r.kind === kind && r.id === id)?.data;
   const by = { email: me.email, name: me.name };
   const loadEnv = (id) => { const e = find('envelopes', String(id || '')); if (!e || !access.allowedTx(e.txId)) throw new Fail(404, 'Signing request not found.'); return e; };

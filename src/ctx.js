@@ -41,6 +41,16 @@ function timeframePastDays(c) {
 }
 
 // Austin's Follow Up Boss smart lists, with the same rules.
+// Who reviews transaction documents: the broker (except outside-brokerage teams, who review
+// their own) and team leads (for their team, which is all they can see).
+export const canReview = (account) => !account || account.role === 'owner' || account.role === 'lead';
+export function reviewQueue(s, account, external = []) {
+  const subs = (s.docs || []).filter((d) => d.status === 'submitted');
+  if (!canReview(account)) return [];
+  if (account?.role === 'owner' && external.length) return subs.filter((d) => !external.includes((s.transactions || []).find((t) => t.id === d.txId)?.agentId));
+  return subs;
+}
+
 export const SMART = [
   { id: 'all', label: 'All People', icon: '', test: (c) => live(c) },
   { id: 'important', group: 'smart', icon: '‼️', label: '1 - Important',

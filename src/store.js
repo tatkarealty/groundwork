@@ -137,12 +137,18 @@ export function reducer(s, a) {
     case 'list/save': return { ...s, lists: [...s.lists.filter((l) => l.id !== a.list.id), a.list] };
     case 'list/delete': return { ...s, lists: s.lists.filter((l) => l.id !== a.id) };
     case 'user/add': return { ...s, users: [...s.users, a.user] };
+    case 'user/update': return { ...s, users: s.users.map((u) => (u.id === a.id ? { ...u, ...a.patch } : u)) };
     case 'me/sync': {
       // Match the signed-in login to a team member in this browser's data.
       const email = a.account.email.toLowerCase();
       const found = s.users.find((u) => (u.email || '').toLowerCase() === email);
-      if (found) return found.id === s.me ? s : { ...s, me: found.id };
-      const user = { id: uid('u'), name: a.account.name, email, role: a.account.role === 'owner' ? 'Broker / Owner' : 'Agent' };
+      const role = { owner: 'Broker / Owner', lead: 'Team lead' }[a.account.role] || 'Agent';
+      const team = a.account.team || null;
+      if (found) {
+        const fresh = found.role !== role || (found.team || null) !== team ? { ...s, users: s.users.map((u) => (u.id === found.id ? { ...u, role, team } : u)) } : s;
+        return found.id === fresh.me ? fresh : { ...fresh, me: found.id };
+      }
+      const user = { id: uid('u'), name: a.account.name, email, role, team };
       return { ...s, users: [...s.users, user], me: user.id };
     }
 

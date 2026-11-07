@@ -23,7 +23,7 @@ export function migrateState(s) {
   return changed ? { ...s, contacts, deals } : s;
 }
 
-export const COLS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'transactions', 'docs', 'envelopes'];
+export const COLS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'transactions', 'docs', 'envelopes', 'optouts'];
 
 export function toRecords(s) {
   const out = [];

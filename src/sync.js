@@ -13,7 +13,7 @@ async function getAll() {
   const r = await fetch('/api/data', { credentials: 'same-origin' });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.error || 'Could not load data.'), { code: d.code, status: r.status });
-  return d.records;
+  return d;
 }
 async function post(body) {
   const r = await fetch('/api/data', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -27,6 +27,7 @@ export function useSync(s, dispatch, auth) {
   const [mode, setMode] = useState('checking');
   const [status, setStatus] = useState('saved');
   const [error, setError] = useState('');
+  const [meta, setMeta] = useState({ external: [] });
   const base = useRef(null);
   const queue = useRef({ up: new Map(), del: new Map() });
   const sending = useRef(false);
@@ -45,7 +46,8 @@ export function useSync(s, dispatch, auth) {
   const load = useCallback(async (initial) => {
     if (!initial && (pendingCount() || sending.current)) return;
     try {
-      const rows = await getAll();
+      const d = await getAll(); const rows = d.records;
+      setMeta((m) => (JSON.stringify(m.external) === JSON.stringify(d.external || []) ? m : { external: d.external || [] }));
       if (!initial && (pendingCount() || sending.current)) return;
       if (!rows.length) { if (initial) setMode('empty'); return; }
       applyRemote(rows);
@@ -120,5 +122,5 @@ export function useSync(s, dispatch, auth) {
     } catch (e) { setMode('error'); setError(e.message); }
   }, [load]);
 
-  return { mode, status, error, retry: () => { setMode('loading'); load(true); }, seedDb, refresh: () => load(false) };
+  return { mode, status, error, meta, retry: () => { setMode('loading'); load(true); }, seedDb, refresh: () => load(false) };
 }

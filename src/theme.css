@@ -847,3 +847,10 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .rm-btn { margin-left: 6px; vertical-align: middle; opacity: .7; }
 .rm-btn:hover { opacity: 1; color: var(--bad); }
 .rm-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid rgba(236,95,86,.4); border-radius: 8px; background: rgba(236,95,86,.07); font-size: 13px; }
+/* users & teams */
+.login-group + .login-group { border-top: 1px solid var(--line); }
+.group-h { padding: 10px 18px 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.team-ic { width: 30px; height: 30px; border-radius: 8px; background: rgba(0,153,215,.14); color: var(--blue); display: grid; place-items: center; flex: none; }
+.pp-static { color: var(--fg); }
+.send-to { font-size: 13px; align-items: center; }
+.warn-banner { background: rgba(227,163,59,.12); border: 1px solid rgba(227,163,59,.4); color: #f0c27a; padding: 8px 12px; border-radius: 8px; font-size: 13px; }

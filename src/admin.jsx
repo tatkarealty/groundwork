@@ -5,13 +5,16 @@ import { ApiKeys } from './apikeys.jsx';
 import { STAGES, SOURCES, TASK_TYPES, PIPELINES, TIMEFRAMES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
-const TABS = [['logins', 'Logins'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['team', 'Team'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
+const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
 
 export function Admin({ tab }) {
-  const t = TABS.some(([k]) => k === tab) ? tab : 'logins';
+  const { account } = useApp();
+  // Team leads only manage their team; the local demo (no sign-in) keeps a simple agents list.
+  const tabs = account?.role === 'lead' ? [['logins', 'My team']] : account ? TABS : [...TABS.slice(1), ['team', 'Team']];
+  const t = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   return (
     <div className="admin">
-      <nav className="panel admin-nav" aria-label="Admin">{TABS.map(([k, l]) => <a key={k} href={'#admin-' + k} className={t === k ? 'on' : ''}>{l}</a>)}</nav>
+      <nav className="panel admin-nav" aria-label="Admin">{tabs.map(([k, l]) => <a key={k} href={'#admin-' + k} className={t === k ? 'on' : ''}>{l}</a>)}</nav>
       <div className="col" style={{ minWidth: 0 }}>
         {t === 'logins' && <Logins />}
         {t === 'plans' && <Plans />}

@@ -1,7 +1,7 @@
 // Thin client for the Supabase table `gw_records`, called only from the server
 // with the secret key. The browser never sees the key.
 
-export const KINDS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'settings', 'transactions', 'docs', 'envelopes'];
+export const KINDS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'settings', 'transactions', 'docs', 'envelopes', 'optouts'];
 const TABLE = 'gw_records';
 const PAGE = 1000;
 

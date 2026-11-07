@@ -10,7 +10,8 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { status
 export default async (req) => {
   const secret = Netlify.env.get('GW_SESSION_SECRET');
   const store = getStore({ name: STORE, consistency: 'strong' });
-  const me = await currentUser(req, secret, () => store.get('users', { type: 'json' }));
+  let authUsers = {};
+  const me = await currentUser(req, secret, async () => (authUsers = (await store.get('users', { type: 'json' })) || {}));
   if (!me) return json({ error: 'Not signed in.' }, 401);
   if (me.mustChange) return json({ error: 'Set a new password first.' }, 403);
 
@@ -20,9 +21,17 @@ export default async (req) => {
   try {
     if (req.method === 'GET') {
       const rows = await db.all();
-      const access = makeAccess(me, rows);
+      const access = makeAccess(me, rows, authUsers);
       const visible = (access.full ? rows : rows.filter(access.canSee)).map((r) => (r.kind === 'envelopes' ? { ...r, data: publicEnvelope(r.data) } : r));
-      return json({ records: visible, sides: access.sides });
+      // Agents on outside teams (other brokerages) review their own documents, so the
+      // broker's review queue leaves them out.
+      let external = [];
+      if (access.owner) {
+        const teams = (await store.get('teams', { type: 'json' })) || {};
+        const extEmails = new Set(Object.values(authUsers).filter((u) => u.team && teams[u.team]?.external).map((u) => u.email.toLowerCase()));
+        external = rows.filter((r) => r.kind === 'users' && extEmails.has(String(r.data.email || '').toLowerCase())).map((r) => r.id);
+      }
+      return json({ records: visible, sides: access.sides, external });
     }
     if (req.method === 'POST') {
       const origin = req.headers.get('origin');
@@ -31,12 +40,12 @@ export default async (req) => {
       // Documents are written only by /api/docs (server-stamped history), and transaction
       // records are never deleted — Arizona brokers must keep them for 5 years.
       // Signing requests (envelopes) are written only by /api/esign and /sign.
-      const serverOnly = ['docs', 'envelopes'];
+      const serverOnly = ['docs', 'envelopes', 'optouts'];
       let upserts = clean(body.upserts, true).filter((x) => !serverOnly.includes(x.kind));
       let deletes = clean(body.deletes, false).filter((x) => !serverOnly.includes(x.kind) && x.kind !== 'transactions');
       let skipped = 0;
       if (me.role !== 'owner') {
-        const access = makeAccess(me, await db.all());
+        const access = makeAccess(me, await db.all(), authUsers);
         // New contacts in this batch count when checking their tasks, deals and notes.
         const newContacts = upserts.filter((x) => x.kind === 'contacts' && access.canWrite('contacts', x.id, x.data));
         access.addContacts(newContacts);

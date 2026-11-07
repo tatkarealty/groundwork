@@ -36,7 +36,10 @@ export const SIDES = ['res', 'com'];
 // Owners always see both sides. Logins made before sides existed default to both.
 export const sidesOf = (u) => (u.role === 'owner' || !Array.isArray(u.sides) ? [...SIDES] : u.sides.filter((x) => SIDES.includes(x)));
 const cleanSides = (v) => { const a = (Array.isArray(v) ? v : []).filter((x) => SIDES.includes(x)); return a.length ? [...new Set(a)] : null; };
-const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role, sides: sidesOf(u), mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin || null });
+export const ROLES = ['owner', 'lead', 'agent'];
+export const TEAMS_BLOB = 'teams';
+const cleanRole = (v) => (ROLES.includes(v) ? v : 'agent');
+const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role, team: u.team || null, sides: sidesOf(u), mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin || null });
 
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json', ...extra } });
 const redirect = (to, cookie) => {
@@ -116,7 +119,11 @@ export async function handle(req, deps) {
   const me = await currentUser(req, secret, loadUsers);
   if (!me) return json({ error: 'Not signed in.' }, 401);
 
-  if (route === 'me' && method === 'GET') return json(publicUser(me));
+  const loadTeams = async () => (await store.get(TEAMS_BLOB, { type: 'json', consistency: 'strong' })) || {};
+  if (route === 'me' && method === 'GET') {
+    const team = me.team ? (await loadTeams())[me.team] || null : null;
+    return json({ ...publicUser(me), teamInfo: team ? { id: team.id, name: team.name, external: !!team.external } : null });
+  }
 
   /* ---- change own password ---- */
   if (route === 'password' && method === 'POST') {
@@ -137,41 +144,90 @@ export async function handle(req, deps) {
 
   if (me.mustChange) return json({ error: 'Set a new password first.' }, 403);
 
-  /* ---- user management (owner only) ---- */
-  if (route.startsWith('users')) {
-    if (me.role !== 'owner') return json({ error: 'Only the owner can manage logins.' }, 403);
+  /* ---- teams (owner manages; team leads can see their own) ---- */
+  if (route.startsWith('teams')) {
+    const teams = await loadTeams();
     const users = await loadUsers();
-    if (route === 'users' && method === 'GET') return json(Object.values(users).map(publicUser).sort((a, b) => a.name.localeCompare(b.name)));
+    const withCounts = (t) => ({ ...t, members: Object.values(users).filter((u) => u.team === t.id).length, leads: Object.values(users).filter((u) => u.team === t.id && u.role === 'lead').map((u) => u.name) });
+    if (route === 'teams' && method === 'GET') {
+      const list = Object.values(teams).filter((t) => me.role === 'owner' || t.id === me.team).map(withCounts).sort((a, b) => a.name.localeCompare(b.name));
+      return json(list);
+    }
+    if (me.role !== 'owner') return json({ error: 'Only the owner can manage teams.' }, 403);
+    const { data } = await readBody(req);
+    if (route === 'teams' && method === 'POST') {
+      const name = String(data.name || '').trim().slice(0, 60);
+      if (!name) return json({ error: 'Name the team.' }, 400);
+      if (Object.values(teams).some((t) => t.name.toLowerCase() === name.toLowerCase())) return json({ error: 'There’s already a team with that name.' }, 409);
+      const id = 't' + randomBytes(5).toString('hex');
+      teams[id] = { id, name, external: !!data.external, created: new Date(now()).toISOString() };
+      await store.setJSON(TEAMS_BLOB, teams);
+      return json({ team: withCounts(teams[id]) }, 201);
+    }
+    const t = teams[String(data.id || '')];
+    if (!t) return json({ error: 'No such team.' }, 404);
+    if (route === 'teams/update' && method === 'POST') {
+      if (data.name !== undefined) { const name = String(data.name).trim().slice(0, 60); if (!name) return json({ error: 'Name the team.' }, 400); t.name = name; }
+      if (data.external !== undefined) t.external = !!data.external;
+      await store.setJSON(TEAMS_BLOB, teams);
+      return json({ team: withCounts(t) });
+    }
+    if (route === 'teams/remove' && method === 'POST') {
+      if (Object.values(users).some((u) => u.team === t.id)) return json({ error: 'Move or remove everyone on this team first.' }, 400);
+      delete teams[t.id];
+      await store.setJSON(TEAMS_BLOB, teams);
+      return json({ ok: true });
+    }
+  }
+
+  /* ---- logins: the owner manages everyone; a team lead manages the agents on their team ---- */
+  if (route.startsWith('users')) {
+    const isOwner = me.role === 'owner', isLead = me.role === 'lead' && !!me.team;
+    if (!isOwner && !isLead) return json({ error: 'Only the owner or a team lead can manage logins.' }, 403);
+    const users = await loadUsers();
+    const teams = await loadTeams();
+    const mySides = sidesOf(me);
+    const onMyTeam = (u) => isOwner || (u.team === me.team && u.role === 'agent');
+    if (route === 'users' && method === 'GET') return json(Object.values(users).filter((u) => isOwner || u.team === me.team).map(publicUser).sort((a, b) => a.name.localeCompare(b.name)));
     const { data } = await readBody(req);
     const email = normEmail(data.email);
+    // A lead can only give out sides they have themselves.
+    const sidesFor = (v) => { const sd = cleanSides(v); return sd && !isOwner ? (sd.every((x) => mySides.includes(x)) ? sd : null) : sd; };
     if (route === 'users' && method === 'POST') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Enter a valid email.' }, 400);
       if (users[email]) return json({ error: 'That email already has a login.' }, 409);
-      const role = data.role === 'owner' ? 'owner' : 'agent';
-      const sides = role === 'owner' ? [...SIDES] : cleanSides(data.sides);
-      if (!sides) return json({ error: 'Pick Residential, Commercial, or both.' }, 400);
+      const role = isOwner ? cleanRole(data.role) : 'agent';
+      const team = isOwner ? (data.team && teams[data.team] ? data.team : null) : me.team;
+      if (role === 'lead' && !team) return json({ error: 'Put a team lead on a team.' }, 400);
+      const sides = role === 'owner' ? [...SIDES] : sidesFor(data.sides);
+      if (!sides) return json({ error: isOwner ? 'Pick Residential, Commercial, or both.' : 'Pick a side you have access to.' }, 400);
       const pw = tempPassword();
-      users[email] = { email, name: String(data.name || '').trim() || email, role, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString() };
+      users[email] = { email, name: String(data.name || '').trim() || email, role, team, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString(), createdBy: me.email };
       await saveUsers(users);
       return json({ user: publicUser(users[email]), tempPassword: pw }, 201);
     }
-    if (!users[email]) return json({ error: 'No login with that email.' }, 404);
+    const target = users[email];
+    if (!target || !onMyTeam(target)) return json({ error: 'No login with that email on your team.' }, 404);
     if (route === 'users/reset' && method === 'POST') {
       const pw = tempPassword();
-      Object.assign(users[email], await hashPassword(pw), { ver: users[email].ver + 1, mustChange: true });
+      Object.assign(target, await hashPassword(pw), { ver: target.ver + 1, mustChange: true });
       await saveUsers(users);
-      return json({ user: publicUser(users[email]), tempPassword: pw });
+      return json({ user: publicUser(target), tempPassword: pw });
     }
     if (route === 'users/update' && method === 'POST') {
-      const u = users[email];
-      if (data.role !== undefined && email !== me.email) u.role = data.role === 'owner' ? 'owner' : 'agent';
-      if (data.sides !== undefined) {
-        const sides = cleanSides(data.sides);
-        if (!sides && u.role !== 'owner') return json({ error: 'Pick Residential, Commercial, or both.' }, 400);
-        u.sides = u.role === 'owner' ? [...SIDES] : sides;
+      if (isOwner && email !== me.email) {
+        if (data.role !== undefined) target.role = cleanRole(data.role);
+        if (data.team !== undefined) target.team = data.team && teams[data.team] ? data.team : null;
+        if (target.role === 'lead' && !target.team) return json({ error: 'Put a team lead on a team.' }, 400);
       }
+      if (data.sides !== undefined) {
+        const sides = sidesFor(data.sides);
+        if (!sides && target.role !== 'owner') return json({ error: isOwner ? 'Pick Residential, Commercial, or both.' : 'Pick a side you have access to.' }, 400);
+        target.sides = target.role === 'owner' ? [...SIDES] : sides;
+      }
+      if (target.role === 'owner') target.sides = [...SIDES];
       await saveUsers(users);
-      return json({ user: publicUser(u) });
+      return json({ user: publicUser(target) });
     }
     if (route === 'users/remove' && method === 'POST') {
       if (email === me.email) return json({ error: 'You can’t remove your own login.' }, 400);

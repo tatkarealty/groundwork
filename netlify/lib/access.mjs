@@ -1,5 +1,8 @@
-// Decides which records a login may see and change, based on their sides
-// (residential / commercial) and role. Owners see everything.
+// Decides which records a login may see and change.
+//  - Owner (broker): everything.
+//  - Team lead: their team's people (assigned to anyone on the team), on the sides they have.
+//  - Agent: their own people (assigned to them or shared with them as a collaborator).
+// Deals, tasks, notes, transactions and documents follow the person they belong to.
 import { sidesOf } from './auth-core.mjs';
 
 const RES_PIPELINES = ['buyers', 'sellers'];
@@ -7,24 +10,37 @@ export const dealSide = (d) => d.side || (RES_PIPELINES.includes(d.pipeline) ? '
 const contactSides = (c) => (Array.isArray(c.sides) && c.sides.length ? c.sides : ['res']);
 const OWNER_ONLY = ['plans', 'templates', 'settings'];
 const txSide = (t) => t.side || 'res';
+const low = (e) => String(e || '').toLowerCase();
 
-export function makeAccess(user, rows) {
+// authUsers: the login records ({ email: { role, team } }), used to work out who is on a team.
+export function makeAccess(user, rows, authUsers = {}) {
   const sides = sidesOf(user);
-  const full = user.role === 'owner' || sides.length === 2;
+  const owner = user.role === 'owner';
+  const crmUsers = rows.filter((r) => r.kind === 'users').map((r) => r.data);
+  // Which logins this person covers: a lead covers their team, an agent covers themselves.
+  const covered = new Set([low(user.email)]);
+  if (user.role === 'lead' && user.team) for (const u of Object.values(authUsers)) if (u.team === user.team) covered.add(low(u.email));
+  const scopeIds = new Set(crmUsers.filter((u) => covered.has(low(u.email))).map((u) => u.id));
+  const myId = crmUsers.find((u) => low(u.email) === low(user.email))?.id || null;
+  const inScope = (agentId) => owner || (!!agentId && scopeIds.has(agentId));
+
   const contacts = new Map(rows.filter((r) => r.kind === 'contacts').map((r) => [r.id, r.data]));
-  const allowedContact = (id) => { const c = contacts.get(id); return !!c && contactSides(c).some((x) => sides.includes(x)); };
+  const contactVisible = (c) => !!c && contactSides(c).some((x) => sides.includes(x)) && (owner || inScope(c.agentId) || (c.collaborators || []).some(inScope));
+  const allowedContact = (id) => contactVisible(contacts.get(id));
   const txs = new Map(rows.filter((r) => r.kind === 'transactions').map((r) => [r.id, r.data]));
-  // A transaction is visible on its own side; it stays visible even if the contact is later removed (records are kept).
-  const allowedTx = (id) => { const t = txs.get(id); return !!t && (full || sides.includes(txSide(t))); };
+  const txVisible = (t) => !!t && (owner || (sides.includes(txSide(t)) && (inScope(t.agentId) || (t.contactId && allowedContact(t.contactId)))));
+  // A transaction stays visible even if its person is later removed (records are kept).
+  const allowedTx = (id) => txVisible(txs.get(id));
 
   function canSee(r) {
-    if (full) return true;
+    if (owner) return true;
     const d = r.data || {};
     switch (r.kind) {
-      case 'contacts': return contactSides(d).some((x) => sides.includes(x));
-      case 'deals': return sides.includes(dealSide(d)) && (!d.contactId || allowedContact(d.contactId));
-      case 'tasks': case 'appts': case 'activities': return !d.contactId || allowedContact(d.contactId);
-      case 'transactions': return sides.includes(txSide(d));
+      case 'contacts': return contactVisible(d);
+      case 'deals': return sides.includes(dealSide(d)) && (d.contactId ? allowedContact(d.contactId) : inScope(d.agentId));
+      case 'tasks': case 'appts': return d.contactId ? allowedContact(d.contactId) : !d.agentId || inScope(d.agentId);
+      case 'activities': return d.contactId ? allowedContact(d.contactId) : true;
+      case 'transactions': return txVisible(d);
       case 'docs': case 'envelopes': return allowedTx(d.txId);
       default: return true; // users, plans, templates, lists, settings
     }
@@ -32,9 +48,9 @@ export function makeAccess(user, rows) {
 
   // For writes: check the incoming version and, for updates/deletes, the stored one.
   function canWrite(kind, id, data) {
-    if (user.role === 'owner') return true;
+    if (owner) return true;
     if (OWNER_ONLY.includes(kind)) return false;
-    if (kind === 'users') return !data || (data.email || '').toLowerCase() === user.email;
+    if (kind === 'users') return !data || low(data.email) === low(user.email);
     const existing = rows.find((r) => r.kind === kind && r.id === id);
     if (existing && !canSee(existing)) return false;
     if (!data) return true;
@@ -43,16 +59,19 @@ export function makeAccess(user, rows) {
       const before = existing ? contactSides(existing.data) : [];
       const after = contactSides(data);
       const hidden = before.filter((x) => !sides.includes(x));
-      return after.some((x) => sides.includes(x)) && after.every((x) => sides.includes(x) || before.includes(x)) && hidden.every((x) => after.includes(x));
+      if (!(after.some((x) => sides.includes(x)) && after.every((x) => sides.includes(x) || before.includes(x)) && hidden.every((x) => after.includes(x)))) return false;
+      // Reassigning: a lead can move people within their team; agents can't reassign.
+      if (existing && (data.agentId || null) !== (existing.data.agentId || null)) return user.role === 'lead' && inScope(data.agentId);
+      return true;
     }
     if (kind === 'deals' && !sides.includes(dealSide(data))) return false;
-    if (kind === 'transactions') return sides.includes(txSide(data));
-    if (data.contactId && !allowedContact(data.contactId)) {
-      // Allow records for a contact created in the same batch.
-      return false;
-    }
+    if (kind === 'transactions') return sides.includes(txSide(data)) && (inScope(data.agentId) || (!!data.contactId && allowedContact(data.contactId)));
+    if (data.contactId && !allowedContact(data.contactId)) return false;
     return true;
   }
 
-  return { sides, full, canSee, canWrite, allowedTx, addContacts: (list) => list.forEach((x) => contacts.set(x.id, x.data)) };
+  return {
+    sides, full: owner, owner, myId, inScope, canSee, canWrite, allowedTx, allowedContact,
+    addContacts: (list) => list.forEach((x) => contacts.set(x.id, x.data)),
+  };
 }

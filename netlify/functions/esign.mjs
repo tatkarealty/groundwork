@@ -12,7 +12,8 @@ const readBody = async (req) => { try { return { data: (await req.json()) || {} 
 export default async (req) => {
   const secret = Netlify.env.get('GW_SESSION_SECRET');
   const store = getStore({ name: STORE, consistency: 'strong' });
-  const me = await currentUser(req, secret, () => store.get('users', { type: 'json' }));
+  let authUsers = {};
+  const me = await currentUser(req, secret, async () => (authUsers = (await store.get('users', { type: 'json' })) || {}));
   if (!me) return json({ error: 'Not signed in.' }, 401);
   if (me.mustChange) return json({ error: 'Set a new password first.' }, 403);
   const origin = new URL(req.url).origin;
@@ -25,7 +26,7 @@ export default async (req) => {
   if (!db) return json({ error: 'The database is not connected yet.' }, 503);
   const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
   try {
-    return await handleEsign(req, { me, db, storage: makeStorage(env), mail, json, readBody, secret, origin });
+    return await handleEsign(req, { me, db, storage: makeStorage(env), mail, json, readBody, secret, origin, authUsers });
   } catch (e) {
     if (e.status && e.status < 500) return json({ error: e.message }, e.status);
     console.error(e);

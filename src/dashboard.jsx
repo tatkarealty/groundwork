@@ -1,4 +1,4 @@
-import { useApp, go, contactOf, userName } from './ctx.js';
+import { useApp, go, contactOf, userName, canReview, reviewQueue } from './ctx.js';
 import { Icon, Avatar, StagePill } from './ui.jsx';
 import { TaskRow } from './tasks.jsx';
 import { reviewDaysLeft } from './txdata.js';
@@ -74,9 +74,9 @@ export function Dashboard() {
 }
 
 function ReviewPanel() {
-  const { s, account } = useApp();
-  if (account && account.role !== 'owner') return null;
-  const docs = (s.docs || []).filter((d) => d.status === 'submitted').sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  const { s, account, sync } = useApp();
+  if (!canReview(account)) return null;
+  const docs = reviewQueue(s, account, sync?.meta?.external).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
   if (!docs.length) return null;
   return (
     <div className="panel">

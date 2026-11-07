@@ -9,13 +9,13 @@ import { TX_TYPES } from '../../src/txdata.js';
 const id = (p) => p + randomBytes(6).toString('hex');
 const nowIso = () => new Date().toISOString();
 
-export async function handleDocs(req, { me, db, storage, json, readBody }) {
+export async function handleDocs(req, { me, db, storage, json, readBody, authUsers = {} }) {
   const url = new URL(req.url);
   const route = url.pathname.replace(/^\/api\/docs\/?/, '').replace(/\/$/, '');
   if (!storage) return json({ error: 'Document storage isn’t connected.' }, 503);
 
   const rows = await db.all();
-  const access = makeAccess(me, rows);
+  const access = makeAccess(me, rows, authUsers);
   const find = (kind, rid) => rows.find((r) => r.kind === kind && r.id === rid)?.data;
   const by = { email: me.email, name: me.name };
 
@@ -74,9 +74,11 @@ export async function handleDocs(req, { me, db, storage, json, readBody }) {
 
   /* ---- broker review ---- */
   if (route === 'review') {
-    if (me.role !== 'owner') return json({ error: 'Only the broker can review documents.' }, 403);
+    // The broker reviews everything; a team lead reviews their own team's files.
     const doc = find('docs', String(data.docId || ''));
-    if (!doc) return json({ error: 'Document not found.' }, 404);
+    if (!doc || !access.allowedTx(doc.txId)) return json({ error: 'Document not found.' }, 404);
+    const rtx = find('transactions', doc.txId);
+    if (!(me.role === 'owner' || (me.role === 'lead' && access.inScope(rtx?.agentId)))) return json({ error: 'Only the broker or your team lead can review documents.' }, 403);
     const decision = data.decision === 'approved' ? 'approved' : data.decision === 'rejected' ? 'rejected' : null;
     if (!decision) return json({ error: 'Choose approve or needs changes.' }, 400);
     const note = String(data.note || '').trim().slice(0, 2000);

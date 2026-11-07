@@ -1,6 +1,6 @@
 import { reducer, loadState, saveState, clearSaved } from './store.js';
 import { useSync } from './sync.js';
-import { Ctx, useApp, go } from './ctx.js';
+import { Ctx, useApp, go, canReview, reviewQueue } from './ctx.js';
 import { Icon, Logo, Avatar, StagePill } from './ui.jsx';
 import { fullName, phoneFmt, primaryPhone, primaryEmail, dayDiff } from './lib.js';
 import { Dashboard } from './dashboard.jsx';
@@ -42,6 +42,7 @@ export function App() {
   const sides = account?.sides || ['res', 'com'];
   const canRes = sides.includes('res'), canCom = sides.includes('com');
   const isOwner = !account || account.role === 'owner';
+  const isAdmin = isOwner || account?.role === 'lead';
   const ctx = { s, dispatch, open: setModal, toast: setToast, account, sync, sides };
   const [base, arg] = route.includes('-') ? [route.slice(0, route.indexOf('-')), route.slice(route.indexOf('-') + 1)] : [route, null];
 
@@ -55,13 +56,13 @@ export function App() {
   else if (base === 'transactions') screen = <Transactions />;
   else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
-  else if (base === 'admin') screen = isOwner ? <Admin tab={arg} /> : <NoAccess />;
+  else if (base === 'admin') screen = isAdmin ? <Admin tab={arg} /> : <NoAccess />;
   else if (base === 'commercial') screen = <Commercial />;
   else screen = <People />;
 
   const navKey = base === 'person' ? 'people' : base === 'tx' ? 'transactions' : base;
   const unread = s.contacts.filter((c) => c.unread).length;
-  const reviewCount = (!account || account.role === 'owner') ? (s.docs || []).filter((d) => d.status === 'submitted').length : (s.docs || []).filter((d) => d.status === 'rejected').length;
+  const reviewCount = canReview(account) ? reviewQueue(s, account, sync.meta?.external).length : (s.docs || []).filter((d) => d.status === 'rejected').length;
   const dueCount = s.tasks.filter((t) => !t.done && t.agentId === s.me && dayDiff(t.due) <= 0).length;
   const N = ({ id, label, icon, badge }) => (
     <a href={'#' + id} className={navKey === id ? 'on' : ''}><Icon name={icon} />{label}{badge ? <span className="badge">{badge}</span> : null}</a>
@@ -84,7 +85,7 @@ export function App() {
           {canRes && <N id="deals" label="Deals" icon="board" />}
           <N id="transactions" label="Transactions" icon="folder" badge={reviewCount} />
           <N id="reporting" label="Reporting" icon="chart" />
-          {isOwner && <N id="admin" label="Admin" icon="gear" />}
+          {isAdmin && <N id="admin" label={isOwner ? 'Admin' : 'My team'} icon="gear" />}
         </nav>
         <div className="top-end">
           <SaveStatus sync={sync} />
