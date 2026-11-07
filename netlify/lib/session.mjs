@@ -83,11 +83,20 @@ export const SECURITY_HEADERS = {
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src https://fonts.gstatic.com",
-    "img-src 'self' data:",
+    "font-src https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
     "connect-src 'self' https://*.supabase.co",
+    "worker-src blob: https://cdnjs.cloudflare.com",
     "form-action 'self'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
   ].join('; '),
+};
+
+// The public signing page: same rules, plus no referrer (the link is the key) and no indexing.
+export const SIGN_HEADERS = {
+  ...SECURITY_HEADERS,
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy'].replace("form-action 'self'", "form-action 'none'"),
 };

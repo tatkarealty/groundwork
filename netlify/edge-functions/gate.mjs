@@ -25,4 +25,4 @@ export default async (req, context) => {
   return new Response(res.body, { status: res.status, headers });
 };
 
-export const config = { path: '/*', excludedPath: ['/api/*'], onError: 'fail' };
+export const config = { path: '/*', excludedPath: ['/api/*', '/sign/*'], onError: 'fail' };

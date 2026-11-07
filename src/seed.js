@@ -150,10 +150,10 @@ export function makeSeed() {
   return migrateState({
     version: 2, sample: true, me: 'u1',
     users: USERS, contacts, deals, tasks, appts, activities,
-    plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW, lists: [], transactions: [], docs: [],
+    plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW, lists: [], transactions: [], docs: [], envelopes: [],
   });
 }
 
 export function emptyState() {
-  return { version: 2, sample: false, me: 'u1', users: [USERS[0]], contacts: [], deals: [], tasks: [], appts: [], activities: [], plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW.map((r) => ({ ...r, agentId: 'u1' })), lists: [], transactions: [], docs: [] };
+  return { version: 2, sample: false, me: 'u1', users: [USERS[0]], contacts: [], deals: [], tasks: [], appts: [], activities: [], plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW.map((r) => ({ ...r, agentId: 'u1' })), lists: [], transactions: [], docs: [], envelopes: [] };
 }

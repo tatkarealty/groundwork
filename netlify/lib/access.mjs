@@ -25,7 +25,7 @@ export function makeAccess(user, rows) {
       case 'deals': return sides.includes(dealSide(d)) && (!d.contactId || allowedContact(d.contactId));
       case 'tasks': case 'appts': case 'activities': return !d.contactId || allowedContact(d.contactId);
       case 'transactions': return sides.includes(txSide(d));
-      case 'docs': return allowedTx(d.txId);
+      case 'docs': case 'envelopes': return allowedTx(d.txId);
       default: return true; // users, plans, templates, lists, settings
     }
   }

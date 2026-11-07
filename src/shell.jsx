@@ -10,6 +10,7 @@ import { Inbox } from './inbox.jsx';
 import { Tasks, Calendar } from './tasks.jsx';
 import { Deals } from './deals.jsx';
 import { Transactions, TxPage, TxModal } from './tx.jsx';
+import { SendForSignature } from './esign.jsx';
 import { Reporting } from './reports.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
@@ -98,6 +99,7 @@ export function App() {
         {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}
       </main>
       {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
+      {modal?.kind === 'esign' && (() => { const t = (s.transactions || []).find((x) => x.id === modal.txId); const d = (s.docs || []).find((x) => x.id === modal.docId); return t && d ? <SendForSignature tx={t} doc={d} onClose={() => setModal(null)} /> : null; })()}
       {modal?.kind === 'tx' && <TxModal deal={modal.deal} onClose={() => setModal(null)} />}
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
       {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}

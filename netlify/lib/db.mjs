@@ -1,7 +1,7 @@
 // Thin client for the Supabase table `gw_records`, called only from the server
 // with the secret key. The browser never sees the key.
 
-export const KINDS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'settings', 'transactions', 'docs'];
+export const KINDS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'settings', 'transactions', 'docs', 'envelopes'];
 const TABLE = 'gw_records';
 const PAGE = 1000;
 
@@ -32,6 +32,17 @@ export function makeDb({ url, key, fetchImpl = fetch }) {
         if (page.length < PAGE) break;
       }
       return rows;
+    },
+    // One record plus its updated_at, for safe read-modify-write.
+    async get(kind, id) {
+      const r = await req(`?kind=eq.${encodeURIComponent(kind)}&id=eq.${encodeURIComponent(id)}&select=data,updated_at`);
+      const rows = await r.json();
+      return rows[0] || null;
+    },
+    // Writes only if nobody changed the record since `stamp` (returns false on conflict).
+    async replaceIf(kind, id, data, stamp, by) {
+      const r = await req(`?kind=eq.${encodeURIComponent(kind)}&id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(stamp)}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data, updated_at: new Date().toISOString(), updated_by: by }) });
+      return (await r.json()).length === 1;
     },
     async count() {
       await req('?select=id&limit=1');

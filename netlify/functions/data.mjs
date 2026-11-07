@@ -3,6 +3,7 @@ import { getStore } from '@netlify/blobs';
 import { currentUser, STORE, SECURITY_HEADERS } from '../lib/session.mjs';
 import { makeDb, clean } from '../lib/db.mjs';
 import { makeAccess } from '../lib/access.mjs';
+import { publicEnvelope } from '../lib/esign-core.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
 
@@ -20,7 +21,8 @@ export default async (req) => {
     if (req.method === 'GET') {
       const rows = await db.all();
       const access = makeAccess(me, rows);
-      return json({ records: access.full ? rows : rows.filter(access.canSee), sides: access.sides });
+      const visible = (access.full ? rows : rows.filter(access.canSee)).map((r) => (r.kind === 'envelopes' ? { ...r, data: publicEnvelope(r.data) } : r));
+      return json({ records: visible, sides: access.sides });
     }
     if (req.method === 'POST') {
       const origin = req.headers.get('origin');
@@ -28,8 +30,10 @@ export default async (req) => {
       const body = await req.json().catch(() => ({}));
       // Documents are written only by /api/docs (server-stamped history), and transaction
       // records are never deleted — Arizona brokers must keep them for 5 years.
-      let upserts = clean(body.upserts, true).filter((x) => x.kind !== 'docs');
-      let deletes = clean(body.deletes, false).filter((x) => x.kind !== 'docs' && x.kind !== 'transactions');
+      // Signing requests (envelopes) are written only by /api/esign and /sign.
+      const serverOnly = ['docs', 'envelopes'];
+      let upserts = clean(body.upserts, true).filter((x) => !serverOnly.includes(x.kind));
+      let deletes = clean(body.deletes, false).filter((x) => !serverOnly.includes(x.kind) && x.kind !== 'transactions');
       let skipped = 0;
       if (me.role !== 'owner') {
         const access = makeAccess(me, await db.all());

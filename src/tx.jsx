@@ -1,6 +1,7 @@
 import { useApp, go, contactOf, userName } from './ctx.js';
 import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { fullName, shortDate, stamp, uid, iso, dayDiff, money, dateInput } from './lib.js';
+import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
 import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft, RETENTION_YEARS } from './txdata.js';
 
 const { useState, useRef } = React;
@@ -41,6 +42,7 @@ export function Transactions() {
           <button className={tab === 'closed' ? 'on' : ''} onClick={() => setTab('closed')}>Closed & cancelled</button>
         </div>
         <span className="grow" />
+        {account && <VerifyPdf />}
         <button className="btn primary" onClick={() => open({ kind: 'tx' })}><Icon name="plus" />New transaction</button>
       </div>
 
@@ -171,6 +173,7 @@ export function TxPage({ tx }) {
           <div className="retention dim"><Icon name="lock" size={13} />Files can't be deleted. Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends; uploading a new version keeps the old ones.</div>
         </div>
         <div className="col">
+          <Signatures tx={tx} />
           <KeyDates tx={tx} save={save} />
           <Parties tx={tx} save={save} />
           <TxHistory tx={tx} docs={docs} />
@@ -213,7 +216,8 @@ function FilePick({ onFile, label, busy, primary }) {
 }
 
 function ChecklistRow({ tx, item, doc, live }) {
-  const { account, dispatch, toast } = useApp();
+  const { s, account, dispatch, toast, open } = useApp();
+  const outFor = doc && (s.envelopes || []).find((e) => e.docId === doc.id && (e.status === 'sent' || e.status === 'finalizing'));
   const isOwner = account?.role === 'owner';
   const { upload, busy } = useUpload(tx);
   const [reviewing, setReviewing] = useState(null);
@@ -240,12 +244,13 @@ function ChecklistRow({ tx, item, doc, live }) {
           <span className="cl-name">{item.name}</span>
           {!item.required && item.key !== 'other' && <span className="pill xs">If applicable</span>}
           <span className={'pill xs ' + st.tone}>{st.label}</span>
+          {outFor && <span className="pill xs blue">Out for signature · {outFor.signers.filter((x) => x.status === 'signed').length}/{outFor.signers.length} signed</span>}
           {left != null && <span className={'when' + (left <= 2 ? ' late' : '')}>{left < 0 ? `review ${-left} business days overdue` : `${left} business days to review`}</span>}
         </div>
         {item.hint && status === 'missing' && <div className="sub-line">{item.hint}</div>}
         {v && (
           <div className="sub-line">
-            <a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a> · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
+            {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a> · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
             {doc.versions.length > 1 && <> · <button className="linkish" onClick={() => setShowVersions(!showVersions)}>{doc.versions.length} versions</button></>}
           </div>
         )}
@@ -260,6 +265,7 @@ function ChecklistRow({ tx, item, doc, live }) {
       </div>
       <div className="cl-actions">
         {live && isOwner && status === 'submitted' && !reviewing && <><button className="btn sm ok-btn" onClick={() => review('approved')}><Icon name="check" size={14} />Approve</button><button className="btn sm" onClick={() => setReviewing('rejected')}>Needs changes</button></>}
+        {live && isPdf(v) && !v.signed && !outFor && !reviewing && <button className="btn sm" onClick={() => open({ kind: 'esign', txId: tx.id, docId: doc.id })}><Icon name="edit" size={14} />Send for signature</button>}
         {live && <FilePick busy={busy} label={doc ? 'New version' : 'Upload'} onFile={(f) => upload(f, { item: item.key, docId: doc?.id, name: item.name })} />}
       </div>
     </div>
@@ -348,7 +354,7 @@ function Parties({ tx, save }) {
 function TxHistory({ tx, docs }) {
   const events = [
     ...(tx.log || []).map((l) => ({ at: l.at, who: l.by, text: l.text })),
-    ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
+    ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back', 'sent for signature': 'Sent for signature:', signed: 'E-signed:' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <div className="panel">

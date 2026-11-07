@@ -1,18 +1,20 @@
 {
   "name": "groundwork",
   "version": "1.0.0",
-  "description": "Groundwork CRM \u2014 residential + commercial real estate CRM",
+  "description": "Groundwork CRM — residential + commercial real estate CRM",
   "scripts": {
     "build": "node build.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
+    "pdfjs-dist": "^3.11.174",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "private": true,
   "dependencies": {
-    "@netlify/blobs": "^11.1.7"
+    "@netlify/blobs": "^11.1.7",
+    "pdf-lib": "^1.17.1"
   },
   "type": "module"
 }

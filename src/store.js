@@ -99,6 +99,10 @@ export function reducer(s, a) {
       if (!prev && saved.contactId) out = addActivity(out, act(saved.contactId, 'deal', `Transaction file opened: ${saved.name} (${TX_TYPES[saved.type]?.name})`));
       return out;
     }
+    case 'env/merge': {
+      const list = s.envelopes || [];
+      return { ...s, envelopes: list.some((e) => e.id === a.envelope.id) ? list.map((e) => (e.id === a.envelope.id ? a.envelope : e)) : [...list, a.envelope] };
+    }
     case 'doc/merge': {
       const docs = s.docs || [];
       return { ...s, docs: docs.some((d) => d.id === a.doc.id) ? docs.map((d) => (d.id === a.doc.id ? a.doc : d)) : [...docs, a.doc] };

@@ -759,3 +759,51 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .kd-row { grid-template-columns: minmax(0, 1fr) 148px 70px; }
 @media (max-width: 1600px) { .search { width: 220px; } }
 @media (max-width: 1440px) { .search { width: 180px; } .side-switch a { padding: 3px 9px; } }
+
+/* ---------- e-sign: prepare & send ---------- */
+.ep-shell { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; }
+.ep-top { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--nav); border-bottom: 1px solid var(--line); }
+.ep-top .grow { min-width: 0; }
+.ep-body { flex: 1; display: flex; min-height: 0; }
+.ep-side { width: 330px; flex: none; overflow: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 6px 0 20px; }
+.ep-sec { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.ep-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 8px; }
+.ep-signer { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 8px; border: 1px solid transparent; margin-bottom: 6px; cursor: pointer; }
+.ep-signer.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, transparent); }
+.ep-signer-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ep-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; margin-top: 9px; display: inline-block; }
+.env-signer .ep-dot { margin-top: 0; }
+.ep-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ep-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ep-tool { border: 1px solid var(--line-2); background: transparent; color: var(--fg); padding: 8px; border-radius: 7px; font-weight: 600; font-size: 13px; text-align: left; }
+.ep-tool:hover { border-color: var(--blue); }
+.ep-tool.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.ep-tip { font-size: 12.5px; margin-top: 8px; }
+.ep-problems { color: #f0b46c; font-size: 12.5px; }
+.ep-viewer { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ep-viewer.placing .ep-page { cursor: crosshair; }
+.ep-pagewrap { width: 100%; max-width: 860px; }
+.ep-page { position: relative; width: 100%; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.ep-page canvas { display: block; width: 100%; height: 100%; }
+.ep-pnum { text-align: center; font-size: 12px; margin: 6px 0 12px; }
+.ep-field { position: absolute; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); border-radius: 3px; cursor: move; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.ep-field.sel { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+.ep-flabel { font-size: 10px; font-weight: 700; color: #1d232a; white-space: nowrap; overflow: hidden; pointer-events: none; padding: 0 2px; }
+.ep-resize { position: absolute; right: -4px; bottom: -4px; width: 9px; height: 9px; background: var(--c); border: 1px solid #fff; border-radius: 2px; cursor: nwse-resize; }
+.ep-done { max-width: 680px; margin: 40px auto; padding: 26px; }
+.ep-done h2 { margin: 8px 0 6px; }
+.ep-done-ic { width: 52px; height: 52px; border-radius: 50%; background: rgba(61,191,122,.15); color: var(--good); display: flex; align-items: center; justify-content: center; }
+.ep-link { font-size: 12px; margin-top: 2px; }
+.btn.xs { padding: 3px 8px; font-size: 12px; gap: 4px; }
+/* ---------- e-sign: tracking ---------- */
+.env-row { padding: 10px 14px; border-top: 1px solid var(--line); }
+.env-row:first-child { border-top: 0; }
+.env-signers { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.env-signer { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.env-signer .grow { min-width: 0; }
+.env-st { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.env-st.signed { color: var(--good); }
+.env-st.viewed { color: var(--blue); }
+.env-st.declined { color: var(--bad); }
+.env-acts { display: flex; gap: 4px; }
+@media (max-width: 860px) { .ep-body { flex-direction: column; } .ep-side { width: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); } }

@@ -1,0 +1,40 @@
+// Public signing pages. No login: the link itself identifies one signer.
+import { makeDb } from '../lib/db.mjs';
+import { makeStorage } from '../lib/storage.mjs';
+import { makeMail } from '../lib/mail.mjs';
+import { handleSign } from '../lib/esign-core.mjs';
+import { SIGN_HEADERS } from '../lib/session.mjs';
+import page from '../lib/sign-page.gen.mjs';
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SIGN_HEADERS, 'Content-Type': 'application/json' } });
+const readBody = async (req) => {
+  if (Number(req.headers.get('content-length') || 0) > 2_000_000) return { data: {} };
+  try { return { data: (await req.json()) || {} }; } catch { return { data: {} }; }
+};
+
+export default async (req) => {
+  const url = new URL(req.url);
+  const parts = url.pathname.split('/').filter(Boolean); // sign, <token> | sign, api, <token>, <action>
+  if (parts[1] !== 'api') {
+    if (req.method !== 'GET') return json({ error: 'Not found.' }, 404);
+    return new Response(page, { status: 200, headers: { ...SIGN_HEADERS, 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+  if (req.method !== 'GET') {
+    const o = req.headers.get('origin');
+    if (o && new URL(o).host !== url.host) return json({ error: 'Cross-site request blocked.' }, 403);
+  }
+  const secret = Netlify.env.get('GW_SESSION_SECRET');
+  const env = { url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY') };
+  const db = makeDb(env), storage = makeStorage(env);
+  if (!db || !storage || !secret) return json({ error: 'Signing is temporarily unavailable.' }, 503);
+  const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
+  try {
+    return await handleSign(req, { db, storage, mail, json, readBody, secret, origin: url.origin }, parts[2], parts[3] || 'info');
+  } catch (e) {
+    if (e.status && e.status < 500) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: e.status ? e.message : 'Something went wrong. Try again.' }, 500);
+  }
+};
+
+export const config = { path: '/sign/*' };

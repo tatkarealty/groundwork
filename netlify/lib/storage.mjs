@@ -29,6 +29,18 @@ export function makeStorage({ url, key, fetchImpl = fetch }) {
       if (fileName) u.searchParams.set('download', fileName);
       return u.toString();
     },
+    // Server-side read and write, used for e-signing (stamping PDFs).
+    async get(path) {
+      const h = { ...headers }; delete h['Content-Type'];
+      const r = await fetchImpl(`${base}/object/${BUCKET}/${enc(path)}`, { headers: h });
+      if (!r.ok) throw Object.assign(new Error(`Storage error ${r.status}`), { status: r.status });
+      return new Uint8Array(await r.arrayBuffer());
+    },
+    async put(path, bytes, contentType) {
+      const r = await fetchImpl(`${base}/object/${BUCKET}/${enc(path)}`, { method: 'POST', headers: { ...headers, 'Content-Type': contentType, 'x-upsert': 'false' }, body: bytes });
+      if (!r.ok) throw Object.assign(new Error(`Storage error ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
+      return path;
+    },
     async exists(path) {
       const i = path.lastIndexOf('/');
       const rows = await req(`/object/list/${BUCKET}`, { prefix: path.slice(0, i), search: path.slice(i + 1), limit: 5 });

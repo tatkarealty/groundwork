@@ -41,3 +41,16 @@ SkySlope-style transaction files live under **Transactions** in the top nav.
 - **Key dates** (inspection, financing, close of escrow, etc.) become tasks automatically and stay in sync when changed.
 - **Records:** documents and transaction files cannot be deleted from the app. ADRE requires keeping records for 5 years after the transaction ends (A.R.S. § 32-2151.01).
 - **Access:** agents see transactions for the sides (residential/commercial) they're allowed on. Document records are written only by the server.
+
+## E-signatures
+
+Groundwork has its own e-signing, built in (no DocuSign account needed).
+
+- **Send:** on any PDF in a transaction checklist, click **Send for signature**. Add signers (client, parties and you are suggested), pick a field type (signature, initials, date signed, full name, text, checkbox) and click where it goes. Drag to move, drag the corner to resize.
+- **Sign:** each signer gets a private link (`/sign/<token>`, no account needed). They agree to the electronic-records disclosure, adopt a typed or drawn signature, fill their fields and click Finish. Works on phones.
+- **Links:** tokens are HMAC-signed per signer. "Link" in the Signatures panel copies a signer's link again; issuing a new link kills the old one. Voiding kills every link.
+- **Finished copy:** when the last person signs, the server stamps every field onto the original PDF, adds an envelope ID footer to each page and appends a **Certificate of Completion** (each signer's email, IP, device, and when they opened, agreed and signed, plus the full event history). It's saved as a new version of the same checklist item and goes into the broker review queue.
+- **Tamper evidence:** the SHA-256 of the original and the finished file are stored with the envelope. **Verify signed PDF** on the Transactions page checks any file against them.
+- **Email (optional):** set `RESEND_API_KEY` and `ESIGN_FROM` (e.g. `Groundwork <sign@groundhq.app>`, on a domain verified in Resend) and Groundwork emails invitations, reminders and completed copies. Without them, copy each link and send it yourself.
+- **Limits:** PDFs only; locked/password-protected PDFs and rotated pages need to be printed to a new PDF first. Signers sign in any order.
+- Code: `netlify/lib/esign-core.mjs` (rules), `netlify/lib/esign-pdf.mjs` (stamping + certificate), `src/esign.jsx` (sender), `src/sign/` (signer page, bundled into `netlify/lib/sign-page.gen.mjs` by `build.mjs`).
