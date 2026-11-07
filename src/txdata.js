@@ -96,7 +96,7 @@ export const DATE_LABELS = {
   leaseStart: 'Lease start', leaseEnd: 'Lease end', ddEnd: 'Due diligence ends', renewalNotice: 'Renewal notice deadline',
 };
 
-export const PARTY_ROLES = ['Escrow officer', 'Lender', "Other side's agent", 'Title company', 'Inspector', 'Attorney', 'Transaction coordinator', 'Other'];
+export const PARTY_ROLES = ['Escrow officer', 'Lender', "Other side's agent", 'Listing agent', "Buyer's agent", 'Co-buyer', 'Co-seller', 'Co-tenant', 'Title company', 'Inspector', 'Attorney', 'Transaction coordinator', 'Other'];
 
 export const DOC_STATUS = {
   missing: { label: 'Missing', tone: '' },

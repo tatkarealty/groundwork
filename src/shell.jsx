@@ -100,7 +100,7 @@ export function App() {
       </main>
       {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
       {modal?.kind === 'esign' && (() => { const t = (s.transactions || []).find((x) => x.id === modal.txId); const d = (s.docs || []).find((x) => x.id === modal.docId); return t && d ? <SendForSignature tx={t} doc={d} onClose={() => setModal(null)} /> : null; })()}
-      {modal?.kind === 'tx' && <TxModal deal={modal.deal} onClose={() => setModal(null)} />}
+      {modal?.kind === 'tx' && <TxModal deal={modal.deal} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
       {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'appt' && <ApptModal appt={modal.appt} contactId={modal.contactId} date={modal.date} onClose={() => setModal(null)} />}

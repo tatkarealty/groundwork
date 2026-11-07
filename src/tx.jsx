@@ -1,6 +1,6 @@
 import { useApp, go, contactOf, userName } from './ctx.js';
 import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
-import { fullName, shortDate, stamp, uid, iso, dayDiff, money, dateInput } from './lib.js';
+import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateInput, num, phoneFmt, fromInputs } from './lib.js';
 import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
 import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft, RETENTION_YEARS } from './txdata.js';
 
@@ -98,29 +98,201 @@ function ReviewQueue({ docs }) {
   );
 }
 
-/* ---------- new transaction ---------- */
-export function TxModal({ deal, onClose }) {
+/* ---------- new transaction (the full intake popup) ---------- */
+const PRICE_LABEL = { buyer: 'Purchase price', listing: 'List price', lease: 'Monthly rent', comsale: 'Sale price', comlease: 'Lease rate' };
+const OTHER_AGENT = { buyer: 'Listing agent', listing: "Buyer's agent", lease: "Other side's agent", comsale: "Other side's broker", comlease: "Other side's broker" };
+const CO_ROLE = { buyer: 'Co-buyer', listing: 'Co-seller', lease: 'Co-tenant', comsale: 'Co-buyer', comlease: 'Co-tenant' };
+const FINANCED = ['buyer', 'comsale'];
+const blankParty = () => ({ name: '', company: '', email: '', phone: '' });
+const plusDays = (v, n) => { const [y, m, d] = v.split('-').map(Number); return dateInput(new Date(y, m - 1, d + n)); };
+
+function guessType(s, contact, deal, allowed) {
+  let t = 'buyer';
+  if (deal) t = deal.pipeline === 'sellers' ? 'listing' : 'buyer';
+  else if (contact) {
+    const sides = contact.sides?.length ? contact.sides : ['res'];
+    if (!sides.includes('res')) t = 'comsale';
+    else if (['Listing Agreement', 'Active Listing'].includes(contact.stage)) t = 'listing';
+  }
+  return allowed.includes(t) ? t : allowed[0];
+}
+
+export function TxModal({ deal, contactId, onClose }) {
   const { s, dispatch, toast, sides = ['res', 'com'], account } = useApp();
   const types = Object.entries(TX_TYPES).filter(([, t]) => sides.includes(t.side));
-  const contact = deal ? contactOf(s, deal.contactId) : null;
-  const defaultType = deal ? (deal.pipeline === 'sellers' ? 'listing' : 'buyer') : types[0]?.[0];
-  const [f, setF] = useState({ type: defaultType, name: deal?.name || '', contactId: deal?.contactId || '', agentId: deal?.agentId || contact?.agentId || s.me });
+  const allowed = types.map(([k]) => k);
+  const contact0 = contactOf(s, deal?.contactId || contactId);
+  const [f, setF] = useState(() => {
+    const c = contact0, type = guessType(s, c, deal, allowed);
+    const spouse = (c?.relationships || []).find((r) => ['Spouse', 'Partner'].includes(r.type));
+    const sp = spouse?.contactId ? contactOf(s, spouse.contactId) : null;
+    const openDeals = c ? s.deals.filter((d) => d.contactId === c.id && !(s.transactions || []).some((t) => t.dealId === d.id)) : [];
+    return {
+      type, contactId: c?.id || '', agentId: deal?.agentId || c?.agentId || s.me,
+      name: deal?.name || (type === 'listing' ? c?.details?.sellAddress || c?.address || '' : ''),
+      mls: '', price: deal?.price ?? (type === 'listing' ? c?.details?.sellValue ?? '' : ''),
+      dealId: deal?.id || openDeals[0]?.id || (c ? 'new' : ''),
+      email: c?.emails?.[0]?.v || '', phone: c?.phones?.[0]?.v ? phoneFmt(c.phones[0].v) : '',
+      co: { name: spouse?.name || '', email: sp?.emails?.[0]?.v || '', phone: sp?.phones?.[0]?.v ? phoneFmt(sp.phones[0].v) : '' },
+      dates: deal?.closeDate ? { coe: dateInput(deal.closeDate) } : {},
+      earnest: '', commissionPct: deal?.commissionPct ?? 2.5, financing: c?.details?.loanType || '',
+      other: blankParty(), escrow: blankParty(), lender: { ...blankParty(), company: c?.lender || '' },
+      notes: '',
+    };
+  });
+  const [filled, setFilled] = useState([]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const ok = f.type && f.name.trim();
+  const setIn = (grp, k) => (e) => setF({ ...f, [grp]: { ...f[grp], [k]: e.target.value } });
+  const c = contactOf(s, f.contactId);
+  const type = TX_TYPES[f.type];
+  const isRes = type.side === 'res';
+  const contactDeals = c ? s.deals.filter((d) => d.contactId === c.id && (d.id === deal?.id || !(s.transactions || []).some((t) => t.dealId === d.id))) : [];
+  const canNewDeal = c && ['buyer', 'listing'].includes(f.type);
+
+  const setType = (e) => {
+    const t = e.target.value;
+    const keep = Object.fromEntries(Object.entries(f.dates).filter(([k]) => TX_TYPES[t].dates.includes(k)));
+    setF({ ...f, type: t, dates: keep, dealId: f.dealId === 'new' && !(c && ['buyer', 'listing'].includes(t)) ? '' : f.dealId });
+  };
+  const setDate = (k) => (e) => {
+    const v = e.target.value;
+    const dates = { ...f.dates, [k]: v };
+    const auto = [];
+    // Arizona resale contract defaults (10-day inspection period); agents can change them.
+    if (k === 'acceptance' && v && ['buyer', 'listing'].includes(f.type)) {
+      if (type.dates.includes('inspectionEnd') && !dates.inspectionEnd) { dates.inspectionEnd = plusDays(v, 10); auto.push('inspectionEnd'); }
+      if (type.dates.includes('lsu') && !dates.lsu) { dates.lsu = plusDays(v, 10); auto.push('lsu'); }
+      if (type.dates.includes('earnest') && !dates.earnest) { dates.earnest = plusDays(v, 3); auto.push('earnest'); }
+    }
+    setFilled(auto.length ? auto : filled.filter((x) => x !== k));
+    setF({ ...f, dates });
+  };
+
+  const emailBad = (v) => v.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  const problems = [];
+  if (!f.name.trim()) problems.push('Add the property address');
+  if (emailBad(f.email) || emailBad(f.co.email) || [f.other, f.escrow, f.lender].some((p) => emailBad(p.email))) problems.push('Check the email addresses');
+  const ok = !problems.length;
+
   const save = () => {
     if (!ok) return;
-    const tx = { id: uid('tx'), type: f.type, side: TX_TYPES[f.type].side, name: f.name.trim(), contactId: f.contactId || null, dealId: deal?.id || null, agentId: f.agentId, status: 'Open', dates: deal?.closeDate ? { coe: dateInput(deal.closeDate) } : {}, parties: [], created: iso(Date.now()), log: [] };
+    const now = iso(Date.now());
+    const dates = Object.fromEntries(Object.entries(f.dates).filter(([, v]) => v));
+    const clean = (p) => ({ name: p.name.trim(), company: p.company.trim(), email: p.email.trim(), phone: p.phone.trim() });
+    const parties = [
+      f.co.name.trim() && { role: CO_ROLE[f.type], ...clean({ ...f.co, company: '' }) },
+      (f.other.name.trim() || f.other.company.trim()) && { role: OTHER_AGENT[f.type], ...clean(f.other), name: f.other.name.trim() || f.other.company.trim() },
+      (f.escrow.name.trim() || f.escrow.company.trim()) && { role: 'Escrow officer', ...clean(f.escrow), name: f.escrow.name.trim() || f.escrow.company.trim() },
+      FINANCED.includes(f.type) && f.financing !== 'Cash' && (f.lender.name.trim() || f.lender.company.trim()) && { role: 'Lender', ...clean(f.lender), name: f.lender.name.trim() || f.lender.company.trim() },
+    ].filter(Boolean);
+    let dealId = f.dealId && f.dealId !== 'new' ? f.dealId : null;
+    const price = num(f.price);
+    if (f.dealId === 'new' && canNewDeal) {
+      const pipeline = f.type === 'listing' ? 'sellers' : 'buyers';
+      const stage = dates.acceptance ? 'Pending' : f.type === 'listing' ? 'Listed' : 'Offer';
+      dealId = uid('d');
+      dispatch({ type: 'deal/add', deal: { id: dealId, pipeline, stage, contactId: c.id, name: f.name.trim(), price, commissionPct: Number(f.commissionPct) || 0, closeDate: dates.coe ? fromInputs(dates.coe, '12:00') : null, agentId: f.agentId, stageSince: now, created: now } });
+      const personStage = { Pending: 'Under Contract', Listed: 'Active Listing', Offer: 'Submitting Offers' }[stage];
+      if (personStage && c.stage !== personStage) dispatch({ type: 'contact/update', id: c.id, patch: { stage: personStage } });
+    } else if (dealId && dates.acceptance) {
+      const d = s.deals.find((x) => x.id === dealId);
+      if (d && d.stage !== 'Pending' && d.stage !== 'Closed') dispatch({ type: 'deal/update', id: dealId, patch: { stage: 'Pending', ...(dates.coe ? { closeDate: fromInputs(dates.coe, '12:00') } : {}), ...(price ? { price } : {}) } });
+    }
+    // Fill in the client's email/phone on their profile if they were missing or changed here.
+    if (c) {
+      const patch = {};
+      if (f.email.trim() && f.email.trim() !== (c.emails?.[0]?.v || '')) patch.emails = [{ v: f.email.trim(), label: c.emails?.[0]?.label || 'Personal' }, ...(c.emails || []).slice(1)];
+      const ph = f.phone.replace(/\D/g, '');
+      if (ph && ph !== (c.phones?.[0]?.v || '')) patch.phones = [{ v: ph, label: c.phones?.[0]?.label || 'Mobile' }, ...(c.phones || []).slice(1)];
+      if (Object.keys(patch).length) dispatch({ type: 'contact/update', id: c.id, patch });
+    }
+    const tx = {
+      id: uid('tx'), type: f.type, side: type.side, name: f.name.trim(), contactId: f.contactId || null, dealId, agentId: f.agentId, status: 'Open',
+      dates, parties, created: now, log: [],
+      details: { price, mls: f.mls.trim(), earnest: num(f.earnest), commissionPct: f.commissionPct === '' ? null : Number(f.commissionPct), financing: FINANCED.includes(f.type) ? f.financing : '', notes: f.notes.trim() },
+    };
     dispatch({ type: 'tx/save', tx, log: 'Transaction file opened', by: account?.name || null });
     toast('Transaction file opened'); onClose(); go('tx-' + tx.id);
   };
+
+  const P = ({ grp, title }) => (
+    <div className="txi-party">
+      <div className="txi-ph">{title}</div>
+      <input className="input sm" aria-label={title + ' name'} placeholder="Name" value={f[grp].name} onChange={setIn(grp, 'name')} />
+      <input className="input sm" aria-label={title + ' company'} placeholder={grp === 'escrow' ? 'Title company' : grp === 'lender' ? 'Lender / company' : 'Brokerage'} value={f[grp].company} onChange={setIn(grp, 'company')} />
+      <input className="input sm" aria-label={title + ' email'} placeholder="Email" type="email" value={f[grp].email} onChange={setIn(grp, 'email')} />
+      <input className="input sm" aria-label={title + ' phone'} placeholder="Phone" type="tel" value={f[grp].phone} onChange={setIn(grp, 'phone')} />
+    </div>
+  );
+
   return (
-    <Modal title="New transaction file" icon="folder" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok} onClick={save}>Open file</button></>}>
-      <form className="modal-b" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Field label="Type" full><select id="tx-type" className="input" value={f.type} onChange={set('type')}>{types.map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select></Field>
-        <Field label="Property address or file name" full><input id="tx-name" className="input" value={f.name} onChange={set('name')} placeholder="1234 E Main St, Phoenix" autoFocus /></Field>
-        <Field label="Client"><select id="tx-contact" className="input" value={f.contactId} onChange={set('contactId')}><option value="">None</option>{[...s.contacts].filter((c) => c.stage !== 'Trash').sort((a, b) => fullName(a).localeCompare(fullName(b))).map((c) => <option key={c.id} value={c.id}>{fullName(c)}</option>)}</select></Field>
-        <Field label="Agent"><select id="tx-agent" className="input" value={f.agentId} onChange={set('agentId')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
-        <div className="full dim" style={{ fontSize: 12.5 }}>The checklist for a {TX_TYPES[f.type]?.name.toLowerCase()} is added automatically: {TX_TYPES[f.type]?.items.filter((i) => i.required).length} required documents.</div>
+    <Modal wide title={c ? `Start a transaction for ${fullName(c)}` : 'New transaction file'} icon="folder" onClose={onClose}
+      footer={<><span className="dim grow" style={{ fontSize: 12.5 }}>{problems[0] || 'Only the address is required — fill in the rest now or later.'}</span><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="tx-open" disabled={!ok} onClick={save}>Open transaction</button></>}>
+      <form className="txi" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <section>
+          <h4><Icon name="home" size={14} />Property</h4>
+          <div className="txi-grid">
+            <Field label="Transaction type"><select id="tx-type" className="input" value={f.type} onChange={setType}>{types.map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select></Field>
+            <Field label="Property address"><input id="tx-name" className="input" value={f.name} onChange={set('name')} placeholder="1234 E Main St, Phoenix, AZ 85032" autoFocus /></Field>
+            <Field label={PRICE_LABEL[f.type]}><input id="tx-price" className="input" inputMode="decimal" value={f.price} onChange={set('price')} placeholder="$" /></Field>
+            <Field label={isRes ? 'MLS #' : 'Parcel / listing #'}><input id="tx-mls" className="input" value={f.mls} onChange={set('mls')} /></Field>
+          </div>
+        </section>
+
+        <section>
+          <h4><Icon name="user" size={14} />Client{f.co.name ? 's' : ''}</h4>
+          <div className="txi-grid">
+            <Field label="Client"><select id="tx-contact" className="input" value={f.contactId} onChange={(e) => { const nc = contactOf(s, e.target.value); setF({ ...f, contactId: e.target.value, email: nc?.emails?.[0]?.v || '', phone: nc?.phones?.[0]?.v ? phoneFmt(nc.phones[0].v) : '', dealId: nc ? 'new' : '' }); }}><option value="">None</option>{[...s.contacts].filter((x) => x.stage !== 'Trash').sort((a, b) => fullName(a).localeCompare(fullName(b))).map((x) => <option key={x.id} value={x.id}>{fullName(x)}</option>)}</select></Field>
+            <Field label="Agent"><select id="tx-agent" className="input" value={f.agentId} onChange={set('agentId')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+            {c && <Field label="Client email"><input id="tx-email" className="input" type="email" value={f.email} onChange={set('email')} placeholder="Needed to send for signature" /></Field>}
+            {c && <Field label="Client phone"><input id="tx-phone" className="input" type="tel" value={f.phone} onChange={set('phone')} /></Field>}
+          </div>
+          <div className="txi-co">
+            <span className="txi-ph">{CO_ROLE[f.type]} (optional)</span>
+            <input className="input sm" aria-label={CO_ROLE[f.type] + ' name'} placeholder="Name" value={f.co.name} onChange={setIn('co', 'name')} />
+            <input className="input sm" aria-label={CO_ROLE[f.type] + ' email'} placeholder="Email" type="email" value={f.co.email} onChange={setIn('co', 'email')} />
+            <input className="input sm" aria-label={CO_ROLE[f.type] + ' phone'} placeholder="Phone" type="tel" value={f.co.phone} onChange={setIn('co', 'phone')} />
+          </div>
+        </section>
+
+        <section>
+          <h4><Icon name="money" size={14} />Terms</h4>
+          <div className="txi-grid">
+            {f.type !== 'lease' && f.type !== 'comlease' && <Field label="Earnest money"><input id="tx-earnest" className="input" inputMode="decimal" value={f.earnest} onChange={set('earnest')} placeholder="$" /></Field>}
+            <Field label="Commission %"><input id="tx-comm" className="input" inputMode="decimal" value={f.commissionPct} onChange={set('commissionPct')} /></Field>
+            {FINANCED.includes(f.type) && <Field label="Financing"><select id="tx-fin" className="input" value={f.financing} onChange={set('financing')}><option value="">—</option>{['Conventional', 'FHA', 'VA', 'USDA', 'Cash', 'Seller carry', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></Field>}
+            <Field label="Deal pipeline"><select id="tx-deal" className="input" value={f.dealId} onChange={set('dealId')}>
+              <option value="">Don’t link a deal</option>
+              {canNewDeal && <option value="new">Create a new deal</option>}
+              {contactDeals.map((d) => <option key={d.id} value={d.id}>Link: {d.name} ({d.stage})</option>)}
+            </select></Field>
+          </div>
+        </section>
+
+        <section>
+          <h4><Icon name="cal" size={14} />Key dates</h4>
+          <div className="txi-grid dates">
+            {type.dates.map((k) => (
+              <Field key={k} label={DATE_LABELS[k] + (filled.includes(k) ? ' · auto' : '')}><input type="date" className={'input' + (filled.includes(k) ? ' auto-filled' : '')} aria-label={DATE_LABELS[k]} value={f.dates[k] || ''} onChange={setDate(k)} /></Field>
+            ))}
+          </div>
+          {filled.length > 0 && <div className="dim txi-note">Filled from the acceptance date using standard Arizona contract timelines. Check them against your contract.</div>}
+        </section>
+
+        <section>
+          <h4><Icon name="people" size={14} />Parties</h4>
+          <div className="txi-parties">
+            {P({ grp: 'other', title: OTHER_AGENT[f.type] })}
+            {P({ grp: 'escrow', title: 'Escrow / title' })}
+            {FINANCED.includes(f.type) && f.financing !== 'Cash' && P({ grp: 'lender', title: 'Lender' })}
+          </div>
+        </section>
+
+        <section>
+          <h4><Icon name="note" size={14} />Notes</h4>
+          <textarea id="tx-notes" className="input" value={f.notes} onChange={set('notes')} placeholder="Anything the file should know: concessions, home warranty, special terms…" />
+          <div className="dim txi-note">The {type.name.toLowerCase()} checklist ({type.items.filter((i) => i.required).length} required documents) is added automatically, and each key date becomes a task for the agent.</div>
+        </section>
         <button type="submit" hidden />
       </form>
     </Modal>
@@ -174,6 +346,7 @@ export function TxPage({ tx }) {
         </div>
         <div className="col">
           <Signatures tx={tx} />
+          <TxDetails tx={tx} save={save} />
           <KeyDates tx={tx} save={save} />
           <Parties tx={tx} save={save} />
           <TxHistory tx={tx} docs={docs} />
@@ -280,6 +453,56 @@ function OtherUpload({ tx }) {
       <span className="cl-ic" aria-hidden="true"><Icon name="plus" size={13} /></span>
       <input id="other-name" className="input sm grow" placeholder="Document name (optional), e.g. Termite report" value={name} onChange={(e) => setName(e.target.value)} />
       <FilePick busy={busy} label="Upload" onFile={async (f) => { await upload(f, { item: 'other', name: name.trim() || f.name }); setName(''); }} />
+    </div>
+  );
+}
+
+function TxDetails({ tx, save }) {
+  const { s, toast } = useApp();
+  const d = tx.details || {};
+  const deal = tx.dealId ? s.deals.find((x) => x.id === tx.dealId) : null;
+  const rows = [
+    { k: 'price', label: PRICE_LABEL[tx.type] || 'Price', money: true },
+    { k: 'mls', label: TX_TYPES[tx.type]?.side === 'res' ? 'MLS #' : 'Parcel / listing #' },
+    ...(tx.type === 'lease' || tx.type === 'comlease' ? [] : [{ k: 'earnest', label: 'Earnest money', money: true }]),
+    { k: 'commissionPct', label: 'Commission %', pct: true },
+    ...(FINANCED.includes(tx.type) ? [{ k: 'financing', label: 'Financing', options: ['Conventional', 'FHA', 'VA', 'USDA', 'Cash', 'Seller carry', 'Other'] }] : []),
+    { k: 'notes', label: 'Notes', multi: true },
+  ];
+  const put = (r, v) => {
+    const val = r.money ? num(v) : r.pct ? (v === '' ? null : Number(v) || 0) : v.trim();
+    save({ details: { ...d, [r.k]: val } }, `${r.label} ${val === null || val === '' ? 'cleared' : 'set to ' + (r.money ? moneyFull(val) : r.pct ? val + '%' : val)}`);
+    toast('Saved');
+  };
+  const gci = d.price && d.commissionPct ? d.price * d.commissionPct / 100 : null;
+  return (
+    <div className="panel">
+      <div className="scard-h"><Icon name="info" size={15} /><span className="grow">Details</span>{deal && <a className="dim" style={{ fontWeight: 400, fontSize: 12.5 }} href="#deals">Deal: {deal.stage}</a>}</div>
+      <div className="kd-list">{rows.map((r) => <DetailRow key={r.k} r={r} value={d[r.k]} onSave={(v) => put(r, v)} />)}</div>
+      {gci != null && <div className="scard-empty" style={{ fontSize: 12.5 }}>Estimated commission: <b>{moneyFull(gci)}</b></div>}
+    </div>
+  );
+}
+
+function DetailRow({ r, value, onSave }) {
+  const shown = value == null || value === '' ? '' : r.money ? moneyFull(value) : r.pct ? value + '%' : String(value);
+  const raw = value == null ? '' : String(value);
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(raw);
+  React.useEffect(() => setV(raw), [raw]);
+  const done = () => { onSave(v); setEdit(false); };
+  const cancel = () => { setV(raw); setEdit(false); };
+  return (
+    <div className={'kd-row det-row' + (r.multi ? ' multi' : '')}>
+      <span className="kd-label">{r.label}</span>
+      {edit ? (
+        <span className="det-edit">
+          {r.options ? <select className="input sm" aria-label={r.label} value={v} onChange={(e) => setV(e.target.value)} autoFocus><option value="">—</option>{r.options.map((o) => <option key={o}>{o}</option>)}</select>
+            : r.multi ? <textarea className="input sm" aria-label={r.label} value={v} onChange={(e) => setV(e.target.value)} autoFocus />
+            : <input className="input sm" aria-label={r.label} value={v} inputMode={r.money || r.pct ? 'decimal' : undefined} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') cancel(); }} autoFocus />}
+          <ConfirmButtons onSave={done} onCancel={cancel} />
+        </span>
+      ) : <button className={'det-val' + (shown ? '' : ' is-empty')} onClick={() => setEdit(true)}>{shown || 'Add'}</button>}
     </div>
   );
 }

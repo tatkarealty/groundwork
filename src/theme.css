@@ -807,3 +807,29 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .env-st.declined { color: var(--bad); }
 .env-acts { display: flex; gap: 4px; }
 @media (max-width: 860px) { .ep-body { flex-direction: column; } .ep-side { width: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* ---------- start-a-transaction popup ---------- */
+.modal.wide:has(.txi) { width: min(920px, 100%); }
+.txi { padding: 4px 18px 14px; max-height: calc(100vh - 190px); overflow: auto; }
+.txi section { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.txi section:last-of-type { border-bottom: 0; }
+.txi h4 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.txi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.txi-grid.dates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.txi-grid .field, .txi .field { margin: 0; }
+.txi-co { display: grid; grid-template-columns: 130px repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; margin-top: 10px; }
+.txi-ph { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.txi-parties { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.txi-party { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255,255,255,.015); }
+.txi-note { font-size: 12.5px; margin-top: 8px; }
+.txi textarea { width: 100%; min-height: 64px; }
+.input.auto-filled { border-color: var(--blue); }
+.start-tx { margin-top: 8px; align-self: flex-start; }
+.tx-box { display: block; color: inherit; text-decoration: none; }
+.det-row .det-val { background: none; border: 0; color: var(--fg); text-align: right; padding: 4px 0; font: inherit; cursor: pointer; grid-column: span 2; justify-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.det-row .det-val.is-empty { color: var(--blue); }
+.det-row .det-val:hover { text-decoration: underline; }
+.det-row .det-edit { grid-column: span 2; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.det-row .det-edit .input { width: 100%; }
+.det-row.multi .det-val { white-space: normal; text-align: right; }
+@media (max-width: 760px) { .txi-grid, .txi-grid.dates, .txi-parties { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .txi-co { grid-template-columns: 1fr 1fr; } .txi-parties { grid-template-columns: 1fr; } }

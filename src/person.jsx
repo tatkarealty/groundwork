@@ -3,6 +3,8 @@ import { Icon, Side, Menu, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, stamp, time, moneyFull, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
 import { GROUPS, addressField, InlineField, FieldRows, filledCount } from './details.jsx';
+import { txProgress } from './tx.jsx';
+import { TX_TYPES } from './txdata.js';
 
 const { useState, useEffect } = React;
 
@@ -85,6 +87,7 @@ export function Person({ c }) {
       <div className="col">
         <TasksBox c={c} />
         <ApptBox c={c} />
+        <TxBox c={c} />
         <DealsBox c={c} />
         <Collaborators c={c} />
         <PlansBox c={c} />
@@ -127,6 +130,7 @@ function Header({ c }) {
         ))}
         <div className="cline"><Icon name="home" size={14} /><div className="grow"><InlineField c={c} f={addressField} emptyText="Add address" bare /></div></div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>{c.sides.map((x) => <span key={x} className="pill xs"><Side side={x} />{x === 'res' ? 'Residential' : 'Commercial'}</span>)}</div>
+        <button className="btn sm start-tx" id="start-tx" onClick={() => open({ kind: 'tx', contactId: c.id })}><Icon name="folder" size={14} />Start transaction</button>
       </div>
     </div>
   );
@@ -331,6 +335,22 @@ function ApptBox({ c }) {
           <div className="grow"><div className="ellipsis">{a.title}</div><div className="dim" style={{ fontSize: 12 }}>{time(a.start)} · {a.location || a.type}</div></div>
         </div>
       ))}</div> : <div className="scard-empty">No upcoming appointments</div>}
+    </SideCard>
+  );
+}
+
+function TxBox({ c }) {
+  const { s, open } = useApp();
+  const txs = (s.transactions || []).filter((t) => t.contactId === c.id).sort((a, b) => (a.status === 'Open' ? 0 : 1) - (b.status === 'Open' ? 0 : 1) || b.created.localeCompare(a.created));
+  return (
+    <SideCard icon="folder" title="Transactions" onAdd={() => open({ kind: 'tx', contactId: c.id })} addLabel="Start transaction">
+      {txs.map((t) => { const p = txProgress(s, t); return (
+        <a key={t.id} className="deal-box tx-box" href={'#tx-' + t.id}>
+          <div className="row"><b className="grow ellipsis">{t.name}</b><span className="pill xs">{TX_TYPES[t.type]?.name.replace('Residential ', '').replace('Commercial ', 'Com. ')}</span></div>
+          <div className="bar" style={{ margin: '7px 0 5px' }}><i style={{ width: p.pct + '%', background: p.pct === 100 ? 'var(--good)' : undefined }} /></div>
+          <div className="row muted" style={{ fontSize: 12.5 }}><span>{t.status !== 'Open' ? t.status : `${p.approved}/${p.required} docs approved`}</span><span className="grow" />{p.waiting > 0 && <span>{p.waiting} to review</span>}{p.fix > 0 && <span className="bad">{p.fix} to fix</span>}</div>
+        </a>); })}
+      {!txs.length && <div className="scard-empty">No transactions yet. <button className="linkish" onClick={() => open({ kind: 'tx', contactId: c.id })}>Start one</button></div>}
     </SideCard>
   );
 }
