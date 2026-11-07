@@ -55,9 +55,22 @@ async function sendInvite(mail, env, s, url) {
   const c = { heading: `${env.createdBy.name || 'Your agent'} sent you a document to sign`, lines: [`Document: ${env.name}`, ...(env.message ? [env.message] : []), 'Click below to review and sign. It only takes a minute and works on your phone.'], button: 'Review and sign', url, footer: `This link is just for you (${s.email}) — please don't forward it. Questions? Reply to this email to reach ${env.createdBy.name || 'your agent'}.` };
   return mail.send({ to: s.email, subject: `Please sign: ${env.name}`, html: emailHtml(c), text: emailText(c), replyTo: env.createdBy.email });
 }
-async function sendCompleted(mail, env, to, url, isSender) {
-  const c = { heading: 'Everyone has signed', lines: [`${env.name} is complete.`, isSender ? 'The signed copy has been added to the transaction file and is waiting on broker review.' : 'Download your completed copy below and keep it for your records.'], button: isSender ? 'Open in Groundwork' : 'Download signed copy', url, footer: 'The completed PDF includes a Certificate of Completion showing when and how each person signed.' };
-  return mail.send({ to, subject: `Completed: ${env.name}`, html: emailHtml(c), text: emailText(c), replyTo: isSender ? undefined : env.createdBy.email });
+// Email attachments: Resend allows 40 MB per email after encoding, so attach files up to 25 MB.
+const ATTACH_MAX = 25 * 1024 * 1024;
+const pdfName = (env) => `Signed - ${env.name}`.replace(/[\\/:*?"<>|]+/g, '').replace(/(\.pdf)?$/i, '.pdf');
+async function sendCompleted(mail, env, to, url, isSender, pdf) {
+  const attached = pdf && pdf.length <= ATTACH_MAX;
+  const c = {
+    heading: 'Everyone has signed',
+    lines: [`${env.name} is complete.`, attached ? 'The signed copy is attached to this email, including the Certificate of Completion.' : '', isSender ? 'It has also been added to the transaction file and is waiting on broker review.' : 'Keep it for your records. You can also download it any time with the button below.'].filter(Boolean),
+    button: isSender ? 'Open in Groundwork' : 'Download signed copy', url,
+    footer: 'The Certificate of Completion shows when and how each person signed.',
+  };
+  const msg = { to, subject: `Completed: ${env.name}`, html: emailHtml(c), text: emailText(c), replyTo: isSender ? undefined : env.createdBy.email };
+  if (attached && (await mail.send({ ...msg, attachments: [{ filename: pdfName(env), content: Buffer.from(pdf).toString('base64') }] }))) return true;
+  // If the attachment was refused, still send the email with the download button.
+  if (attached) { msg.html = msg.html.replace('The signed copy is attached to this email, including the Certificate of Completion.', ''); msg.text = msg.text.replace('The signed copy is attached to this email, including the Certificate of Completion.\n', ''); }
+  return mail.send(msg);
 }
 
 /* ---------- finishing: stamp the PDF and file it ---------- */
@@ -94,8 +107,8 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
     }));
     const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, events }));
     if (mail) {
-      for (const s of done.signers) await sendCompleted(mail, done, s.email, signUrl(origin, secret, done, s) + '?download=1', false).catch(() => {});
-      await sendCompleted(mail, done, done.createdBy.email, `${origin}/#tx-${done.txId}`, true).catch(() => {});
+      for (const s of done.signers) await sendCompleted(mail, done, s.email, `${origin}/sign/api/${signerToken(secret, done, s)}/download`, false, out).catch(() => {});
+      await sendCompleted(mail, done, done.createdBy.email, `${origin}/#tx-${done.txId}`, true, out).catch(() => {});
     }
     return done;
   } catch (e) {

@@ -3,11 +3,11 @@
 export function makeMail({ key, from, fetchImpl = fetch }) {
   if (!key || !from) return null;
   return {
-    async send({ to, subject, html, text, replyTo }) {
+    async send({ to, subject, html, text, replyTo, attachments }) {
       const r = await fetchImpl('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+        body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(attachments?.length ? { attachments } : {}) }),
       });
       if (!r.ok) { console.error('mail failed', r.status, (await r.text()).slice(0, 200)); return false; }
       return true;
