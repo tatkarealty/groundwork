@@ -9,6 +9,7 @@ import { Person } from './person.jsx';
 import { Inbox } from './inbox.jsx';
 import { Tasks, Calendar } from './tasks.jsx';
 import { Deals } from './deals.jsx';
+import { Transactions, TxPage, TxModal } from './tx.jsx';
 import { Reporting } from './reports.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
@@ -50,13 +51,16 @@ export function App() {
   else if (base === 'tasks') screen = <Tasks />;
   else if (base === 'calendar') screen = <Calendar />;
   else if (base === 'deals') screen = canRes ? <Deals /> : <NoAccess />;
+  else if (base === 'transactions') screen = <Transactions />;
+  else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
   else if (base === 'admin') screen = isOwner ? <Admin tab={arg} /> : <NoAccess />;
   else if (base === 'commercial') screen = <Commercial />;
   else screen = <People />;
 
-  const navKey = base === 'person' ? 'people' : base;
+  const navKey = base === 'person' ? 'people' : base === 'tx' ? 'transactions' : base;
   const unread = s.contacts.filter((c) => c.unread).length;
+  const reviewCount = (!account || account.role === 'owner') ? (s.docs || []).filter((d) => d.status === 'submitted').length : (s.docs || []).filter((d) => d.status === 'rejected').length;
   const dueCount = s.tasks.filter((t) => !t.done && t.agentId === s.me && dayDiff(t.due) <= 0).length;
   const N = ({ id, label, icon, badge }) => (
     <a href={'#' + id} className={navKey === id ? 'on' : ''}><Icon name={icon} />{label}{badge ? <span className="badge">{badge}</span> : null}</a>
@@ -77,6 +81,7 @@ export function App() {
           <N id="tasks" label="Tasks" icon="tasks" badge={dueCount} />
           <N id="calendar" label="Calendar" icon="cal" />
           {canRes && <N id="deals" label="Deals" icon="board" />}
+          <N id="transactions" label="Transactions" icon="folder" badge={reviewCount} />
           <N id="reporting" label="Reporting" icon="chart" />
           {isOwner && <N id="admin" label="Admin" icon="gear" />}
         </nav>
@@ -93,6 +98,7 @@ export function App() {
         {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}
       </main>
       {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
+      {modal?.kind === 'tx' && <TxModal deal={modal.deal} onClose={() => setModal(null)} />}
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
       {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'appt' && <ApptModal appt={modal.appt} contactId={modal.contactId} date={modal.date} onClose={() => setModal(null)} />}

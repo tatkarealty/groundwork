@@ -1,6 +1,7 @@
 import { useApp, go, contactOf, userName } from './ctx.js';
 import { Icon, Avatar, StagePill } from './ui.jsx';
 import { TaskRow } from './tasks.jsx';
+import { reviewDaysLeft } from './txdata.js';
 import { fullName, money, shortDate, time, dayDiff, daysSince, sameDay, ago, stamp } from './lib.js';
 
 export function Dashboard() {
@@ -49,6 +50,7 @@ export function Dashboard() {
           </div>
         </div>
         <div className="col">
+          <ReviewPanel />
           <div className="panel">
             <div className="panel-h"><h2>Speed to lead</h2><span className="sub">New leads not contacted</span></div>
             {waiting.length ? <div className="list">{waiting.map((c) => (
@@ -68,5 +70,19 @@ export function Dashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+function ReviewPanel() {
+  const { s, account } = useApp();
+  if (account && account.role !== 'owner') return null;
+  const docs = (s.docs || []).filter((d) => d.status === 'submitted').sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  if (!docs.length) return null;
+  return (
+    <div className="panel">
+      <div className="panel-h"><h2>Documents to review</h2><span className="sub">{docs.length} waiting</span><div className="end"><a className="btn sm ghost" href="#transactions">Review queue</a></div></div>
+      <div className="list">{docs.slice(0, 6).map((d) => { const tx = (s.transactions || []).find((t) => t.id === d.txId); const left = reviewDaysLeft(d.submittedAt); return (
+        <div className="li click" key={d.id} onClick={() => go('tx-' + d.txId)}><div className="grow" style={{ minWidth: 0 }}><div className="ellipsis">{d.name}</div><div className="dim ellipsis" style={{ fontSize: 12.5 }}>{tx?.name}</div></div><span className={'when' + (left <= 2 ? ' late' : '')}>{left < 0 ? 'Overdue' : left + ' business days'}</span></div>); })}</div>
+    </div>
   );
 }

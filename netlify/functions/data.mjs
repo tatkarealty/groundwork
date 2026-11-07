@@ -26,8 +26,10 @@ export default async (req) => {
       const origin = req.headers.get('origin');
       if (origin && new URL(origin).host !== new URL(req.url).host) return json({ error: 'Cross-site request blocked.' }, 403);
       const body = await req.json().catch(() => ({}));
-      let upserts = clean(body.upserts, true);
-      let deletes = clean(body.deletes, false);
+      // Documents are written only by /api/docs (server-stamped history), and transaction
+      // records are never deleted — Arizona brokers must keep them for 5 years.
+      let upserts = clean(body.upserts, true).filter((x) => x.kind !== 'docs');
+      let deletes = clean(body.deletes, false).filter((x) => x.kind !== 'docs' && x.kind !== 'transactions');
       let skipped = 0;
       if (me.role !== 'owner') {
         const access = makeAccess(me, await db.all());

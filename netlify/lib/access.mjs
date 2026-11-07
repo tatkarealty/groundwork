@@ -6,12 +6,16 @@ const RES_PIPELINES = ['buyers', 'sellers'];
 export const dealSide = (d) => d.side || (RES_PIPELINES.includes(d.pipeline) ? 'res' : 'com');
 const contactSides = (c) => (Array.isArray(c.sides) && c.sides.length ? c.sides : ['res']);
 const OWNER_ONLY = ['plans', 'templates', 'settings'];
+const txSide = (t) => t.side || 'res';
 
 export function makeAccess(user, rows) {
   const sides = sidesOf(user);
   const full = user.role === 'owner' || sides.length === 2;
   const contacts = new Map(rows.filter((r) => r.kind === 'contacts').map((r) => [r.id, r.data]));
   const allowedContact = (id) => { const c = contacts.get(id); return !!c && contactSides(c).some((x) => sides.includes(x)); };
+  const txs = new Map(rows.filter((r) => r.kind === 'transactions').map((r) => [r.id, r.data]));
+  // A transaction is visible on its own side; it stays visible even if the contact is later removed (records are kept).
+  const allowedTx = (id) => { const t = txs.get(id); return !!t && (full || sides.includes(txSide(t))); };
 
   function canSee(r) {
     if (full) return true;
@@ -20,6 +24,8 @@ export function makeAccess(user, rows) {
       case 'contacts': return contactSides(d).some((x) => sides.includes(x));
       case 'deals': return sides.includes(dealSide(d)) && (!d.contactId || allowedContact(d.contactId));
       case 'tasks': case 'appts': case 'activities': return !d.contactId || allowedContact(d.contactId);
+      case 'transactions': return sides.includes(txSide(d));
+      case 'docs': return allowedTx(d.txId);
       default: return true; // users, plans, templates, lists, settings
     }
   }
@@ -40,6 +46,7 @@ export function makeAccess(user, rows) {
       return after.some((x) => sides.includes(x)) && after.every((x) => sides.includes(x) || before.includes(x)) && hidden.every((x) => after.includes(x));
     }
     if (kind === 'deals' && !sides.includes(dealSide(data))) return false;
+    if (kind === 'transactions') return sides.includes(txSide(data));
     if (data.contactId && !allowedContact(data.contactId)) {
       // Allow records for a contact created in the same batch.
       return false;
@@ -47,5 +54,5 @@ export function makeAccess(user, rows) {
     return true;
   }
 
-  return { sides, full, canSee, canWrite, addContacts: (list) => list.forEach((x) => contacts.set(x.id, x.data)) };
+  return { sides, full, canSee, canWrite, allowedTx, addContacts: (list) => list.forEach((x) => contacts.set(x.id, x.data)) };
 }

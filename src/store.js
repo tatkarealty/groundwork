@@ -1,5 +1,6 @@
 import { makeSeed, emptyState } from './seed.js';
 import { migrateState } from './records.js';
+import { TX_TYPES, DATE_LABELS } from './txdata.js';
 import { uid, iso, DAY, fill } from './lib.js';
 
 // Data lives in this browser for now. The next phase swaps this file for a real
@@ -74,6 +75,33 @@ export function reducer(s, a) {
       if ('timeframe' in rest) rest.timeframeAt = rest.timeframe ? iso(Date.now()) : null;
       if (stage) out = setStage(out, a.id, stage);
       return mapC(out, a.id, (c) => ({ ...c, ...rest }));
+    }
+    case 'tx/save': {
+      // Save the transaction file and keep one task per key date in step with it.
+      const prev = (s.transactions || []).find((t) => t.id === a.tx.id);
+      const tx = { ...a.tx, updated: iso(Date.now()) };
+      const log = a.log ? [...(tx.log || []), { at: iso(Date.now()), by: a.by || null, text: a.log }] : tx.log;
+      const saved = { ...tx, log };
+      let tasks = s.tasks;
+      const keys = TX_TYPES[saved.type]?.dates || [];
+      for (const k of keys) {
+        const tid = 'txd-' + saved.id + '-' + k;
+        const existing = tasks.find((t) => t.id === tid);
+        const d = saved.dates?.[k];
+        if (!d) { if (existing && !existing.done) tasks = tasks.filter((t) => t.id !== tid); continue; }
+        if (k === 'acceptance' || k === 'listed') continue; // past milestones, not to-dos
+        const [y, m, dd] = d.split('-').map(Number);
+        const due = iso(new Date(y, m - 1, dd, 9));
+        const task = { id: tid, title: `${DATE_LABELS[k]} — ${saved.name}`, type: 'Paperwork', due, contactId: saved.contactId || null, done: existing?.done || false, agentId: saved.agentId, txId: saved.id };
+        tasks = existing ? tasks.map((t) => (t.id === tid ? { ...existing, ...task, doneAt: existing.doneAt } : t)) : [task, ...tasks];
+      }
+      let out = { ...s, tasks, transactions: prev ? s.transactions.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...(s.transactions || [])] };
+      if (!prev && saved.contactId) out = addActivity(out, act(saved.contactId, 'deal', `Transaction file opened: ${saved.name} (${TX_TYPES[saved.type]?.name})`));
+      return out;
+    }
+    case 'doc/merge': {
+      const docs = s.docs || [];
+      return { ...s, docs: docs.some((d) => d.id === a.doc.id) ? docs.map((d) => (d.id === a.doc.id ? a.doc : d)) : [...docs, a.doc] };
     }
     case 'contact/delete': {
       const keep = (x) => x.contactId !== a.id;

@@ -344,7 +344,7 @@ function DealsBox({ c }) {
         const st = PIPELINES[d.pipeline]?.stages || [];
         return (
           <div key={d.id} className="deal-box" onClick={() => open({ kind: 'deal', deal: d })}>
-            <div className="row"><b className="grow ellipsis">{d.name}</b><span className="pill xs">{PIPELINES[d.pipeline]?.name}</span></div>
+            <div className="row"><b className="grow ellipsis">{d.name}</b>{(s.transactions || []).some((t) => t.dealId === d.id) && <a href={'#tx-' + (s.transactions || []).find((t) => t.dealId === d.id).id} onClick={(e) => e.stopPropagation()} title="Transaction file" className="icon-btn xs"><Icon name="folder" size={13} /></a>}<span className="pill xs">{PIPELINES[d.pipeline]?.name}</span></div>
             <div className="stage-track">{st.map((x, i) => <i key={x} className={i <= st.indexOf(d.stage) ? 'on' : ''} />)}</div>
             <div className="row muted" style={{ fontSize: 12.5 }}><span>{d.stage}</span><span className="grow" /><span className="num">{moneyFull(d.price)}</span></div>
           </div>

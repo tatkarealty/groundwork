@@ -120,5 +120,5 @@ export function useSync(s, dispatch, auth) {
     } catch (e) { setMode('error'); setError(e.message); }
   }, [load]);
 
-  return { mode, status, error, retry: () => { setMode('loading'); load(true); }, seedDb };
+  return { mode, status, error, retry: () => { setMode('loading'); load(true); }, seedDb, refresh: () => load(false) };
 }

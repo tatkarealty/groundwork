@@ -70,7 +70,7 @@ function EditPersonModal({ edit, onClose }) {
 }
 
 export function DealModal({ deal, contactId, pipeline, onClose }) {
-  const { s, dispatch, toast } = useApp();
+  const { s, dispatch, toast, open } = useApp();
   const [f, setF] = useState(() => deal
     ? { ...deal, price: deal.price ?? '', commissionPct: deal.commissionPct ?? '', closeDate: deal.closeDate ? dateInput(deal.closeDate) : '' }
     : { pipeline: pipeline || 'buyers', stage: PIPELINES[pipeline || 'buyers'].stages[0], contactId: contactId || '', name: '', price: '', commissionPct: 2.5, closeDate: '', agentId: (contactId && contactOf(s, contactId)?.agentId) || s.me });
@@ -97,6 +97,9 @@ export function DealModal({ deal, contactId, pipeline, onClose }) {
           ? <span className="left row"><button className="btn sm danger" onClick={() => { dispatch({ type: 'deal/delete', id: deal.id }); toast('Deal deleted'); onClose(); }}>Delete deal</button><button className="btn sm ghost" onClick={() => setDel(false)}>Keep</button></span>
           : <button className="btn ghost left" onClick={() => setDel(true)} aria-label="Delete deal"><Icon name="trash" /></button>)}
         {deal && c && <a className="btn ghost" href={'#person-' + c.id} onClick={onClose}>Open person</a>}
+        {deal && (() => { const t = (s.transactions || []).find((x) => x.dealId === deal.id); return t
+          ? <a className="btn ghost" href={'#tx-' + t.id} onClick={onClose}><Icon name="folder" size={14} />Transaction file</a>
+          : <button className="btn ghost" onClick={() => { onClose(); setTimeout(() => open({ kind: 'tx', deal }), 0); }}><Icon name="folder" size={14} />Start transaction file</button>; })()}
         <button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={!ok}>Save</button>
       </>}>
       <form className="modal-b" onSubmit={(e) => { e.preventDefault(); save(); }}>
