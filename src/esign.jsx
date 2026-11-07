@@ -25,6 +25,7 @@ export async function esignApi(path, body) {
 }
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 let seq = 0; const cid = (p) => p + (++seq) + Math.random().toString(36).slice(2, 6);
+const TOOL_ICON = { signature: 'edit', initials: 'text', date: 'cal', name: 'user', text: 'note', checkbox: 'check' };
 const ROLE_FOR = { buyer: 'Buyer', listing: 'Seller', lease: 'Tenant', comsale: 'Buyer', comlease: 'Tenant' };
 
 async function copy(text) {
@@ -45,6 +46,7 @@ export function SendForSignature({ tx, doc, onClose }) {
   const [active, setActive] = useState(() => signers[0].id);
   const [fields, setFields] = useState([]);
   const [placing, setPlacing] = useState(null);
+  const [ghost, setGhost] = useState(null);
   const [selected, setSelected] = useState(null);
   const [pages, setPages] = useState(null);
   const [error, setError] = useState('');
@@ -91,15 +93,43 @@ export function SendForSignature({ tx, doc, onClose }) {
   };
   const setSigner = (id, k, v) => setSigners(signers.map((x) => (x.id === id ? { ...x, [k]: v } : x)));
 
+  const dropAt = (pi, el, clientX, clientY, type) => {
+    const box = el.getBoundingClientRect();
+    const pg = pages[pi], t = FIELD_TYPES[type];
+    const w = t.w / pg.w, h = t.h / pg.h;
+    const fx = (clientX - box.left) / box.width, fy = (clientY - box.top) / box.height;
+    const f = { id: cid('f'), signerId: active, type, page: pi, w, h, x: Math.min(Math.max(fx - w / 2, 0), 1 - w), y: Math.min(Math.max(fy - h / 2, 0), 1 - h), required: type !== 'checkbox' };
+    setFields((fs) => [...fs, f]); setSelected(f.id);
+  };
   const place = (pi, e) => {
     if (!placing) { setSelected(null); return; }
-    const box = e.currentTarget.getBoundingClientRect();
-    const pg = pages[pi], t = FIELD_TYPES[placing];
-    const w = t.w / pg.w, h = t.h / pg.h;
-    const fx = (e.clientX - box.left) / box.width, fy = (e.clientY - box.top) / box.height;
-    const f = { id: cid('f'), signerId: active, type: placing, page: pi, w, h, x: Math.min(Math.max(fx - w / 2, 0), 1 - w), y: Math.min(Math.max(fy - h / 2, 0), 1 - h), required: placing !== 'checkbox' };
-    setFields([...fields, f]); setSelected(f.id);
+    dropAt(pi, e.currentTarget, e.clientX, e.clientY, placing);
     if (!e.shiftKey) setPlacing(null);
+  };
+  // Drag a field from the palette onto a page. A plain click still switches to click-to-place.
+  const startDrag = (type, e) => {
+    if (!pages || e.button > 0) return;
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    const pageEl = viewer.current?.querySelector('.ep-page');
+    const k = pageEl ? pageEl.clientWidth / pages[0].w : 1;
+    const t = FIELD_TYPES[type];
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+      moved = true;
+      setGhost({ type, x: ev.clientX, y: ev.clientY, w: t.w * k, h: t.h * k });
+      const v = viewer.current?.getBoundingClientRect();
+      if (v && ev.clientX > v.left) { if (ev.clientY > v.bottom - 50) viewer.current.scrollTop += 22; else if (ev.clientY < v.top + 50) viewer.current.scrollTop -= 22; }
+    };
+    const up = (ev) => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      setGhost(null);
+      if (!moved) { setPlacing((p) => (p === type ? null : type)); return; }
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.ep-page');
+      if (el) { dropAt(Number(el.dataset.page), el, ev.clientX, ev.clientY, type); setPlacing(null); }
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
   const drag = (f, e, mode) => {
     e.stopPropagation(); e.preventDefault();
@@ -188,10 +218,10 @@ export function SendForSignature({ tx, doc, onClose }) {
           </div>
           <div className="ep-sec">
             <div className="ep-h">Fields for <span style={{ color: color(active) }}>{signers.find((x) => x.id === active)?.name || 'this signer'}</span></div>
-            <div className="ep-tools">{Object.entries(FIELD_TYPES).map(([k, t]) => (
-              <button key={k} className={'ep-tool' + (placing === k ? ' on' : '')} data-field={k} onClick={() => setPlacing(placing === k ? null : k)}>{t.label}</button>
+            <div className="ep-tools" style={{ '--c': color(active) }}>{Object.entries(FIELD_TYPES).map(([k, t]) => (
+              <button key={k} className={'ep-tool' + (placing === k ? ' on' : '')} data-field={k} onPointerDown={(e) => startDrag(k, e)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPlacing(placing === k ? null : k); } }} title="Drag onto the document, or click then click the page"><span className="ep-grip" aria-hidden="true">⋮⋮</span><Icon name={TOOL_ICON[k]} size={14} />{t.label}</button>
             ))}</div>
-            <div className="dim ep-tip">{placing ? 'Click on the page to place it. Hold Shift to place several.' : 'Pick a field, then click where it goes. Drag to move, drag the corner to resize, Delete to remove.'}</div>
+            <div className="dim ep-tip">{placing ? 'Click on the page to place it. Hold Shift to place several. Esc to stop.' : 'Drag a field onto the document. Drag placed fields to move them, drag the corner to resize, Delete to remove.'}</div>
           </div>
           {selected && (() => { const f = fields.find((x) => x.id === selected); if (!f) return null; return (
             <div className="ep-sec">
@@ -210,10 +240,11 @@ export function SendForSignature({ tx, doc, onClose }) {
           </div>
           {problems.length > 0 && fields.length > 0 && <div className="ep-sec ep-problems">{problems.slice(0, 3).map((p) => <div key={p}>• {p}</div>)}</div>}
         </aside>
-        <div className={'ep-viewer' + (placing ? ' placing' : '')} ref={viewer}>
+        {ghost && <div className="ep-ghost" style={{ left: ghost.x - ghost.w / 2, top: ghost.y - ghost.h / 2, width: ghost.w, height: ghost.h, '--c': color(active) }}><span className="ep-flabel">{ghost.type === 'checkbox' ? '' : FIELD_TYPES[ghost.type].label}</span></div>}
+        <div className={'ep-viewer' + (placing ? ' placing' : '') + (ghost ? ' dropping' : '')} ref={viewer}>
           {error ? <div className="banner">{error}</div> : !pages ? <div className="empty big">Loading document…</div> : pages.map((pg, i) => (
             <div key={i} className="ep-pagewrap">
-              <div className="ep-page" style={{ aspectRatio: `${pg.w} / ${pg.h}` }} onClick={(e) => place(i, e)}>
+              <div className="ep-page" data-page={i} style={{ aspectRatio: `${pg.w} / ${pg.h}` }} onClick={(e) => place(i, e)}>
                 <PageCanvas pg={pg.pg} />
                 {fields.filter((f) => f.page === i).map((f) => {
                   const sg = signers.find((x) => x.id === f.signerId);

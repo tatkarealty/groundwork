@@ -833,3 +833,11 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .det-row .det-edit .input { width: 100%; }
 .det-row.multi .det-val { white-space: normal; text-align: right; }
 @media (max-width: 760px) { .txi-grid, .txi-grid.dates, .txi-parties { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .txi-co { grid-template-columns: 1fr 1fr; } .txi-parties { grid-template-columns: 1fr; } }
+/* drag-and-drop field palette */
+.ep-tool { display: flex; align-items: center; gap: 7px; cursor: grab; touch-action: none; user-select: none; border-left: 3px solid var(--c); }
+.ep-tool:active { cursor: grabbing; }
+.ep-tool.on { border-left-color: #fff; }
+.ep-grip { color: var(--muted); font-size: 11px; letter-spacing: -2px; margin-right: 1px; }
+.ep-tool.on .ep-grip { color: #fff; }
+.ep-ghost { position: fixed; z-index: 80; pointer-events: none; border: 1.5px dashed var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.ep-viewer.dropping .ep-page { outline: 2px dashed rgba(0,153,215,.5); outline-offset: 4px; }
