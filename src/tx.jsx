@@ -346,7 +346,7 @@ export function TxPage({ tx }) {
               {live && <OtherUpload tx={tx} />}
             </div>
           </div>
-          <div className="retention dim"><Icon name="lock" size={13} />Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends. Remove only files uploaded by mistake — every removal is logged, and e-signed copies can't be removed.</div>
+          <div className="retention dim"><Icon name="lock" size={13} />Files are never deleted. Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends; if something was uploaded wrong, upload a new version and the old one stays in the history.</div>
         </div>
         <div className="col">
           <Signatures tx={tx} />
@@ -394,20 +394,9 @@ function FilePick({ onFile, label, busy, primary }) {
 
 function ChecklistRow({ tx, item, doc, live, save }) {
   const { s, account, dispatch, toast, open } = useApp();
-  const [removing, setRemoving] = useState(null);
-  const [why, setWhy] = useState('');
   const hasFile = !!doc?.versions.length;
   const na = !hasFile && !item.required && item.key !== 'other' && (tx.na || []).includes(item.key);
   const setNa = (on) => { save({ na: on ? [...new Set([...(tx.na || []), item.key])] : (tx.na || []).filter((k) => k !== item.key) }, `${item.name} ${on ? 'marked not needed' : 'marked needed again'}`); toast(on ? 'Marked not needed' : 'Back on the checklist'); };
-  const canRemove = (x) => live && account && !x.signed && !outFor && (account.role === 'owner' || (x.by?.email === account.email && doc.status !== 'approved'));
-  const remove = async (i) => {
-    try {
-      const r = await fetch('/api/docs/remove', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docId: doc.id, v: i, reason: why.trim() }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Couldn’t remove the file.');
-      dispatch({ type: 'doc/merge', doc: d.doc }); setRemoving(null); setWhy(''); toast('File removed');
-    } catch (e) { toast(e.message); }
-  };
   const outFor = doc && (s.envelopes || []).find((e) => e.docId === doc.id && (e.status === 'sent' || e.status === 'finalizing'));
   const isOwner = account?.role === 'owner';
   const { upload, busy } = useUpload(tx);
@@ -442,21 +431,10 @@ function ChecklistRow({ tx, item, doc, live, save }) {
         {v && (
           <div className="sub-line">
             {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a> · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
-            {canRemove(v) && removing == null && <button className="icon-btn xs rm-btn" aria-label={'Remove ' + v.fileName} title="Remove this file (uploaded by mistake)" onClick={() => setRemoving(doc.versions.length - 1)}><Icon name="trash" size={12} /></button>}
             {doc.versions.length > 1 && <> · <button className="linkish" onClick={() => setShowVersions(!showVersions)}>{doc.versions.length} versions</button></>}
           </div>
         )}
-        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span>{canRemove(x) && removing == null && <button className="icon-btn xs rm-btn" aria-label={'Remove ' + x.fileName} title="Remove this file" onClick={() => setRemoving(i)}><Icon name="trash" size={12} /></button>}</div>).reverse()}</div>}
-        {removing != null && doc.versions[removing] && (
-          <div className="rm-confirm">
-            <div><b>Remove “{doc.versions[removing].fileName}”?</b> <span className="dim">The file is deleted for good. The history keeps a note that it was removed.</span></div>
-            <div className="row" style={{ gap: 6, marginTop: 6 }}>
-              <input className="input sm grow" aria-label="Reason for removing" placeholder="Reason (optional), e.g. wrong client's file" value={why} onChange={(e) => setWhy(e.target.value)} autoFocus onKeyDown={(e) => { if (e.key === 'Enter') remove(removing); if (e.key === 'Escape') setRemoving(null); }} />
-              <button className="btn sm danger" onClick={() => remove(removing)}>Remove file</button>
-              <button className="btn sm ghost" onClick={() => { setRemoving(null); setWhy(''); }}>Cancel</button>
-            </div>
-          </div>
-        )}
+        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
         {doc?.review && <div className={'review-note ' + doc.review.decision}><b>{doc.review.decision === 'approved' ? 'Approved' : 'Needs changes'}</b> by {doc.review.by?.name || doc.review.by?.email} · {stamp(doc.review.at)}{doc.review.note && <div>{doc.review.note}</div>}</div>}
         {reviewing === 'rejected' && (
           <div className="col" style={{ gap: 6, marginTop: 8 }}>
