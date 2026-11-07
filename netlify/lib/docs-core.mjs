@@ -92,5 +92,33 @@ export async function handleDocs(req, { me, db, storage, json, readBody }) {
     return json({ doc: next });
   }
 
+  /* ---- remove a file uploaded by mistake ---- */
+  // The broker can remove any file; agents can remove their own uploads until they're approved.
+  // E-signed copies and documents out for signature can't be removed. Every removal is logged.
+  if (route === 'remove') {
+    const doc = find('docs', String(data.docId || ''));
+    if (!doc || !access.allowedTx(doc.txId)) return json({ error: 'Document not found.' }, 404);
+    const vi = Number(data.v);
+    const v = Number.isInteger(vi) ? doc.versions[vi] : null;
+    if (!v) return json({ error: 'That file isn’t there anymore.' }, 404);
+    const isOwner = me.role === 'owner';
+    if (!isOwner && (v.by?.email !== me.email || doc.status === 'approved')) return json({ error: 'Only the broker can remove this file. Ask them, or upload a new version.' }, 403);
+    if (v.signed) return json({ error: 'E-signed copies are the legal record and can’t be removed.' }, 400);
+    if (rows.some((r) => r.kind === 'envelopes' && r.data.docId === doc.id && ['sent', 'finalizing'].includes(r.data.status))) return json({ error: 'This document is out for signature. Void the signing request first.' }, 400);
+    const reason = String(data.reason || '').trim().slice(0, 300);
+    await storage.remove([v.path]);
+    const at = nowIso();
+    const versions = doc.versions.filter((_, i) => i !== vi);
+    const last = versions.at(-1);
+    const wasLatest = vi === doc.versions.length - 1;
+    const next = {
+      ...doc, versions,
+      ...(versions.length === 0 ? { status: 'missing', submittedAt: null, review: null } : wasLatest ? { status: 'submitted', submittedAt: last.at, review: null } : {}),
+      history: [...doc.history, { at, by, action: 'removed', note: `${v.fileName}${reason ? ' — ' + reason : ''}` }],
+    };
+    await db.upsert([{ kind: 'docs', id: doc.id, data: next }], me.email);
+    return json({ doc: next });
+  }
+
   return json({ error: 'Not found.' }, 404);
 }

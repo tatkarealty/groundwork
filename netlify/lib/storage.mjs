@@ -41,6 +41,11 @@ export function makeStorage({ url, key, fetchImpl = fetch }) {
       if (!r.ok) throw Object.assign(new Error(`Storage error ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
       return path;
     },
+    async remove(paths) {
+      const r = await fetchImpl(`${base}/object/${BUCKET}`, { method: 'DELETE', headers, body: JSON.stringify({ prefixes: paths }) });
+      if (!r.ok) throw Object.assign(new Error(`Storage error ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
+      return true;
+    },
     async exists(path) {
       const i = path.lastIndexOf('/');
       const rows = await req(`/object/list/${BUCKET}`, { prefix: path.slice(0, i), search: path.slice(i + 1), limit: 5 });

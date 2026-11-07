@@ -17,7 +17,11 @@ export function txProgress(s, tx) {
   const approved = req.filter((i) => docs.some((d) => d.item === i.key && d.status === 'approved')).length;
   const waiting = docs.filter((d) => d.status === 'submitted').length;
   const fix = docs.filter((d) => d.status === 'rejected').length;
-  return { approved, required: req.length, waiting, fix, pct: req.length ? Math.round((approved / req.length) * 100) : 0 };
+  // Optional ("if applicable") items count as done once approved or marked not needed.
+  const na = tx.na || [];
+  const opt = items.filter((i) => !i.required);
+  const optDone = opt.filter((i) => docs.some((d) => d.item === i.key && d.status === 'approved') || (na.includes(i.key) && !docs.some((d) => d.item === i.key && d.versions.length))).length;
+  return { approved, required: req.length, waiting, fix, pct: req.length ? Math.round((approved / req.length) * 100) : 0, done: approved + optDone, total: items.length, complete: approved === req.length && optDone === opt.length };
 }
 function nextDate(tx) {
   const keys = TX_TYPES[tx.type]?.dates || [];
@@ -61,7 +65,7 @@ export function Transactions() {
                     <td className="hide-sm">{userName(s, t.agentId).split(' ')[0]}</td>
                     <td style={{ minWidth: 170 }}>
                       <div className="row" style={{ gap: 8 }}><div className="bar grow"><i style={{ width: p.pct + '%', background: p.pct === 100 ? 'var(--good)' : undefined }} /></div><span className="num dim">{p.approved}/{p.required}</span></div>
-                      <div className="sub-line">{[p.waiting && `${p.waiting} waiting on review`, p.fix && `${p.fix} need changes`].filter(Boolean).join(' · ') || (p.pct === 100 ? 'All required docs approved' : '')}</div>
+                      <div className="sub-line">{[p.waiting && `${p.waiting} waiting on review`, p.fix && `${p.fix} need changes`].filter(Boolean).join(' · ') || (p.complete ? 'File complete' : p.pct === 100 ? 'Required docs approved' : '')}</div>
                     </td>
                     <td className="hide-sm">{nd ? <><div>{DATE_LABELS[nd.k]}</div><div className={'when' + (dayDiff(nd.d + 'T12:00') <= 2 ? ' today' : '')}>{shortDate(nd.d + 'T12:00')} · {relDays(nd.d)}</div></> : <span className="dim">—</span>}</td>
                   </tr>
@@ -332,17 +336,17 @@ export function TxPage({ tx }) {
         <div className="col">
           {!live && <div className="banner">Document uploads work on the live site at groundhq.app.</div>}
           <div className="panel">
-            <div className="scard-h"><Icon name="tasks" size={15} /><span className="grow">Checklist</span><span className="dim" style={{ fontWeight: 400, fontSize: 13 }}>{type?.items.length} items · {p.waiting} waiting · {p.fix} need changes</span></div>
-            <div className="checklist">{type?.items.map((it) => <ChecklistRow key={it.key} tx={tx} item={it} doc={docs.find((d) => d.item === it.key)} live={live} />)}</div>
+            <div className="scard-h"><Icon name="tasks" size={15} /><span className="grow">Checklist</span>{p.complete ? <span className="pill xs good">File complete</span> : <span className="dim" style={{ fontWeight: 400, fontSize: 13 }}>{p.done} of {p.total} done · {p.waiting} waiting · {p.fix} need changes</span>}</div>
+            <div className="checklist">{type?.items.map((it) => <ChecklistRow key={it.key} tx={tx} item={it} doc={docs.find((d) => d.item === it.key)} live={live} save={save} />)}</div>
           </div>
           <div className="panel">
             <div className="scard-h"><Icon name="folder" size={15} /><span className="grow">Other documents</span></div>
             <div className="checklist">
-              {docs.filter((d) => d.item === 'other').map((d) => <ChecklistRow key={d.id} tx={tx} item={{ key: 'other', name: d.name, required: false }} doc={d} live={live} />)}
+              {docs.filter((d) => d.item === 'other' && d.versions.length).map((d) => <ChecklistRow key={d.id} tx={tx} item={{ key: 'other', name: d.name, required: false }} doc={d} live={live} save={save} />)}
               {live && <OtherUpload tx={tx} />}
             </div>
           </div>
-          <div className="retention dim"><Icon name="lock" size={13} />Files can't be deleted. Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends; uploading a new version keeps the old ones.</div>
+          <div className="retention dim"><Icon name="lock" size={13} />Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends. Remove only files uploaded by mistake — every removal is logged, and e-signed copies can't be removed.</div>
         </div>
         <div className="col">
           <Signatures tx={tx} />
@@ -388,16 +392,30 @@ function FilePick({ onFile, label, busy, primary }) {
   );
 }
 
-function ChecklistRow({ tx, item, doc, live }) {
+function ChecklistRow({ tx, item, doc, live, save }) {
   const { s, account, dispatch, toast, open } = useApp();
+  const [removing, setRemoving] = useState(null);
+  const [why, setWhy] = useState('');
+  const hasFile = !!doc?.versions.length;
+  const na = !hasFile && !item.required && item.key !== 'other' && (tx.na || []).includes(item.key);
+  const setNa = (on) => { save({ na: on ? [...new Set([...(tx.na || []), item.key])] : (tx.na || []).filter((k) => k !== item.key) }, `${item.name} ${on ? 'marked not needed' : 'marked needed again'}`); toast(on ? 'Marked not needed' : 'Back on the checklist'); };
+  const canRemove = (x) => live && account && !x.signed && !outFor && (account.role === 'owner' || (x.by?.email === account.email && doc.status !== 'approved'));
+  const remove = async (i) => {
+    try {
+      const r = await fetch('/api/docs/remove', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docId: doc.id, v: i, reason: why.trim() }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Couldn’t remove the file.');
+      dispatch({ type: 'doc/merge', doc: d.doc }); setRemoving(null); setWhy(''); toast('File removed');
+    } catch (e) { toast(e.message); }
+  };
   const outFor = doc && (s.envelopes || []).find((e) => e.docId === doc.id && (e.status === 'sent' || e.status === 'finalizing'));
   const isOwner = account?.role === 'owner';
   const { upload, busy } = useUpload(tx);
   const [reviewing, setReviewing] = useState(null);
   const [note, setNote] = useState('');
   const [showVersions, setShowVersions] = useState(false);
-  const status = doc ? doc.status : 'missing';
-  const st = DOC_STATUS[status];
+  const status = na ? 'na' : hasFile ? doc.status : 'missing';
+  const st = DOC_STATUS[status] || { label: 'Not needed', tone: '' };
   const v = doc?.versions.at(-1);
   const review = async (decision) => {
     try {
@@ -411,11 +429,11 @@ function ChecklistRow({ tx, item, doc, live }) {
   const left = status === 'submitted' ? reviewDaysLeft(doc.submittedAt) : null;
   return (
     <div className={'cl-row st-' + status}>
-      <span className="cl-ic" aria-hidden="true">{status === 'approved' ? <Icon name="check" size={13} stroke={3} /> : status === 'rejected' ? <Icon name="x" size={13} stroke={3} /> : status === 'submitted' ? <Icon name="clock" size={13} /> : null}</span>
+      <span className="cl-ic" aria-hidden="true">{status === 'approved' || status === 'na' ? <Icon name="check" size={13} stroke={3} /> : status === 'rejected' ? <Icon name="x" size={13} stroke={3} /> : status === 'submitted' ? <Icon name="clock" size={13} /> : null}</span>
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <span className="cl-name">{item.name}</span>
-          {!item.required && item.key !== 'other' && <span className="pill xs">If applicable</span>}
+          {!item.required && item.key !== 'other' && !na && <span className="pill xs">If applicable</span>}
           <span className={'pill xs ' + st.tone}>{st.label}</span>
           {outFor && <span className="pill xs blue">Out for signature · {outFor.signers.filter((x) => x.status === 'signed').length}/{outFor.signers.length} signed</span>}
           {left != null && <span className={'when' + (left <= 2 ? ' late' : '')}>{left < 0 ? `review ${-left} business days overdue` : `${left} business days to review`}</span>}
@@ -424,10 +442,21 @@ function ChecklistRow({ tx, item, doc, live }) {
         {v && (
           <div className="sub-line">
             {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a> · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
+            {canRemove(v) && removing == null && <button className="icon-btn xs rm-btn" aria-label={'Remove ' + v.fileName} title="Remove this file (uploaded by mistake)" onClick={() => setRemoving(doc.versions.length - 1)}><Icon name="trash" size={12} /></button>}
             {doc.versions.length > 1 && <> · <button className="linkish" onClick={() => setShowVersions(!showVersions)}>{doc.versions.length} versions</button></>}
           </div>
         )}
-        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
+        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span>{canRemove(x) && removing == null && <button className="icon-btn xs rm-btn" aria-label={'Remove ' + x.fileName} title="Remove this file" onClick={() => setRemoving(i)}><Icon name="trash" size={12} /></button>}</div>).reverse()}</div>}
+        {removing != null && doc.versions[removing] && (
+          <div className="rm-confirm">
+            <div><b>Remove “{doc.versions[removing].fileName}”?</b> <span className="dim">The file is deleted for good. The history keeps a note that it was removed.</span></div>
+            <div className="row" style={{ gap: 6, marginTop: 6 }}>
+              <input className="input sm grow" aria-label="Reason for removing" placeholder="Reason (optional), e.g. wrong client's file" value={why} onChange={(e) => setWhy(e.target.value)} autoFocus onKeyDown={(e) => { if (e.key === 'Enter') remove(removing); if (e.key === 'Escape') setRemoving(null); }} />
+              <button className="btn sm danger" onClick={() => remove(removing)}>Remove file</button>
+              <button className="btn sm ghost" onClick={() => { setRemoving(null); setWhy(''); }}>Cancel</button>
+            </div>
+          </div>
+        )}
         {doc?.review && <div className={'review-note ' + doc.review.decision}><b>{doc.review.decision === 'approved' ? 'Approved' : 'Needs changes'}</b> by {doc.review.by?.name || doc.review.by?.email} · {stamp(doc.review.at)}{doc.review.note && <div>{doc.review.note}</div>}</div>}
         {reviewing === 'rejected' && (
           <div className="col" style={{ gap: 6, marginTop: 8 }}>
@@ -438,8 +467,9 @@ function ChecklistRow({ tx, item, doc, live }) {
       </div>
       <div className="cl-actions">
         {live && isOwner && status === 'submitted' && !reviewing && <><button className="btn sm ok-btn" onClick={() => review('approved')}><Icon name="check" size={14} />Approve</button><button className="btn sm" onClick={() => setReviewing('rejected')}>Needs changes</button></>}
-        {live && isPdf(v) && !v.signed && !outFor && !reviewing && <button className="btn sm" onClick={() => open({ kind: 'esign', txId: tx.id, docId: doc.id })}><Icon name="edit" size={14} />Send for signature</button>}
-        {live && <FilePick busy={busy} label={doc ? 'New version' : 'Upload'} onFile={(f) => upload(f, { item: item.key, docId: doc?.id, name: item.name })} />}
+        {live && hasFile && isPdf(v) && !v.signed && !outFor && !reviewing && <button className="btn sm" onClick={() => open({ kind: 'esign', txId: tx.id, docId: doc.id })}><Icon name="edit" size={14} />Send for signature</button>}
+        {!item.required && item.key !== 'other' && !hasFile && (na ? <button className="btn sm ghost" onClick={() => setNa(false)}>Undo</button> : <button className="btn sm ghost na-btn" onClick={() => setNa(true)} title="This item doesn't apply to this transaction">Not needed</button>)}
+        {live && !na && <FilePick busy={busy} label={hasFile ? 'New version' : 'Upload'} onFile={(f) => upload(f, { item: item.key, docId: doc?.id, name: item.name })} />}
       </div>
     </div>
   );
@@ -577,7 +607,7 @@ function Parties({ tx, save }) {
 function TxHistory({ tx, docs }) {
   const events = [
     ...(tx.log || []).map((l) => ({ at: l.at, who: l.by, text: l.text })),
-    ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back', 'sent for signature': 'Sent for signature:', signed: 'E-signed:' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
+    ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back', 'sent for signature': 'Sent for signature:', signed: 'E-signed:', removed: 'Removed a file from' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <div className="panel">

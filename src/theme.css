@@ -841,3 +841,9 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .ep-tool.on .ep-grip { color: #fff; }
 .ep-ghost { position: fixed; z-index: 80; pointer-events: none; border: 1.5px dashed var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); border-radius: 3px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 .ep-viewer.dropping .ep-page { outline: 2px dashed rgba(0,153,215,.5); outline-offset: 4px; }
+.st-na .cl-ic { background: var(--line-2); border: 0; color: var(--fg); }
+.st-na .cl-name { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.25); }
+.na-btn { color: var(--muted); }
+.rm-btn { margin-left: 6px; vertical-align: middle; opacity: .7; }
+.rm-btn:hover { opacity: 1; color: var(--bad); }
+.rm-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid rgba(236,95,86,.4); border-radius: 8px; background: rgba(236,95,86,.07); font-size: 13px; }
