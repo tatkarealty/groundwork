@@ -66,7 +66,7 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
     const item = existing?.item || (itemName(tx, data.item) ? data.item : 'other');
     const version = { path, fileName: String(data.fileName || 'document').slice(0, 200), size: obj.metadata?.size || Number(data.size) || 0, type: obj.metadata?.mimetype || data.type, at: nowIso(), by };
     const doc = existing
-      ? { ...existing, versions: [...existing.versions, version], status: 'submitted', submittedAt: version.at, review: null, history: [...existing.history, { at: version.at, by, action: 'uploaded', note: 'New version: ' + version.fileName }] }
+      ? { ...existing, versions: [...existing.versions, { ...version, prevStatus: existing.status, prevReview: existing.review || null, prevSubmittedAt: existing.submittedAt || null }], status: 'submitted', submittedAt: version.at, review: null, history: [...existing.history, { at: version.at, by, action: 'uploaded', note: 'New version: ' + version.fileName }] }
       : { id: docId, txId: tx.id, item, name: item === 'other' ? String(data.name || version.fileName).slice(0, 120) : itemName(tx, item), versions: [version], status: 'submitted', submittedAt: version.at, review: null, created: version.at, history: [{ at: version.at, by, action: 'uploaded', note: version.fileName }] };
     await db.upsert([{ kind: 'docs', id: doc.id, data: doc }], me.email);
     return json({ doc });
@@ -91,6 +91,35 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
       writes.push({ kind: 'tasks', id: id('t'), data: { title: `Fix document: ${doc.name}`, type: 'Paperwork', due: at, contactId: tx.contactId || null, done: false, agentId: tx.agentId || null, body: note, txId: tx.id } });
     }
     await db.upsert(writes.map((w) => (w.kind === 'tasks' ? { ...w, data: { id: w.id, ...w.data } } : w)), me.email);
+    return json({ doc: next });
+  }
+
+  /* ---- delete a wrong file before it's reviewed ---- */
+  // Only the newest file, only while it's waiting on review. The uploader, their team lead or the
+  // broker can delete it. Once a file is approved or sent back it's part of the record and stays.
+  if (route === 'remove') {
+    const doc = find('docs', String(data.docId || ''));
+    if (!doc || !access.allowedTx(doc.txId)) return json({ error: 'Document not found.' }, 404);
+    const vi = doc.versions.length - 1;
+    const v = doc.versions[vi];
+    if (!v || Number(data.v) !== vi) return json({ error: 'Only the newest file can be deleted.' }, 400);
+    if (doc.status !== 'submitted') return json({ error: 'This file has already been reviewed, so it’s kept with the transaction. Upload a new version instead.' }, 400);
+    if (v.signed) return json({ error: 'E-signed copies are the legal record and can’t be deleted.' }, 400);
+    if (rows.some((r) => r.kind === 'envelopes' && r.data.docId === doc.id && ['sent', 'finalizing'].includes(r.data.status))) return json({ error: 'This document is out for signature. Void the signing request first.' }, 400);
+    const tx = find('transactions', doc.txId);
+    const mayDelete = me.role === 'owner' || v.by?.email === me.email || (me.role === 'lead' && access.inScope(tx?.agentId));
+    if (!mayDelete) return json({ error: 'Only the person who uploaded it, their team lead or the broker can delete this file.' }, 403);
+    await storage.remove([v.path]);
+    const at = nowIso();
+    const versions = doc.versions.slice(0, -1);
+    const next = {
+      ...doc, versions,
+      status: versions.length ? v.prevStatus || 'submitted' : 'missing',
+      review: versions.length ? v.prevReview || null : null,
+      submittedAt: versions.length ? v.prevSubmittedAt || versions.at(-1).at : null,
+      history: [...doc.history, { at, by, action: 'removed', note: v.fileName }],
+    };
+    await db.upsert([{ kind: 'docs', id: doc.id, data: next }], me.email);
     return json({ doc: next });
   }
 

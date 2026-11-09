@@ -34,9 +34,10 @@ async function copy(text) {
 }
 
 /* ================= prepare & send ================= */
-export function SendForSignature({ tx, doc, onClose }) {
+let clip = null; // copied fields, kept while the app is open so they can be pasted into another request
+export function SendForSignature({ tx, doc, onClose, from }) {
   const { s, dispatch, toast, account } = useApp();
-  const vIndex = doc.versions.length - 1;
+  const [vIndex, setVIndex] = useState(doc.versions.length - 1);
   const contact = s.contacts.find((c) => c.id === tx.contactId);
   // Spouse / partner on the client's profile (with an email) signs alongside them by default.
   const coSigners = (contact?.relationships || []).filter((r) => ['Spouse', 'Partner'].includes(r.type)).map((r) => relInfo(s, r)).filter((r) => r.email).map((r) => ({ name: r.name, email: r.email, role: CO_ROLE[tx.type] || 'Co-signer' }));
@@ -48,25 +49,35 @@ export function SendForSignature({ tx, doc, onClose }) {
     ...(tx.parties || []).filter((p) => p.email).map((p) => ({ name: p.name, email: p.email, role: p.role })),
     account && { name: account.name, email: account.email, role: 'Agent' },
   ].filter(Boolean).filter((g) => { const k = (g.email || g.name).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  // Correcting a request that's already out: start from its signers and fields.
+  const fromMap = useRef(null);
+  if (from && !fromMap.current) fromMap.current = Object.fromEntries(from.signers.map((x) => [x.id, cid('r')]));
   const [signers, setSigners] = useState(() => {
+    if (from) return from.signers.map((x) => ({ id: fromMap.current[x.id], name: x.name, email: x.email, role: x.role || '' }));
     const first = contact ? [suggestions[0], ...suggestions.filter((g) => coSigners.some((x) => x.email === g.email))] : [];
     return first.length ? first.map((g) => ({ id: cid('r'), ...g })) : [{ id: cid('r'), name: '', email: '', role: ROLE_FOR[tx.type] || '' }];
   });
   const [active, setActive] = useState(() => signers[0].id);
-  const [fields, setFields] = useState([]);
+  const [fields, setFields] = useState(() => (from ? from.fields.map((f) => ({ id: cid('f'), signerId: fromMap.current[f.signerId], type: f.type, page: f.page, x: f.x, y: f.y, w: f.w, h: f.h, required: f.required })) : []));
   const [placing, setPlacing] = useState(null);
   const [ghost, setGhost] = useState(null);
-  const [selected, setSelected] = useState(null);
+  const [sel, setSel] = useState([]);
+  const selected = sel.length === 1 ? sel[0] : null;
+  const setSelected = (id) => setSel(id ? [id] : []);
+  const lastPt = useRef(null);
+  const fileRef = useRef(null);
+  const [replacing, setReplacing] = useState(false);
   const [pages, setPages] = useState(null);
   const [error, setError] = useState('');
-  const [name, setName] = useState(doc.name);
-  const [message, setMessage] = useState('');
+  const [name, setName] = useState(from?.name || doc.name);
+  const [message, setMessage] = useState(from?.message || '');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
   const viewer = useRef(null);
 
   useEffect(() => {
     let dead = false;
+    setPages(null); setError('');
     (async () => {
       try {
         const lib = await loadPdfJs();
@@ -75,19 +86,79 @@ export function SendForSignature({ tx, doc, onClose }) {
         const pdf = await lib.getDocument({ data: await r.arrayBuffer(), isEvalSupported: false }).promise;
         const out = [];
         for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const v = pg.getViewport({ scale: 1 }); out.push({ pg, w: v.width, h: v.height }); }
-        if (!dead) setPages(out);
+        if (dead) return;
+        setPages(out);
+        // After replacing the document, keep every field that still has a page to sit on.
+        setFields((fs) => { const keep = fs.filter((f) => f.page < out.length); if (keep.length < fs.length) toast(`${fs.length - keep.length} field${fs.length - keep.length === 1 ? ' was' : 's were'} on pages the new document doesn’t have and ${fs.length - keep.length === 1 ? 'was' : 'were'} removed`); return keep; });
       } catch (e) { if (!dead) setError(e.message || 'The document didn’t load.'); }
     })();
     return () => { dead = true; };
-  }, []);
+  }, [vIndex]);
+
+  // Swap in a new PDF (uploaded as a new version of this document) and keep the fields where they are.
+  const replaceDoc = async (file) => {
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('Pick a PDF'); return; }
+    setReplacing(true);
+    try {
+      const post = async (path, body) => { const r = await fetch('/api/docs/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Upload failed. Try again.'); return d; };
+      const u = await post('upload', { txId: tx.id, item: doc.item, docId: doc.id, fileName: file.name, size: file.size, type: 'application/pdf' });
+      const form = new FormData(); form.append('cacheControl', '3600'); form.append('', file);
+      const put = await fetch(u.uploadUrl, { method: 'PUT', body: form, headers: { 'x-upsert': 'false' } });
+      if (!put.ok) throw new Error('The file couldn’t be uploaded. Check your connection and try again.');
+      const { doc: next } = await post('commit', { txId: tx.id, docId: doc.id, path: u.path, item: doc.item, fileName: file.name, size: file.size, type: 'application/pdf', name: doc.name });
+      dispatch({ type: 'doc/merge', doc: next });
+      setVIndex(next.versions.length - 1);
+      toast('Document replaced — your fields stayed in place');
+    } catch (e) { toast(e.message); }
+    setReplacing(false);
+  };
+
+  /* ---- copy, paste, duplicate ---- */
+  const clamp = (v, size) => Math.min(Math.max(v, 0), 1 - size);
+  const copySel = () => { const list = fields.filter((f) => sel.includes(f.id)); if (!list.length) return false; clip = list.map(({ id, ...f }) => f); toast(list.length === 1 ? 'Field copied' : `${list.length} fields copied`); return true; };
+  const pasteClip = (at) => {
+    if (!clip?.length || !pages) return;
+    const minX = Math.min(...clip.map((f) => f.x)), minY = Math.min(...clip.map((f) => f.y));
+    const pt = at === undefined ? lastPt.current : at;
+    const made = clip.map((f) => {
+      const page = Math.min(pt ? pt.page : f.page, pages.length - 1);
+      const x = pt ? pt.fx + (f.x - minX) : f.x + 0.02, y = pt ? pt.fy + (f.y - minY) : f.y + 0.015;
+      return { ...f, id: cid('f'), page, x: clamp(x, f.w), y: clamp(y, f.h), signerId: signers.some((g) => g.id === f.signerId) ? f.signerId : active };
+    });
+    setFields((fs) => [...fs, ...made]); setSel(made.map((f) => f.id));
+  };
+  const duplicate = () => { const list = fields.filter((f) => sel.includes(f.id)); if (!list.length) return; const keep = clip; clip = list.map(({ id, ...f }) => f); pasteClip(null); clip = keep; };
+  const toEveryPage = () => {
+    const list = fields.filter((f) => sel.includes(f.id));
+    if (!list.length || !pages) return;
+    const made = [];
+    for (const f of list) for (let p = 0; p < pages.length; p++) {
+      if (p === f.page || fields.some((x) => x.page === p && x.type === f.type && x.signerId === f.signerId && Math.abs(x.x - f.x) < 0.01 && Math.abs(x.y - f.y) < 0.01)) continue;
+      made.push({ ...f, id: cid('f'), page: p });
+    }
+    setFields((fs) => [...fs, ...made]);
+    toast(made.length ? `Added to ${made.length} more page${made.length === 1 ? '' : 's'}` : 'Already on every page');
+  };
+  const removeSel = () => { setFields((fs) => fs.filter((f) => !sel.includes(f.id))); setSel([]); };
 
   useEffect(() => {
     const k = (e) => {
-      if (e.key === 'Escape') { if (placing) setPlacing(null); else if (selected) setSelected(null); }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { setFields((fs) => fs.filter((f) => f.id !== selected)); setSelected(null); }
+      const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+      if (e.key === 'Escape') { if (placing) setPlacing(null); else if (sel.length) setSel([]); }
+      if (typing) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { e.preventDefault(); removeSel(); }
+      else if (mod && e.key.toLowerCase() === 'c' && sel.length) { e.preventDefault(); copySel(); }
+      else if (mod && e.key.toLowerCase() === 'v' && clip?.length) { e.preventDefault(); pasteClip(); }
+      else if (mod && e.key.toLowerCase() === 'd' && sel.length) { e.preventDefault(); duplicate(); }
+      else if (sel.length && e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const st = e.shiftKey ? 0.01 : 0.0015, dx = e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, dy = e.key === 'ArrowUp' ? -st : e.key === 'ArrowDown' ? st : 0;
+        setFields((fs) => fs.map((f) => (sel.includes(f.id) ? { ...f, x: clamp(f.x + dx, f.w), y: clamp(f.y + dy, f.h) } : f)));
+      }
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
-  }, [placing, selected]);
+  });
 
   const color = (sid) => SIGNER_COLORS[Math.max(0, signers.findIndex((x) => x.id === sid)) % SIGNER_COLORS.length];
   const addSigner = (sug) => {
@@ -142,7 +213,9 @@ export function SendForSignature({ tx, doc, onClose }) {
   };
   const drag = (f, e, mode) => {
     e.stopPropagation(); e.preventDefault();
-    setSelected(f.id);
+    // Shift / Cmd / Ctrl-click adds to the selection (to copy several at once).
+    if (mode === 'move' && (e.shiftKey || e.metaKey || e.ctrlKey)) { setSel((x) => (x.includes(f.id) ? x.filter((y) => y !== f.id) : [...x, f.id])); return; }
+    if (!sel.includes(f.id)) setSelected(f.id);
     const box = e.currentTarget.closest('.ep-page').getBoundingClientRect();
     const sx = e.clientX, sy = e.clientY, o = { ...f };
     const move = (ev) => {
@@ -170,10 +243,11 @@ export function SendForSignature({ tx, doc, onClose }) {
     if (problems.length) return;
     setSending(true);
     try {
-      const d = await esignApi('create', { txId: tx.id, docId: doc.id, v: vIndex, name: name.trim(), message: message.trim(), signers: signers.map((x) => ({ ...x, name: x.name.trim(), email: x.email.trim() })), fields: fields.map(({ id, ...f }) => f) });
+      const d = await esignApi('create', { txId: tx.id, docId: doc.id, v: vIndex, replaces: from?.id, name: name.trim(), message: message.trim(), signers: signers.map((x) => ({ ...x, name: x.name.trim(), email: x.email.trim() })), fields: fields.map(({ id, ...f }) => f) });
       dispatch({ type: 'env/merge', envelope: d.envelope });
       if (d.doc) dispatch({ type: 'doc/merge', doc: d.doc });
       setResult(d);
+      if (d.replaced) dispatch({ type: 'env/merge', envelope: d.replaced });
       toast(d.emailed ? 'Sent — signers were emailed' : 'Ready — copy each signing link');
     } catch (e) { toast(e.message); }
     setSending(false);
@@ -186,6 +260,7 @@ export function SendForSignature({ tx, doc, onClose }) {
         <div className="ep-done panel">
           <div className="ep-done-ic"><Icon name="check" size={26} stroke={2.6} /></div>
           <h2>{result.emailed ? 'Signers have been emailed' : 'Send each signer their link'}</h2>
+          {result.replaced && <p className="dim">The earlier request was voided, so its links no longer work.</p>}
           <p className="dim">{result.emailed ? 'Each signer got their own private link. You can also copy a link below and text it.' : 'Email isn’t set up yet, so copy each link and send it by text or email. Each link only works for that person.'}</p>
           <div className="list">{result.envelope.signers.map((x) => { const l = result.links.find((k) => k.signerId === x.id); return (
             <div className="li" key={x.id}><div className="grow" style={{ minWidth: 0 }}><b>{x.name}</b> <span className="dim">· {x.role || 'Signer'} · {x.email}</span><div className="ep-link dim ellipsis">{l.url}</div></div>
@@ -200,8 +275,10 @@ export function SendForSignature({ tx, doc, onClose }) {
     <div className="ep-shell" role="dialog" aria-label="Send for signature">
       <div className="ep-top">
         <Icon name="edit" size={16} />
-        <b>Send for signature</b>
-        <span className="dim ellipsis grow">{doc.name} · {doc.versions[vIndex].fileName}</span>
+        <b>{from ? 'Correct and resend' : 'Send for signature'}</b>
+        <span className="dim ellipsis grow">{doc.name} · {doc.versions[vIndex]?.fileName}</span>
+        <button className="btn" id="esign-replace" disabled={replacing || !pages} onClick={() => fileRef.current?.click()} title="Upload a new PDF and keep the fields where they are"><Icon name="upload" size={14} />{replacing ? 'Replacing…' : 'Replace document'}</button>
+        <input ref={fileRef} type="file" hidden accept=".pdf" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) replaceDoc(f); }} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn primary" id="esign-send" disabled={!!problems.length || sending || !pages} title={problems[0] || ''} onClick={send}>{sending ? 'Sending…' : 'Send'}</button>
       </div>
@@ -230,16 +307,22 @@ export function SendForSignature({ tx, doc, onClose }) {
             <div className="ep-tools" style={{ '--c': color(active) }}>{Object.entries(FIELD_TYPES).map(([k, t]) => (
               <button key={k} className={'ep-tool' + (placing === k ? ' on' : '')} data-field={k} onPointerDown={(e) => startDrag(k, e)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPlacing(placing === k ? null : k); } }} title="Drag onto the document, or click then click the page"><span className="ep-grip" aria-hidden="true">⋮⋮</span><Icon name={TOOL_ICON[k]} size={14} />{t.label}</button>
             ))}</div>
-            <div className="dim ep-tip">{placing ? 'Click on the page to place it. Hold Shift to place several. Esc to stop.' : 'Drag a field onto the document. Drag placed fields to move them, drag the corner to resize, Delete to remove.'}</div>
+            <div className="dim ep-tip">{placing ? 'Click on the page to place it. Hold Shift to place several. Esc to stop.' : <>Drag a field onto the document. Drag to move, drag the corner to resize. Shift-click to select several. <b>⌘/Ctrl C</b> copy, <b>⌘/Ctrl V</b> paste where your mouse is, <b>⌘/Ctrl D</b> duplicate, arrows nudge, Delete removes.</>}</div>
+            {clip?.length > 0 && !sel.length && <button className="btn sm" style={{ marginTop: 8 }} onClick={() => pasteClip(null)}><Icon name="copy" size={13} />Paste {clip.length === 1 ? 'field' : clip.length + ' fields'}</button>}
           </div>
-          {selected && (() => { const f = fields.find((x) => x.id === selected); if (!f) return null; return (
+          {sel.length > 0 && (() => { const list = fields.filter((x) => sel.includes(x.id)); if (!list.length) return null; const f = list[0]; return (
             <div className="ep-sec">
-              <div className="ep-h">Selected field</div>
+              <div className="ep-h">{list.length === 1 ? 'Selected field' : `${list.length} fields selected`}</div>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                <span className="pill xs">{FIELD_TYPES[f.type].label}</span>
-                <select className="input sm" aria-label="Field signer" value={f.signerId} onChange={(e) => setFields(fields.map((x) => (x.id === f.id ? { ...x, signerId: e.target.value } : x)))}>{signers.map((x, i) => <option key={x.id} value={x.id}>{x.name || `Signer ${i + 1}`}</option>)}</select>
-                {(f.type === 'text' || f.type === 'checkbox') && <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={f.required} onChange={(e) => setFields(fields.map((x) => (x.id === f.id ? { ...x, required: e.target.checked } : x)))} />Required</label>}
-                <button className="btn sm ghost" onClick={() => { setFields(fields.filter((x) => x.id !== f.id)); setSelected(null); }}><Icon name="trash" size={13} />Remove</button>
+                {list.length === 1 && <span className="pill xs">{FIELD_TYPES[f.type].label}</span>}
+                <select className="input sm" aria-label="Field signer" value={list.every((x) => x.signerId === f.signerId) ? f.signerId : ''} onChange={(e) => setFields(fields.map((x) => (sel.includes(x.id) ? { ...x, signerId: e.target.value } : x)))}>{!list.every((x) => x.signerId === f.signerId) && <option value="">Mixed signers</option>}{signers.map((x, i) => <option key={x.id} value={x.id}>{x.name || `Signer ${i + 1}`}</option>)}</select>
+                {list.length === 1 && (f.type === 'text' || f.type === 'checkbox') && <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={f.required} onChange={(e) => setFields(fields.map((x) => (x.id === f.id ? { ...x, required: e.target.checked } : x)))} />Required</label>}
+              </div>
+              <div className="row ep-sel-acts">
+                <button className="btn sm" id="ep-copy" onClick={copySel}><Icon name="copy" size={13} />Copy</button>
+                <button className="btn sm" id="ep-dup" onClick={duplicate}><Icon name="plus" size={13} />Duplicate</button>
+                {pages?.length > 1 && <button className="btn sm" id="ep-every" onClick={toEveryPage} title="Put the same field in the same spot on every page — handy for initials"><Icon name="list" size={13} />Every page</button>}
+                <button className="btn sm ghost" onClick={removeSel}><Icon name="trash" size={13} />Remove</button>
               </div>
             </div>); })()}
           <div className="ep-sec">
@@ -253,12 +336,12 @@ export function SendForSignature({ tx, doc, onClose }) {
         <div className={'ep-viewer' + (placing ? ' placing' : '') + (ghost ? ' dropping' : '')} ref={viewer}>
           {error ? <div className="banner">{error}</div> : !pages ? <div className="empty big">Loading document…</div> : pages.map((pg, i) => (
             <div key={i} className="ep-pagewrap">
-              <div className="ep-page" data-page={i} style={{ aspectRatio: `${pg.w} / ${pg.h}` }} onClick={(e) => place(i, e)}>
+              <div className="ep-page" data-page={i} style={{ aspectRatio: `${pg.w} / ${pg.h}` }} onClick={(e) => place(i, e)} onPointerMove={(e) => { const b = e.currentTarget.getBoundingClientRect(); lastPt.current = { page: i, fx: (e.clientX - b.left) / b.width, fy: (e.clientY - b.top) / b.height }; }} onPointerLeave={() => { lastPt.current = null; }}>
                 <PageCanvas pg={pg.pg} />
                 {fields.filter((f) => f.page === i).map((f) => {
                   const sg = signers.find((x) => x.id === f.signerId);
                   return (
-                    <div key={f.id} className={'ep-field' + (selected === f.id ? ' sel' : '')} data-type={f.type} style={{ left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%', '--c': color(f.signerId) }} onPointerDown={(e) => drag(f, e, 'move')} onClick={(e) => e.stopPropagation()} title={`${FIELD_TYPES[f.type].label} · ${sg?.name || ''}`}>
+                    <div key={f.id} className={'ep-field' + (sel.includes(f.id) ? ' sel' : '')} data-type={f.type} style={{ left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%', '--c': color(f.signerId) }} onPointerDown={(e) => drag(f, e, 'move')} onClick={(e) => e.stopPropagation()} title={`${FIELD_TYPES[f.type].label} · ${sg?.name || ''}`}>
                       <span className="ep-flabel">{f.type === 'checkbox' ? '' : FIELD_TYPES[f.type].label}</span>
                       <span className="ep-resize" onPointerDown={(e) => drag(f, e, 'resize')} />
                     </div>
@@ -291,7 +374,7 @@ function PageCanvas({ pg }) {
 
 /* ================= tracking on the transaction page ================= */
 export function Signatures({ tx }) {
-  const { s, dispatch, toast, account } = useApp();
+  const { s, dispatch, toast, account, open } = useApp();
   const envs = (s.envelopes || []).filter((e) => e.txId === tx.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const [voiding, setVoiding] = useState(null);
   const [reason, setReason] = useState('');
@@ -340,6 +423,7 @@ export function Signatures({ tx }) {
               <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                 {e.status === 'completed' && <a className="btn sm" href={`/api/esign/file?envId=${e.id}`} target="_blank" rel="noopener"><Icon name="eye" size={13} />Signed copy</a>}
                 {e.status === 'sent' && allSigned && <button className="btn sm primary" disabled={busy === e.id} onClick={() => act(e.id, 'finalize', { envId: e.id }, 'Signed copy added')}>Finish signed copy</button>}
+                {e.status === 'sent' && canVoid(e) && voiding !== e.id && <button className="btn sm" onClick={() => open({ kind: 'esign', txId: e.txId, docId: e.docId, envId: e.id })} title="Fix the document, signers or fields and send a new request (this one is voided)"><Icon name="edit" size={13} />Correct</button>}
                 {e.status === 'sent' && canVoid(e) && voiding !== e.id && <button className="btn sm ghost" onClick={() => { setVoiding(e.id); setReason(''); }}>Void</button>}
               </div>
               {voiding === e.id && (

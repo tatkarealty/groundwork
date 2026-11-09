@@ -858,3 +858,5 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .rel-edit .input { flex: 1; min-width: 110px; }
 .rel-addmail { font-size: 12px; margin-top: 2px; }
 .rel-add2 { margin-top: 6px; }
+.ep-sel-acts { gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.ep-tip b { color: var(--fg); font-weight: 600; }

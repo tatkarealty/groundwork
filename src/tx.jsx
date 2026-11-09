@@ -346,7 +346,7 @@ export function TxPage({ tx }) {
               {live && <OtherUpload tx={tx} />}
             </div>
           </div>
-          <div className="retention dim"><Icon name="lock" size={13} />Files are never deleted. Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends; if something was uploaded wrong, upload a new version and the old one stays in the history.</div>
+          <div className="retention dim"><Icon name="lock" size={13} />A wrong file can be deleted while it's still waiting on review. Once it's approved or sent back it stays: Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends.</div>
         </div>
         <div className="col">
           <Signatures tx={tx} />
@@ -395,6 +395,17 @@ function FilePick({ onFile, label, busy, primary }) {
 function ChecklistRow({ tx, item, doc, live, save }) {
   const { s, account, dispatch, toast, open } = useApp();
   const hasFile = !!doc?.versions.length;
+  const [delAsk, setDelAsk] = useState(false);
+  const lastV = hasFile ? doc.versions.at(-1) : null;
+  const canDelete = live && account && hasFile && doc.status === 'submitted' && !lastV.signed && !(s.envelopes || []).some((e) => e.docId === doc.id && ['sent', 'finalizing'].includes(e.status)) && (account.role === 'owner' || account.role === 'lead' || lastV.by?.email === account.email);
+  const delFile = async () => {
+    try {
+      const r = await fetch('/api/docs/remove', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docId: doc.id, v: doc.versions.length - 1 }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Couldn’t delete the file.');
+      dispatch({ type: 'doc/merge', doc: d.doc }); setDelAsk(false); toast('File deleted');
+    } catch (e) { toast(e.message); }
+  };
   const na = !hasFile && !item.required && item.key !== 'other' && (tx.na || []).includes(item.key);
   const setNa = (on) => { save({ na: on ? [...new Set([...(tx.na || []), item.key])] : (tx.na || []).filter((k) => k !== item.key) }, `${item.name} ${on ? 'marked not needed' : 'marked needed again'}`); toast(on ? 'Marked not needed' : 'Back on the checklist'); };
   const outFor = doc && (s.envelopes || []).find((e) => e.docId === doc.id && (e.status === 'sent' || e.status === 'finalizing'));
@@ -431,7 +442,14 @@ function ChecklistRow({ tx, item, doc, live, save }) {
         {v && (
           <div className="sub-line">
             {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a> · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
+            {canDelete && !delAsk && <button className="icon-btn xs rm-btn" aria-label={'Delete ' + v.fileName} title="Wrong file? Delete it before it's reviewed" onClick={() => setDelAsk(true)}><Icon name="trash" size={12} /></button>}
             {doc.versions.length > 1 && <> · <button className="linkish" onClick={() => setShowVersions(!showVersions)}>{doc.versions.length} versions</button></>}
+          </div>
+        )}
+        {delAsk && canDelete && (
+          <div className="rm-confirm">
+            <b>Delete “{lastV.fileName}”?</b> <span className="dim">It hasn’t been reviewed yet, so it’s removed for good{doc.versions.length > 1 ? ' and the previous version comes back' : ''}. The history notes that it was deleted.</span>
+            <div className="row" style={{ gap: 6, marginTop: 8 }}><button className="btn sm danger" id="del-file" onClick={delFile}>Delete file</button><button className="btn sm ghost" onClick={() => setDelAsk(false)}>Cancel</button></div>
           </div>
         )}
         {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
@@ -585,7 +603,7 @@ function Parties({ tx, save }) {
 function TxHistory({ tx, docs }) {
   const events = [
     ...(tx.log || []).map((l) => ({ at: l.at, who: l.by, text: l.text })),
-    ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back', 'sent for signature': 'Sent for signature:', signed: 'E-signed:', removed: 'Removed a file from' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
+    ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back', 'sent for signature': 'Sent for signature:', signed: 'E-signed:', removed: 'Deleted a file from' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return (
     <div className="panel">

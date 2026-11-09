@@ -179,6 +179,15 @@ export async function handleEsign(req, ctx) {
     });
     for (const s of signers) if (!fields.some((f) => f.signerId === s.id && !FIELD_TYPES[f.type].auto)) throw new Fail(400, `Add a signature or other field for ${s.name}.`);
 
+    // Correcting a request that's out: check it can be replaced before creating the new one.
+    let old = null;
+    if (data.replaces) {
+      old = find('envelopes', String(data.replaces));
+      if (!old || old.txId !== tx.id || !access.allowedTx(old.txId)) throw new Fail(404, 'The request you’re correcting wasn’t found.');
+      if (old.status !== 'sent') throw new Fail(400, 'That request isn’t out for signature anymore, so it can’t be corrected.');
+      if (me.role !== 'owner' && old.createdBy.email !== me.email) throw new Fail(403, 'Only the sender or the broker can correct this request.');
+    }
+
     // Check the PDF itself.
     const bytes = await storage.get(version.path);
     let pdf;
@@ -202,7 +211,13 @@ export async function handleEsign(req, ctx) {
     }
     await db.upsert([{ kind: 'envelopes', id: env.id, data: env }], me.email);
     const nextDoc = await mutate(db, 'docs', doc.id, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] }));
-    return json({ envelope: publicEnvelope(env), doc: nextDoc, links, emailed: !!mail });
+    let replaced = null;
+    if (old) {
+      replaced = await mutate(db, 'envelopes', old.id, me.email, (e) => (e.status === 'sent' ? { ...e, status: 'voided', voidedAt: nowIso(), voidReason: 'Replaced by a corrected request', replacedBy: env.id, events: [...e.events, ev(`Voided by ${me.name || me.email}: replaced by a corrected request (${env.id})`)] } : null));
+      await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, replaces: old.id, events: [...e.events, ev(`Corrected version of ${old.id}`)] }));
+      replaced = publicEnvelope(replaced);
+    }
+    return json({ envelope: publicEnvelope({ ...env, ...(old ? { replaces: old.id } : {}) }), doc: nextDoc, links, emailed: !!mail, replaced });
   }
 
   if (route === 'link' || route === 'remind') {
