@@ -1,4 +1,4 @@
-import { useApp, go, contactOf, userName, canReview, reviewQueue } from './ctx.js';
+import { useApp, go, contactOf, userName, canReview, reviewQueue, allDeals } from './ctx.js';
 import { Icon, Avatar, StagePill } from './ui.jsx';
 import { TaskRow } from './tasks.jsx';
 import { reviewDaysLeft } from './txdata.js';
@@ -17,7 +17,7 @@ export function Dashboard() {
   const talked = calls.filter((a) => a.outcome === 'Talked').length;
   const appts = s.appts.filter((a) => mine(a) && dayDiff(a.start) >= 0 && dayDiff(a.start) <= 6);
   const todayAppts = s.appts.filter((a) => mine(a) && sameDay(a.start, Date.now())).sort((a, b) => a.start.localeCompare(b.start));
-  const pending = s.deals.filter((d) => d.stage === 'Pending');
+  const pending = allDeals(s, { commercial: true }).filter((d) => d.stage === 'Pending');
   const dueNow = s.tasks.filter((t) => !t.done && mine(t) && dayDiff(t.due) <= 0).sort((a, b) => a.due.localeCompare(b.due));
   const unread = s.contacts.filter((c) => c.unread);
   const callIds = [...new Set(dueNow.filter((t) => t.type === 'Call' && t.contactId).map((t) => t.contactId))];
@@ -65,7 +65,7 @@ export function Dashboard() {
           <div className="panel">
             <div className="panel-h"><h2>Upcoming closings</h2></div>
             {pending.length ? <div className="list">{pending.sort((a, b) => (a.closeDate || 'z').localeCompare(b.closeDate || 'z')).map((d) => { const c = contactOf(s, d.contactId); return (
-              <div className="li click" key={d.id} onClick={() => open({ kind: 'deal', deal: d })}><div className="grow"><div className="ellipsis">{d.name}</div><div className="dim" style={{ fontSize: 12.5 }}>{c ? fullName(c) : ''} · {money(d.price)}</div></div><span className="when">{d.closeDate ? 'Closes ' + shortDate(d.closeDate) : 'No close date'}</span></div>); })}</div> : <div className="empty">Nothing pending.</div>}
+              <div className="li click" key={d.id} onClick={() => (d.txId ? go('tx-' + d.txId) : open({ kind: 'deal', deal: d }))}><div className="grow"><div className="ellipsis">{d.name}</div><div className="dim" style={{ fontSize: 12.5 }}>{c ? fullName(c) : ''} · {money(d.price)}</div></div><span className="when">{d.closeDate ? 'Closes ' + shortDate(d.closeDate) : 'No close date'}</span></div>); })}</div> : <div className="empty">Nothing pending.</div>}
           </div>
         </div>
       </div>

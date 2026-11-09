@@ -97,6 +97,14 @@ export function reducer(s, a) {
       }
       let out = { ...s, tasks, transactions: prev ? s.transactions.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...(s.transactions || [])] };
       if (!prev && saved.contactId) out = addActivity(out, act(saved.contactId, 'deal', `Transaction file opened: ${saved.name} (${TX_TYPES[saved.type]?.name})`));
+      // Keep the person's stage in step with the file: accepted -> Under Contract, closed -> Closed.
+      const person = saved.contactId && out.contacts.find((c) => c.id === saved.contactId);
+      if (person && saved.side !== 'com') {
+        const nowClosed = saved.status === 'Closed' && prev?.status !== 'Closed';
+        const nowAccepted = saved.dates?.acceptance && !prev?.dates?.acceptance && saved.status === 'Open';
+        const stage = nowClosed ? 'Closed' : nowAccepted && !['Under Contract', 'Closed'].includes(person.stage) ? 'Under Contract' : null;
+        if (stage && person.stage !== stage) out = setStage(out, person.id, stage);
+      }
       return out;
     }
     case 'env/merge': {
@@ -162,8 +170,7 @@ export function reducer(s, a) {
         patch.stageSince = iso(Date.now());
         if (patch.stage === 'Closed' && !old.closeDate) patch.closeDate = iso(Date.now());
         out = addActivity(out, act(old.contactId, 'deal', `${old.name}: ${old.stage} → ${patch.stage}`));
-        // Keep the person's stage in step with the deal, like FUB does.
-        // Keep the person's stage in step with the deal, like FUB does.
+        // Keep the person's stage in step with the deal.
         const personStage = { Pending: 'Under Contract', Closed: 'Closed', Listed: 'Active Listing', 'Buyer Contract': 'Showing Homes', Offer: old.pipeline === 'buyers' ? 'Submitting Offers' : null }[patch.stage];
         if (personStage) out = setStage(out, old.contactId, personStage);
       }

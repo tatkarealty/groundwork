@@ -1,4 +1,4 @@
-import { useApp } from './ctx.js';
+import { useApp, allDeals } from './ctx.js';
 import { SOURCES, money, daysSince, dayDiff } from './lib.js';
 
 const { useState } = React;
@@ -31,7 +31,7 @@ export function Reporting() {
   const sources = [...new Set([...SOURCES, ...s.contacts.map((c) => c.source)])].map((src) => {
     const ls = leads.filter((c) => c.source === src);
     const all = s.contacts.filter((c) => c.source === src);
-    const closed = s.deals.filter((d) => d.stage === 'Closed' && all.some((c) => c.id === d.contactId));
+    const closed = allDeals(s, { commercial: true }).filter((d) => d.stage === 'Closed' && all.some((c) => c.id === d.contactId));
     return {
       src, n: ls.length,
       contacted: ls.filter((c) => c.lastComm).length,
@@ -46,8 +46,9 @@ export function Reporting() {
   const median = speeds.length ? speeds[Math.floor(speeds.length / 2)] : null;
   const fmtMin = (m) => (m == null ? '—' : m < 60 ? Math.round(m) + ' min' : m < 1440 ? (m / 60).toFixed(1) + ' hr' : (m / 1440).toFixed(1) + ' days');
 
-  const closed = s.deals.filter((d) => d.stage === 'Closed' && inRange(d.closeDate));
-  const pending = s.deals.filter((d) => d.stage === 'Pending');
+  const deals = allDeals(s, { commercial: true });
+  const closed = deals.filter((d) => d.stage === 'Closed' && inRange(d.closeDate));
+  const pending = deals.filter((d) => d.stage === 'Pending');
   const gci = (ds) => ds.reduce((t, d) => t + (d.price || 0) * (d.commissionPct || 0) / 100, 0);
 
   return (

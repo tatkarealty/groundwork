@@ -57,6 +57,31 @@ export const relInfo = (s, r) => {
   return { name: r.name, email: r.email || p?.emails?.[0]?.v || '', phone: r.phone || p?.phones?.[0]?.v || '' };
 };
 
+// ---- Deals and transaction files share one set of numbers ----
+// Once a deal has a transaction file, its price, commission, close date and (after acceptance)
+// stage come from the file. Buyer and listing files without a deal show up on the board on
+// their own, so nothing has to be entered twice.
+const noonIso = (ymd) => { if (!ymd) return null; const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d, 12).toISOString(); };
+const txStage = (t, fallback) => (t.status === 'Closed' ? 'Closed' : t.dates?.acceptance ? 'Pending' : fallback);
+const TX_PIPE = { buyer: 'buyers', listing: 'sellers', lease: 'leases', comsale: 'commercial', comlease: 'commercial' };
+export function allDeals(s, { commercial = false } = {}) {
+  const txs = (s.transactions || []).filter((t) => t.status !== 'Cancelled');
+  const byDeal = new Map(txs.filter((t) => t.dealId).map((t) => [t.dealId, t]));
+  const linked = s.deals.map((d) => {
+    const t = byDeal.get(d.id);
+    if (!t) return d;
+    const stage = txStage(t, d.stage === 'Pending' || d.stage === 'Closed' ? (d.pipeline === 'sellers' ? 'Listed' : 'Offer') : d.stage);
+    return { ...d, price: t.details?.price ?? d.price, commissionPct: t.details?.commissionPct ?? d.commissionPct, closeDate: noonIso(t.dates?.coe) || d.closeDate, stage, stageSince: stage === d.stage ? d.stageSince : noonIso(stage === 'Closed' ? t.dates?.coe : t.dates?.acceptance) || d.stageSince, txId: t.id, fromTx: stage === 'Pending' || stage === 'Closed' };
+  });
+  const dealIds = new Set(s.deals.map((d) => d.id));
+  const virtual = txs.filter((t) => !(t.dealId && dealIds.has(t.dealId)) && (commercial || ['buyer', 'listing'].includes(t.type))).map((t) => {
+    const stage = txStage(t, t.type === 'listing' ? 'Listed' : t.type === 'buyer' ? 'Offer' : 'Open');
+    return { id: 'tx:' + t.id, virtual: true, fromTx: true, txId: t.id, pipeline: TX_PIPE[t.type], name: t.name, contactId: t.contactId, agentId: t.agentId, price: t.details?.price ?? null, commissionPct: t.details?.commissionPct ?? null, closeDate: noonIso(t.dates?.coe), stage, stageSince: noonIso(stage === 'Closed' ? t.dates?.coe : t.dates?.acceptance) || t.created, created: t.created };
+  });
+  return [...linked, ...virtual];
+}
+export const gciOf = (d) => (d.price || 0) * (d.commissionPct || 0) / 100;
+
 export const SMART = [
   { id: 'all', label: 'All People', icon: '', test: (c) => live(c) },
   { id: 'important', group: 'smart', icon: '‼️', label: '1 - Important',

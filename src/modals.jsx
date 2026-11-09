@@ -1,6 +1,6 @@
-import { useApp, go, contactOf } from './ctx.js';
+import { useApp, go, contactOf, allDeals } from './ctx.js';
 import { Icon, Modal, Field } from './ui.jsx';
-import { STAGES, SOURCES, TASK_TYPES, APPT_TYPES, PIPELINES, uid, iso, num, fullName, dateInput, timeInput, fromInputs, at, daysFrom, money } from './lib.js';
+import { STAGES, SOURCES, TASK_TYPES, APPT_TYPES, PIPELINES, uid, iso, num, fullName, dateInput, timeInput, fromInputs, at, daysFrom, money, moneyFull, shortDate } from './lib.js';
 
 const { useState } = React;
 const byName = (s) => [...s.contacts].filter((c) => c.stage !== 'Trash').sort((a, b) => fullName(a).localeCompare(fullName(b)));
@@ -81,11 +81,15 @@ export function DealModal({ deal, contactId, pipeline, onClose }) {
     else setF({ ...f, [k]: v });
   };
   const c = contactOf(s, f.contactId);
+  // With a transaction file, price, commission and close date live in the file (one place to edit).
+  const tx = deal ? (s.transactions || []).find((x) => x.dealId === deal.id && x.status !== 'Cancelled') : null;
+  const live = tx && allDeals(s).find((x) => x.id === deal.id);
   const ok = f.contactId && (f.name.trim() || c);
   const gci = (num(f.price) || 0) * (Number(f.commissionPct) || 0) / 100;
   const save = () => {
     if (!ok) return;
     const data = { pipeline: f.pipeline, stage: f.stage, contactId: f.contactId, name: f.name.trim() || `${c.last || c.first} — ${PIPELINES[f.pipeline].name === 'Buyers' ? 'purchase' : 'listing'}`, price: num(f.price), commissionPct: Number(f.commissionPct) || 0, closeDate: f.closeDate ? fromInputs(f.closeDate, '12:00') : null, agentId: f.agentId };
+    if (tx) { delete data.price; delete data.commissionPct; delete data.closeDate; if (live.fromTx) delete data.stage; }
     if (deal) dispatch({ type: 'deal/update', id: deal.id, patch: data });
     else dispatch({ type: 'deal/add', deal: { id: uid('d'), ...data, stageSince: iso(Date.now()), created: iso(Date.now()) } });
     toast(deal ? 'Deal saved' : 'Deal added'); onClose();
@@ -106,10 +110,25 @@ export function DealModal({ deal, contactId, pipeline, onClose }) {
         <Field label="Person" full><select id="d-contact" className="input" value={f.contactId} onChange={set('contactId')}><option value="">Choose…</option>{byName(s).map((x) => <option key={x.id} value={x.id}>{fullName(x)}</option>)}</select></Field>
         <Field label="Deal name / address" full><input id="d-name" className="input" value={f.name} onChange={set('name')} placeholder="1234 E Main St" /></Field>
         <Field label="Pipeline"><select id="d-pipe" className="input" value={f.pipeline} onChange={set('pipeline')}>{Object.entries(PIPELINES).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}</select></Field>
-        <Field label="Stage"><select id="d-stage" className="input" value={f.stage} onChange={set('stage')}>{PIPELINES[f.pipeline].stages.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        {tx && live.fromTx
+          ? <Field label="Stage"><div className="input ro">{live.stage} <span className="dim">· set by the file</span></div></Field>
+          : <Field label="Stage"><select id="d-stage" className="input" value={f.stage} onChange={set('stage')}>{PIPELINES[f.pipeline].stages.filter((x) => !tx || (x !== 'Pending' && x !== 'Closed')).map((x) => <option key={x}>{x}</option>)}</select></Field>}
+        {tx ? (<>
+          <div className="field full tx-figures">
+            <span>From the transaction file</span>
+            <div className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
+              <div><div className="dim">Price</div><b>{live.price ? moneyFull(live.price) : '—'}</b></div>
+              <div><div className="dim">Commission</div><b>{live.commissionPct != null ? live.commissionPct + '%' : '—'}</b></div>
+              <div><div className="dim">GCI</div><b>{moneyFull((live.price || 0) * (live.commissionPct || 0) / 100)}</b></div>
+              <div><div className="dim">{live.stage === 'Closed' ? 'Closed on' : 'Close of escrow'}</div><b>{live.closeDate ? shortDate(live.closeDate) : '—'}</b></div>
+              <span className="grow" /><a className="btn sm" href={'#tx-' + tx.id} onClick={onClose}><Icon name="edit" size={13} />Edit in file</a>
+            </div>
+          </div>
+        </>) : (<>
         <Field label="Price"><input id="d-price" className="input" inputMode="numeric" value={f.price} onChange={set('price')} placeholder="450000" /></Field>
         <Field label={`Commission % (GCI ${money(gci)})`}><input id="d-pct" className="input" inputMode="decimal" value={f.commissionPct} onChange={set('commissionPct')} /></Field>
         <Field label={f.stage === 'Closed' ? 'Closed on' : 'Projected close'}><input id="d-close" className="input" type="date" value={f.closeDate} onChange={set('closeDate')} /></Field>
+        </>)}
         <Field label="Agent"><select id="d-agent" className="input" value={f.agentId} onChange={set('agentId')}>{s.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
         <button type="submit" hidden />
       </form>

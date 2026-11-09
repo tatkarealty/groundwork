@@ -1,4 +1,4 @@
-import { useApp, go, openTasks, userName, dueTone, lastActivity, relInfo } from './ctx.js';
+import { useApp, go, openTasks, userName, dueTone, lastActivity, relInfo, allDeals } from './ctx.js';
 import { Icon, Side, Menu, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, stamp, time, moneyFull, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
@@ -421,13 +421,13 @@ function TxBox({ c }) {
 
 function DealsBox({ c }) {
   const { s, open } = useApp();
-  const ds = s.deals.filter((d) => d.contactId === c.id);
+  const ds = allDeals(s).filter((d) => d.contactId === c.id && !d.virtual);
   return (
     <SideCard icon="deal" title="Deals" onAdd={() => open({ kind: 'deal', contactId: c.id })} addLabel="Add deal">
       {ds.map((d) => {
         const st = PIPELINES[d.pipeline]?.stages || [];
         return (
-          <div key={d.id} className="deal-box" onClick={() => open({ kind: 'deal', deal: d })}>
+          <div key={d.id} className="deal-box" onClick={() => open({ kind: 'deal', deal: s.deals.find((x) => x.id === d.id) })}>
             <div className="row"><b className="grow ellipsis">{d.name}</b>{(s.transactions || []).some((t) => t.dealId === d.id) && <a href={'#tx-' + (s.transactions || []).find((t) => t.dealId === d.id).id} onClick={(e) => e.stopPropagation()} title="Transaction file" className="icon-btn xs"><Icon name="folder" size={13} /></a>}<span className="pill xs">{PIPELINES[d.pipeline]?.name}</span></div>
             <div className="stage-track">{st.map((x, i) => <i key={x} className={i <= st.indexOf(d.stage) ? 'on' : ''} />)}</div>
             <div className="row muted" style={{ fontSize: 12.5 }}><span>{d.stage}</span><span className="grow" /><span className="num">{moneyFull(d.price)}</span></div>
