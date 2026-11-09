@@ -11,6 +11,7 @@ import { safeName } from './storage.mjs';
 import { stampPdf, azDate } from './esign-pdf.mjs';
 import { emailHtml, emailText } from './mail.mjs';
 import { FIELD_TYPES, MAX_SIGNERS, MAX_FIELDS } from '../../src/esigndata.js';
+import { TX_TYPES } from '../../src/txdata.js';
 
 const rid = (p, n = 6) => p + randomBytes(n).toString('hex');
 const nowIso = () => new Date().toISOString();
@@ -49,6 +50,9 @@ export async function mutate(db, kind, id, by, fn) {
 const clientIp = (req) => req.headers.get('x-nf-client-connection-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null;
 const device = (req) => str(req.headers.get('user-agent'), 300) || null;
 const ev = (text, extra = {}) => ({ at: nowIso(), text, ...extra });
+const act0 = (contactId, body) => ({ id: 'a' + Date.now().toString(36) + randomBytes(3).toString('hex'), contactId, type: 'deal', body, at: nowIso(), by: null });
+// Each user's own folder for PDFs uploaded to sign (before a request exists).
+export const draftDir = (email) => 'esign/drafts/' + createHash('sha256').update(String(email).toLowerCase()).digest('hex').slice(0, 16) + '/';
 
 /* ---------- emails ---------- */
 async function sendInvite(mail, env, s, url) {
@@ -75,6 +79,29 @@ async function sendCompleted(mail, env, to, url, isSender, pdf) {
   return mail.send(msg);
 }
 
+/* ---------- filing a signed copy into a transaction ---------- */
+// Adds the signed PDF to a checklist item (or "Other documents") as a new version waiting on review.
+export async function fileSigned(db, env, txId, item, who = 'esign') {
+  const tx = (await db.get('transactions', txId))?.data;
+  if (!tx) throw new Fail(404, 'Transaction not found.');
+  const def = TX_TYPES[tx.type]?.items.find((i) => i.key === item);
+  if (item !== 'other' && !def) throw new Fail(400, 'Pick a checklist item for this transaction.');
+  const at = env.completedAt || nowIso();
+  const by = { name: 'Groundwork e-sign', email: null };
+  const version = { path: env.finalPath, fileName: signedName(env), size: env.finalSize || null, type: 'application/pdf', at, by, signed: true, envId: env.id, sha256: env.finalHash };
+  const hist = { at, by, action: 'signed', note: `by ${env.signers.map((x) => x.name).join(', ')}` };
+  const rows = await db.all();
+  const existing = item === 'other' ? null : rows.find((x) => x.kind === 'docs' && x.data.txId === txId && x.data.item === item)?.data;
+  let doc;
+  if (existing) {
+    doc = await mutate(db, 'docs', existing.id, who, (d) => (d.versions.some((v) => v.envId === env.id) ? null : { ...d, versions: [...d.versions, { ...version, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }], status: 'submitted', submittedAt: at, review: null, history: [...d.history, hist] }));
+  } else {
+    doc = { id: rid('doc'), txId, item, name: item === 'other' ? env.name : def.name, status: 'submitted', submittedAt: at, review: null, versions: [version], history: [hist] };
+    await db.upsert([{ kind: 'docs', id: doc.id, data: doc }], who);
+  }
+  return doc;
+}
+
 /* ---------- finishing: stamp the PDF and file it ---------- */
 export async function maybeFinalize({ db, storage, mail, origin, secret }, envId) {
   // Claim the job so only one request builds the PDF.
@@ -97,20 +124,30 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
     const events = [...env.events, { at: completedAt, text: 'All signers finished. Envelope completed.' }];
     const out = await stampPdf({ bytes, env, images, completedAt, events });
     const finalHash = sha256(out);
-    const finalPath = `${env.txId}/${env.docId}/${rid('v')}-signed-${safeName(env.fileName || env.name).replace(/\.pdf$/i, '')}.pdf`;
+    const finalPath = `${env.txId && env.docId ? env.txId + '/' + env.docId : 'esign/' + env.id}/${rid('v')}-signed-${safeName(env.fileName || env.name).replace(/\.pdf$/i, '')}.pdf`;
     await storage.put(finalPath, out, 'application/pdf');
     const by = { name: 'Groundwork e-sign', email: null };
     const names = env.signers.map((s) => s.name).join(', ');
-    await mutate(db, 'docs', env.docId, 'esign', (d) => ({
-      ...d,
-      versions: [...d.versions, { path: finalPath, fileName: signedName(env), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash }],
-      status: 'submitted', submittedAt: completedAt, review: null,
-      history: [...d.history, { at: completedAt, by, action: 'signed', note: `by ${names}` }],
-    }));
-    const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, events }));
+    let filed = null;
+    if (env.docId) {
+      await mutate(db, 'docs', env.docId, 'esign', (d) => ({
+        ...d,
+        versions: [...d.versions, { path: finalPath, fileName: signedName(env), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
+        status: 'submitted', submittedAt: completedAt, review: null,
+        history: [...d.history, { at: completedAt, by, action: 'signed', note: `by ${names}` }],
+      }));
+    } else if (env.fileTo?.txId) {
+      // Signed from the Signatures tab: drop it into the checklist item picked when it was sent.
+      filed = await fileSigned(db, { ...env, completedAt, finalPath, finalHash, finalSize: out.length }, env.fileTo.txId, env.fileTo.item || 'other').catch((e) => { console.error('filing failed', e); return null; });
+    }
+    const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, finalSize: out.length, events, ...(filed ? { txId: filed.txId, docId: filed.id, filedAt: completedAt } : {}) }));
+    if (done.contactId) {
+      const note = act0(done.contactId, `Signed by everyone: ${done.name}`);
+      await db.upsert([{ kind: 'activities', id: note.id, data: note }], 'esign').catch(() => {});
+    }
     if (mail) {
       for (const s of done.signers) await sendCompleted(mail, done, s.email, `${origin}/sign/api/${signerToken(secret, done, s)}/download`, false, out).catch(() => {});
-      await sendCompleted(mail, done, done.createdBy.email, `${origin}/#tx-${done.txId}`, true, out).catch(() => {});
+      await sendCompleted(mail, done, done.createdBy.email, done.txId ? `${origin}/#tx-${done.txId}` : `${origin}/#signatures`, true, out).catch(() => {});
     }
     return done;
   } catch (e) {
@@ -132,10 +169,14 @@ export async function handleEsign(req, ctx) {
   const access = makeAccess(me, rows, ctx.authUsers || {});
   const find = (kind, id) => rows.find((r) => r.kind === kind && r.id === id)?.data;
   const by = { email: me.email, name: me.name };
-  const loadEnv = (id) => { const e = find('envelopes', String(id || '')); if (!e || !access.allowedTx(e.txId)) throw new Fail(404, 'Signing request not found.'); return e; };
+  const loadEnv = (id) => { const e = find('envelopes', String(id || '')); if (!e || !access.canSee({ kind: 'envelopes', data: e })) throw new Fail(404, 'Signing request not found.'); return e; };
 
   if (req.method === 'GET' && route === 'file') {
     const env = loadEnv(url.searchParams.get('envId'));
+    if (url.searchParams.get('which') === 'original') {
+      const u = await storage.downloadUrl(env.originalPath, env.fileName || env.name + '.pdf');
+      return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store' } });
+    }
     if (env.status !== 'completed') throw new Fail(400, 'Not signed yet.');
     const signed = await storage.downloadUrl(env.finalPath, signedName(env));
     return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'no-store' } });
@@ -143,15 +184,49 @@ export async function handleEsign(req, ctx) {
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const { data } = await readBody(req);
 
+  // A PDF uploaded straight to the Signatures tab goes to the sender's own drafts folder first.
+  if (route === 'upload') {
+    const fileName = str(data.fileName, 200);
+    if (!/\.pdf$/i.test(fileName) && data.type !== 'application/pdf') throw new Fail(400, 'Only PDFs can be sent for signature.');
+    if (!(Number(data.size) > 0 && Number(data.size) <= 50 * 1024 * 1024)) throw new Fail(400, 'PDFs up to 50 MB.');
+    const path = draftDir(me.email) + rid('d') + '-' + safeName(fileName).replace(/\.pdf$/i, '') + '.pdf';
+    return json({ path, uploadUrl: await storage.uploadUrl(path) });
+  }
+
   if (route === 'create') {
-    const tx = find('transactions', String(data.txId || ''));
-    if (!tx || !access.allowedTx(tx.id)) throw new Fail(404, 'Transaction not found.');
-    const doc = find('docs', String(data.docId || ''));
-    if (!doc || doc.txId !== tx.id) throw new Fail(404, 'Document not found.');
-    const vi = Number.isInteger(data.v) ? data.v : doc.versions.length - 1;
-    const version = doc.versions[vi];
-    if (!version) throw new Fail(404, 'Document not found.');
-    if (version.type !== 'application/pdf' && !/\.pdf$/i.test(version.fileName)) throw new Fail(400, 'Only PDFs can be sent for signature.');
+    // Where the PDF comes from: a transaction document, an uploaded draft, or an earlier request.
+    let tx = data.txId ? find('transactions', String(data.txId)) : null;
+    if (data.txId && (!tx || !access.allowedTx(tx.id))) throw new Fail(404, 'Transaction not found.');
+    let doc = null, vi = null, src;
+    if (data.docId) {
+      doc = find('docs', String(data.docId));
+      if (!doc || !tx || doc.txId !== tx.id) throw new Fail(404, 'Document not found.');
+      vi = Number.isInteger(data.v) ? data.v : doc.versions.length - 1;
+      const version = doc.versions[vi];
+      if (!version) throw new Fail(404, 'Document not found.');
+      if (version.type !== 'application/pdf' && !/\.pdf$/i.test(version.fileName)) throw new Fail(400, 'Only PDFs can be sent for signature.');
+      src = { path: version.path, fileName: version.fileName, label: doc.name };
+    } else if (data.draftPath) {
+      const path = String(data.draftPath);
+      if (!path.startsWith(draftDir(me.email)) || path.includes('..')) throw new Fail(400, 'Upload the PDF again.');
+      const fileName = str(data.fileName, 200) || path.split('/').pop().replace(/^d[0-9a-f]+-/, '');
+      src = { path, fileName, label: fileName.replace(/\.pdf$/i, '') };
+    } else if (data.fromEnv) {
+      const prev = loadEnv(data.fromEnv);
+      src = { path: prev.originalPath, fileName: prev.fileName, label: prev.name };
+    } else throw new Fail(400, 'Pick a PDF to send.');
+    const contact = data.contactId ? find('contacts', String(data.contactId)) : (tx?.contactId ? find('contacts', tx.contactId) : null);
+    if (data.contactId && (!contact || !access.allowedContact(contact.id))) throw new Fail(404, 'Client not found.');
+    // Where the signed copy goes when everyone's done (for PDFs that aren't already in a checklist).
+    let fileTo = null;
+    if (!doc && data.fileTo?.txId) {
+      const ft = find('transactions', String(data.fileTo.txId));
+      if (!ft || !access.allowedTx(ft.id)) throw new Fail(404, 'Transaction not found.');
+      const item = String(data.fileTo.item || 'other');
+      if (item !== 'other' && !TX_TYPES[ft.type]?.items.some((i) => i.key === item)) throw new Fail(400, 'Pick a checklist item for that transaction.');
+      fileTo = { txId: ft.id, item };
+      tx = tx || ft;
+    }
 
     // Signers
     const list = Array.isArray(data.signers) ? data.signers : [];
@@ -183,13 +258,13 @@ export async function handleEsign(req, ctx) {
     let old = null;
     if (data.replaces) {
       old = find('envelopes', String(data.replaces));
-      if (!old || old.txId !== tx.id || !access.allowedTx(old.txId)) throw new Fail(404, 'The request you’re correcting wasn’t found.');
+      if (!old || !access.canSee({ kind: 'envelopes', data: old })) throw new Fail(404, 'The request you’re correcting wasn’t found.');
       if (old.status !== 'sent') throw new Fail(400, 'That request isn’t out for signature anymore, so it can’t be corrected.');
       if (me.role !== 'owner' && old.createdBy.email !== me.email) throw new Fail(403, 'Only the sender or the broker can correct this request.');
     }
 
     // Check the PDF itself.
-    const bytes = await storage.get(version.path);
+    const bytes = await storage.get(src.path);
     let pdf;
     try { pdf = await PDFDocument.load(bytes); } catch (e) { throw new Fail(400, /encrypt/i.test(e.message) ? 'This PDF is locked or password-protected. Open it, print it to a new PDF, upload that as a new version and try again.' : 'This PDF couldn’t be read. Try printing it to a new PDF and uploading that.'); }
     const pages = pdf.getPages();
@@ -200,17 +275,18 @@ export async function handleEsign(req, ctx) {
 
     const at = nowIso();
     const env = {
-      id: rid('env'), txId: tx.id, docId: doc.id, version: vi, name: str(data.name, 140) || doc.name, fileName: version.fileName, message: str(data.message, 1000),
-      status: 'sent', createdBy: by, createdAt: at, originalPath: version.path, originalHash: sha256(bytes), pageCount: pages.length,
+      id: rid('env'), txId: doc ? tx.id : fileTo?.txId || tx?.id || null, docId: doc?.id || null, version: vi, contactId: contact?.id || null, fileTo,
+      name: str(data.name, 140) || src.label, fileName: src.fileName, message: str(data.message, 1000),
+      status: 'sent', createdBy: by, createdAt: at, originalPath: src.path, originalHash: sha256(bytes), pageCount: pages.length,
       signers, fields, values: {}, emailed: !!mail,
-      events: [{ at, text: `Created by ${me.name || me.email} from "${version.fileName}"` }, { at, text: `Sent to ${signers.map((s) => `${s.name} <${s.email}>`).join(', ')}` }],
+      events: [{ at, text: `Created by ${me.name || me.email} from "${src.fileName}"` }, { at, text: `Sent to ${signers.map((s) => `${s.name} <${s.email}>`).join(', ')}` }],
     };
     const links = signers.map((s) => ({ signerId: s.id, url: signUrl(origin, secret, env, s) }));
     if (mail) {
       for (const s of signers) if (await sendInvite(mail, env, s, links.find((l) => l.signerId === s.id).url).catch(() => false)) env.events.push(ev(`Signing link emailed to ${s.email}`));
     }
     await db.upsert([{ kind: 'envelopes', id: env.id, data: env }], me.email);
-    const nextDoc = await mutate(db, 'docs', doc.id, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] }));
+    const nextDoc = doc ? await mutate(db, 'docs', doc.id, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] })) : null;
     let replaced = null;
     if (old) {
       replaced = await mutate(db, 'envelopes', old.id, me.email, (e) => (e.status === 'sent' ? { ...e, status: 'voided', voidedAt: nowIso(), voidReason: 'Replaced by a corrected request', replacedBy: env.id, events: [...e.events, ev(`Voided by ${me.name || me.email}: replaced by a corrected request (${env.id})`)] } : null));
@@ -250,6 +326,18 @@ export async function handleEsign(req, ctx) {
       return { ...e, status: 'voided', voidedAt: nowIso(), voidReason: reason, events: [...e.events, ev(`Voided by ${me.name || me.email}: ${reason}`)] };
     });
     return json({ envelope: publicEnvelope(next) });
+  }
+
+  // File a completed request's signed copy into a transaction afterwards.
+  if (route === 'file-to') {
+    const env = loadEnv(data.envId);
+    if (env.status !== 'completed') throw new Fail(400, 'It can be filed once everyone has signed.');
+    if (env.docId) throw new Fail(400, 'This signed copy is already in a transaction file.');
+    const ft = find('transactions', String(data.txId || ''));
+    if (!ft || !access.allowedTx(ft.id)) throw new Fail(404, 'Transaction not found.');
+    const doc = await fileSigned(db, env, ft.id, String(data.item || 'other'), me.email);
+    const next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, txId: ft.id, docId: doc.id, filedAt: nowIso(), events: [...e.events, ev(`Filed in ${ft.name} by ${me.name || me.email}`)] }));
+    return json({ envelope: publicEnvelope(next), doc });
   }
 
   if (route === 'finalize') {

@@ -868,3 +868,26 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .del-tx { margin-left: auto; color: var(--muted); }
 .del-tx:hover { color: var(--bad); }
 .del-list { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 13.5px; }
+/* ---------- Signatures tab ---------- */
+.sig-page .page-head { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.sig-page h1 { margin: 0 0 2px; font-size: 22px; }
+.sig-page .toolbar { margin-bottom: 12px; }
+.badge-n { background: var(--blue); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+.env-note { font-size: 12.5px; margin-top: 6px; display: flex; gap: 5px; align-items: center; }
+.sub-line a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255,255,255,.25); }
+.file-to { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.file-to.inline { margin-top: 0; }
+.file-to.inline .input { flex: 1; min-width: 160px; }
+.nsr-mode { margin-bottom: 14px; }
+.dropzone { border: 1.5px dashed var(--line-2); border-radius: 12px; padding: 28px 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; cursor: pointer; color: var(--muted); margin-bottom: 14px; transition: border-color .15s, background .15s; }
+.dropzone b { color: var(--fg); }
+.dropzone:hover, .dropzone.over { border-color: var(--blue); background: rgba(0,153,215,.06); }
+.dropzone.has { border-style: solid; border-color: rgba(61,191,122,.5); color: var(--good); }
+.nsr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; margin-bottom: 10px; }
+.nsr-grid .full { grid-column: 1 / -1; }
+@media (max-width: 760px) { .nsr-grid { grid-template-columns: 1fr; } }
+.review-note.voided { border-left-color: var(--line-2); background: rgba(255,255,255,.03); color: var(--muted); }
+/* Fit the Signatures tab in the top bar */
+@media (max-width: 1700px) { .topnav a { padding: 8px 7px; font-size: 14px; } .search { width: 180px; } }
+@media (max-width: 1440px) { .topnav a { padding: 8px 6px; font-size: 13.5px; } .search { width: 150px; } }
+@media (max-width: 1360px) { .brand span { display: none; } }

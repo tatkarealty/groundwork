@@ -11,6 +11,7 @@ import { Tasks, Calendar } from './tasks.jsx';
 import { Deals } from './deals.jsx';
 import { Transactions, TxPage, TxModal } from './tx.jsx';
 import { SendForSignature } from './esign.jsx';
+import { Signatures as SignaturesPage, NewSignRequest } from './signatures.jsx';
 import { Reporting } from './reports.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
@@ -54,6 +55,7 @@ export function App() {
   else if (base === 'calendar') screen = <Calendar />;
   else if (base === 'deals') screen = canRes ? <Deals /> : <NoAccess />;
   else if (base === 'transactions') screen = <Transactions />;
+  else if (base === 'signatures') screen = <SignaturesPage />;
   else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
   else if (base === 'admin') screen = isAdmin ? <Admin tab={arg} /> : <NoAccess />;
@@ -84,6 +86,7 @@ export function App() {
           <N id="calendar" label="Calendar" icon="cal" />
           {canRes && <N id="deals" label="Deals" icon="board" />}
           <N id="transactions" label="Transactions" icon="folder" badge={reviewCount} />
+          <N id="signatures" label="Signatures" icon="edit" badge={(s.envelopes || []).filter((e) => e.status === 'completed' && !e.docId).length} />
           <N id="reporting" label="Reporting" icon="chart" />
           {isAdmin && <N id="admin" label={isOwner ? 'Admin' : 'My team'} icon="gear" />}
         </nav>
@@ -100,7 +103,15 @@ export function App() {
         {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}
       </main>
       {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
-      {modal?.kind === 'esign' && (() => { const t = (s.transactions || []).find((x) => x.id === modal.txId); const d = (s.docs || []).find((x) => x.id === modal.docId); const from = modal.envId ? (s.envelopes || []).find((x) => x.id === modal.envId) : null; return t && d ? <SendForSignature tx={t} doc={d} from={from} onClose={() => setModal(null)} /> : null; })()}
+      {modal?.kind === 'esign' && (() => {
+        const from = modal.envId ? (s.envelopes || []).find((x) => x.id === modal.envId) : null;
+        const t = (s.transactions || []).find((x) => x.id === (modal.txId || from?.txId));
+        const d = (s.docs || []).find((x) => x.id === (modal.docId || from?.docId));
+        if (t && d && (modal.docId || from?.docId)) return <SendForSignature tx={t} doc={d} from={from} onClose={() => setModal(null)} />;
+        if (modal.draft || from) return <SendForSignature tx={t} draft={modal.draft} from={from} contactId={modal.contactId} fileTo={modal.fileTo} onClose={() => setModal(null)} />;
+        return null;
+      })()}
+      {modal?.kind === 'esign-new' && <NewSignRequest txId={modal.txId} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'tx' && <TxModal deal={modal.deal} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
       {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}

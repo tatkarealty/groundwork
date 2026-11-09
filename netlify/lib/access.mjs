@@ -41,7 +41,9 @@ export function makeAccess(user, rows, authUsers = {}) {
       case 'tasks': case 'appts': return d.contactId ? allowedContact(d.contactId) : !d.agentId || inScope(d.agentId);
       case 'activities': return d.contactId ? allowedContact(d.contactId) : true;
       case 'transactions': return txVisible(d);
-      case 'docs': case 'envelopes': return allowedTx(d.txId);
+      case 'docs': return allowedTx(d.txId);
+      // Signing requests follow their transaction, else their client, else whoever sent them.
+      case 'envelopes': return (d.txId && allowedTx(d.txId)) || (d.contactId && allowedContact(d.contactId)) || covered.has(low(d.createdBy?.email));
       default: return true; // users, plans, templates, lists, settings
     }
   }

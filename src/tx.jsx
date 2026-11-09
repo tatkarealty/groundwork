@@ -470,7 +470,6 @@ function ChecklistRow({ tx, item, doc, live, save }) {
       </div>
       <div className="cl-actions">
         {live && isOwner && status === 'submitted' && !reviewing && <><button className="btn sm ok-btn" onClick={() => review('approved')}><Icon name="check" size={14} />Approve</button><button className="btn sm" onClick={() => setReviewing('rejected')}>Needs changes</button></>}
-        {live && hasFile && isPdf(v) && !v.signed && !outFor && !reviewing && <button className="btn sm" onClick={() => open({ kind: 'esign', txId: tx.id, docId: doc.id })}><Icon name="edit" size={14} />Send for signature</button>}
         {!item.required && item.key !== 'other' && !hasFile && (na ? <button className="btn sm ghost" onClick={() => setNa(false)}>Undo</button> : <button className="btn sm ghost na-btn" onClick={() => setNa(true)} title="This item doesn't apply to this transaction">Not needed</button>)}
         {live && !na && <FilePick busy={busy} label={hasFile ? 'New version' : 'Upload'} onFile={(f) => upload(f, { item: item.key, docId: doc?.id, name: item.name })} />}
       </div>
