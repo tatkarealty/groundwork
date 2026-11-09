@@ -1,4 +1,4 @@
-import { useApp, go, openTasks, userName, dueTone, lastActivity } from './ctx.js';
+import { useApp, go, openTasks, userName, dueTone, lastActivity, relInfo } from './ctx.js';
 import { Icon, Side, Menu, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, stamp, time, moneyFull, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
@@ -147,27 +147,54 @@ function Relationships({ c }) {
   const rels = c.relationships || [];
   const [name, setName] = useState('');
   const [type, setType] = useState('Spouse');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [ev, setEv] = useState({ email: '', phone: '' });
+  const okEmail = (v) => !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  const reset = () => { setName(''); setEmail(''); setPhone(''); };
   const save = () => {
-    const n = name.trim(); if (!n) return;
+    const n = name.trim(); if (!n || !okEmail(email)) return;
     const match = s.contacts.find((x) => x.id !== c.id && fullName(x).toLowerCase() === n.toLowerCase());
-    dispatch({ type: 'contact/update', id: c.id, patch: { relationships: [...rels, { name: n, type, contactId: match?.id || null }] } });
-    setName(''); toast('Relationship added');
+    dispatch({ type: 'contact/update', id: c.id, patch: { relationships: [...rels, { name: n, type, contactId: match?.id || null, email: email.trim(), phone: phone.replace(/\D/g, '') }] } });
+    reset(); toast('Relationship added');
+  };
+  const saveEdit = (i) => {
+    if (!okEmail(ev.email)) return;
+    dispatch({ type: 'contact/update', id: c.id, patch: { relationships: rels.map((r, j) => (j === i ? { ...r, email: ev.email.trim(), phone: ev.phone.replace(/\D/g, '') } : r)) } });
+    setEditing(null); toast('Saved');
   };
   return (
     <div className="rels">
-      {rels.length ? rels.map((r, i) => (
+      {rels.length ? rels.map((r, i) => { const info = relInfo(s, r); return (
         <div className="rel" key={i}>
           <span className="rel-av">{(r.name[0] || '?').toUpperCase()}</span>
-          <div className="grow">{r.contactId ? <a href={'#person-' + r.contactId}>{r.name}</a> : r.name}<div className="dim" style={{ fontSize: 12 }}>{r.type}</div></div>
+          <div className="grow" style={{ minWidth: 0 }}>
+            {r.contactId ? <a href={'#person-' + r.contactId}>{r.name}</a> : r.name}
+            <div className="dim" style={{ fontSize: 12 }}>{r.type}{info.email && editing !== i ? ' · ' + info.email : ''}{info.phone && editing !== i ? ' · ' + phoneFmt(info.phone) : ''}</div>
+            {editing === i ? (
+              <div className="rel-edit">
+                <input className="input sm" aria-label={r.name + ' email'} type="email" placeholder="Email" value={ev.email} onChange={(e) => setEv({ ...ev, email: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(i); if (e.key === 'Escape') setEditing(null); }} autoFocus />
+                <input className="input sm" aria-label={r.name + ' phone'} type="tel" placeholder="Phone" value={ev.phone} onChange={(e) => setEv({ ...ev, phone: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') saveEdit(i); if (e.key === 'Escape') setEditing(null); }} />
+                <ConfirmButtons onSave={() => saveEdit(i)} onCancel={() => setEditing(null)} disabled={!okEmail(ev.email)} />
+              </div>
+            ) : !info.email && !r.contactId && <button className="linkish rel-addmail" onClick={() => { setEditing(i); setEv({ email: r.email || '', phone: r.phone || '' }); }}>Add email / phone</button>}
+          </div>
+          {editing !== i && !r.contactId && (info.email || info.phone) && <button className="icon-btn xs" aria-label={'Edit ' + r.name} onClick={() => { setEditing(i); setEv({ email: r.email || '', phone: r.phone ? phoneFmt(r.phone) : '' }); }}><Icon name="edit" size={12} /></button>}
           <button className="icon-btn xs" aria-label={'Remove ' + r.name} onClick={() => dispatch({ type: 'contact/update', id: c.id, patch: { relationships: rels.filter((_, j) => j !== i) } })}><Icon name="x" size={12} /></button>
-        </div>
-      )) : <div className="dim pad-s">No relationships</div>}
+        </div>); }) : <div className="dim pad-s">No relationships</div>}
       <div className="rel-add">
         <input id="rel-name" className="input sm" placeholder="Name" list="rel-people" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
         <datalist id="rel-people">{s.contacts.filter((x) => x.id !== c.id).slice(0, 200).map((x) => <option key={x.id} value={fullName(x)} />)}</datalist>
         <select id="rel-type" className="input sm" value={type} onChange={(e) => setType(e.target.value)} aria-label="Relationship">{REL_TYPES.map((t) => <option key={t}>{t}</option>)}</select>
-        {name.trim() && <ConfirmButtons onSave={save} onCancel={() => setName('')} />}
+        {name.trim() && <ConfirmButtons onSave={save} onCancel={reset} disabled={!okEmail(email)} />}
       </div>
+      {name.trim() && !s.contacts.some((x) => x.id !== c.id && fullName(x).toLowerCase() === name.trim().toLowerCase()) && (
+        <div className="rel-add rel-add2">
+          <input id="rel-email" className="input sm" type="email" placeholder="Email (for signing)" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+          <input id="rel-phone" className="input sm" type="tel" placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+        </div>
+      )}
     </div>
   );
 }

@@ -51,6 +51,12 @@ export function reviewQueue(s, account, external = []) {
   return subs;
 }
 
+// A related person's email/phone: what was typed here, or from their own profile if linked.
+export const relInfo = (s, r) => {
+  const p = r.contactId ? s.contacts.find((x) => x.id === r.contactId) : null;
+  return { name: r.name, email: r.email || p?.emails?.[0]?.v || '', phone: r.phone || p?.phones?.[0]?.v || '' };
+};
+
 export const SMART = [
   { id: 'all', label: 'All People', icon: '', test: (c) => live(c) },
   { id: 'important', group: 'smart', icon: '‼️', label: '1 - Important',

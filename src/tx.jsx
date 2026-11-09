@@ -1,4 +1,4 @@
-import { useApp, go, contactOf, userName, canReview, reviewQueue } from './ctx.js';
+import { useApp, go, contactOf, userName, canReview, reviewQueue, relInfo } from './ctx.js';
 import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateInput, num, phoneFmt, fromInputs } from './lib.js';
 import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
@@ -129,7 +129,7 @@ export function TxModal({ deal, contactId, onClose }) {
   const [f, setF] = useState(() => {
     const c = contact0, type = guessType(s, c, deal, allowed);
     const spouse = (c?.relationships || []).find((r) => ['Spouse', 'Partner'].includes(r.type));
-    const sp = spouse?.contactId ? contactOf(s, spouse.contactId) : null;
+    const sp = spouse ? relInfo(s, spouse) : null;
     const openDeals = c ? s.deals.filter((d) => d.contactId === c.id && !(s.transactions || []).some((t) => t.dealId === d.id)) : [];
     return {
       type, contactId: c?.id || '', agentId: deal?.agentId || c?.agentId || s.me,
@@ -137,7 +137,7 @@ export function TxModal({ deal, contactId, onClose }) {
       mls: '', price: deal?.price ?? (type === 'listing' ? c?.details?.sellValue ?? '' : ''),
       dealId: deal?.id || openDeals[0]?.id || (c ? 'new' : ''),
       email: c?.emails?.[0]?.v || '', phone: c?.phones?.[0]?.v ? phoneFmt(c.phones[0].v) : '',
-      co: { name: spouse?.name || '', email: sp?.emails?.[0]?.v || '', phone: sp?.phones?.[0]?.v ? phoneFmt(sp.phones[0].v) : '' },
+      co: { name: spouse?.name || '', email: sp?.email || '', phone: sp?.phone ? phoneFmt(sp.phone) : '' },
       dates: deal?.closeDate ? { coe: dateInput(deal.closeDate) } : {},
       earnest: '', commissionPct: deal?.commissionPct ?? 2.5, financing: c?.details?.loanType || '',
       other: blankParty(), escrow: blankParty(), lender: { ...blankParty(), company: c?.lender || '' },

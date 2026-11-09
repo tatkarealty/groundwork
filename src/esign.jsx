@@ -1,5 +1,5 @@
 // Groundwork e-sign, sender side: place fields on a PDF, send it, and track signatures.
-import { useApp } from './ctx.js';
+import { useApp, relInfo } from './ctx.js';
 import { Icon } from './ui.jsx';
 import { fullName, stamp } from './lib.js';
 import { FIELD_TYPES, SIGNER_COLORS, ENV_STATUS, SIGNER_STATUS, MAX_SIGNERS } from './esigndata.js';
@@ -26,6 +26,7 @@ export async function esignApi(path, body) {
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 let seq = 0; const cid = (p) => p + (++seq) + Math.random().toString(36).slice(2, 6);
 const TOOL_ICON = { signature: 'edit', initials: 'text', date: 'cal', name: 'user', text: 'note', checkbox: 'check' };
+const CO_ROLE = { buyer: 'Co-buyer', listing: 'Co-seller', lease: 'Co-tenant', comsale: 'Co-buyer', comlease: 'Co-tenant' };
 const ROLE_FOR = { buyer: 'Buyer', listing: 'Seller', lease: 'Tenant', comsale: 'Buyer', comlease: 'Tenant' };
 
 async function copy(text) {
@@ -37,12 +38,20 @@ export function SendForSignature({ tx, doc, onClose }) {
   const { s, dispatch, toast, account } = useApp();
   const vIndex = doc.versions.length - 1;
   const contact = s.contacts.find((c) => c.id === tx.contactId);
+  // Spouse / partner on the client's profile (with an email) signs alongside them by default.
+  const coSigners = (contact?.relationships || []).filter((r) => ['Spouse', 'Partner'].includes(r.type)).map((r) => relInfo(s, r)).filter((r) => r.email).map((r) => ({ name: r.name, email: r.email, role: CO_ROLE[tx.type] || 'Co-signer' }));
+  const others = (contact?.relationships || []).filter((r) => !['Spouse', 'Partner'].includes(r.type)).map((r) => ({ ...relInfo(s, r), role: r.type })).filter((r) => r.email);
+  const seen = new Set();
   const suggestions = [
     contact && { name: fullName(contact), email: contact.emails?.[0]?.v || '', role: ROLE_FOR[tx.type] || 'Client' },
+    ...coSigners, ...others,
     ...(tx.parties || []).filter((p) => p.email).map((p) => ({ name: p.name, email: p.email, role: p.role })),
     account && { name: account.name, email: account.email, role: 'Agent' },
-  ].filter(Boolean);
-  const [signers, setSigners] = useState(() => (suggestions[0] ? [{ id: cid('r'), ...suggestions[0] }] : [{ id: cid('r'), name: '', email: '', role: ROLE_FOR[tx.type] || '' }]));
+  ].filter(Boolean).filter((g) => { const k = (g.email || g.name).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  const [signers, setSigners] = useState(() => {
+    const first = contact ? [suggestions[0], ...suggestions.filter((g) => coSigners.some((x) => x.email === g.email))] : [];
+    return first.length ? first.map((g) => ({ id: cid('r'), ...g })) : [{ id: cid('r'), name: '', email: '', role: ROLE_FOR[tx.type] || '' }];
+  });
   const [active, setActive] = useState(() => signers[0].id);
   const [fields, setFields] = useState([]);
   const [placing, setPlacing] = useState(null);
