@@ -436,7 +436,10 @@ function ChecklistRow({ tx, item, doc, live, save }) {
   const left = status === 'submitted' ? reviewDaysLeft(doc.submittedAt) : null;
   return (
     <div className={'cl-row st-' + status}>
-      <span className="cl-ic" aria-hidden="true">{status === 'approved' || status === 'na' ? <Icon name="check" size={13} stroke={3} /> : status === 'rejected' ? <Icon name="x" size={13} stroke={3} /> : status === 'submitted' ? <Icon name="clock" size={13} /> : null}</span>
+      {!item.required && item.key !== 'other' && !hasFile
+        // "If applicable" items: tick the circle when the item doesn't apply, untick to put it back.
+        ? <button type="button" className="cl-ic cl-toggle" role="checkbox" aria-checked={na} aria-label={(na ? 'Put back: ' : 'Mark not needed: ') + item.name} title={na ? 'Not needed — click to put it back on the checklist' : 'Doesn’t apply? Click to check it off'} onClick={() => setNa(!na)}>{na && <Icon name="check" size={13} stroke={3} />}</button>
+        : <span className="cl-ic" aria-hidden="true">{status === 'approved' || status === 'na' ? <Icon name="check" size={13} stroke={3} /> : status === 'rejected' ? <Icon name="x" size={13} stroke={3} /> : status === 'submitted' ? <Icon name="clock" size={13} /> : null}</span>}
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <span className="cl-name">{item.name}</span>
@@ -470,7 +473,6 @@ function ChecklistRow({ tx, item, doc, live, save }) {
       </div>
       <div className="cl-actions">
         {live && isOwner && status === 'submitted' && !reviewing && <><button className="btn sm ok-btn" onClick={() => review('approved')}><Icon name="check" size={14} />Approve</button><button className="btn sm" onClick={() => setReviewing('rejected')}>Needs changes</button></>}
-        {!item.required && item.key !== 'other' && !hasFile && (na ? <button className="btn sm ghost" onClick={() => setNa(false)}>Undo</button> : <button className="btn sm ghost na-btn" onClick={() => setNa(true)} title="This item doesn't apply to this transaction">Not needed</button>)}
         {live && !na && <FilePick busy={busy} label={hasFile ? 'New version' : 'Upload'} onFile={(f) => upload(f, { item: item.key, docId: doc?.id, name: item.name })} />}
       </div>
     </div>
