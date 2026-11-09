@@ -312,8 +312,14 @@ export function TxPage({ tx }) {
   const p = txProgress(s, tx);
   const c = contactOf(s, tx.contactId);
   const save = (patch, log) => dispatch({ type: 'tx/save', tx: { ...tx, ...patch }, log, by: account?.name || null });
+  const [delOpen, setDelOpen] = useState(false);
+  const envs = (s.envelopes || []).filter((e) => e.txId === tx.id);
+  const locked = docs.some((d) => ['approved', 'rejected'].includes(d.status) || d.versions.some((v) => v.signed)) || envs.some((e) => e.status === 'completed');
+  const meId = s.me;
+  const canPurge = live && account && (account.role === 'owner' || (!locked && (account.role === 'lead' || tx.agentId === meId)));
   return (
     <div className="tx-page">
+      {delOpen && <DeleteTxModal tx={tx} docs={docs} envs={envs} locked={locked} onClose={() => setDelOpen(false)} />}
       <div className="tx-head panel">
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a href="#transactions" className="dim back-link"><Icon name="back" size={13} />Transactions</a></div>
@@ -323,6 +329,7 @@ export function TxPage({ tx }) {
             {c && <a href={'#person-' + c.id}>{fullName(c)}</a>}
             <span className="dim">· {userName(s, tx.agentId)}</span>
             <span className="dim">· opened {shortDate(tx.created)}</span>
+            {canPurge && <button className="btn xs ghost danger del-tx" id="del-tx" onClick={() => setDelOpen(true)}><Icon name="trash" size={12} />Delete file</button>}
           </div>
         </div>
         <div className="tx-prog">
@@ -346,7 +353,7 @@ export function TxPage({ tx }) {
               {live && <OtherUpload tx={tx} />}
             </div>
           </div>
-          <div className="retention dim"><Icon name="lock" size={13} />A wrong file can be deleted while it's still waiting on review. Once it's approved or sent back it stays: Arizona requires brokers to keep transaction records for {RETENTION_YEARS} years after the transaction ends.</div>
+          <div className="retention dim"><Icon name="lock" size={13} />A wrong file can be deleted while it's still waiting on review, and a whole transaction opened by mistake can be deleted from the top of the page. Real transaction records must be kept {RETENTION_YEARS} years after the transaction ends (Arizona).</div>
         </div>
         <div className="col">
           <Signatures tx={tx} />
@@ -480,6 +487,43 @@ function OtherUpload({ tx }) {
       <input id="other-name" className="input sm grow" placeholder="Document name (optional), e.g. Termite report" value={name} onChange={(e) => setName(e.target.value)} />
       <FilePick busy={busy} label="Upload" onFile={async (f) => { await upload(f, { item: 'other', name: name.trim() || f.name }); setName(''); }} />
     </div>
+  );
+}
+
+function DeleteTxModal({ tx, docs, envs, locked, onClose }) {
+  const { s, dispatch, toast } = useApp();
+  const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
+  const [withDeal, setWithDeal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const files = docs.reduce((n, d) => n + d.versions.length, 0);
+  const deal = tx.dealId ? s.deals.find((d) => d.id === tx.dealId) : null;
+  const go2 = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch('/api/docs/purge-tx', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ txId: tx.id, confirm: typed, reason: reason.trim(), deleteDeal: withDeal }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Couldn’t delete the file.');
+      dispatch({ type: 'tx/purge', removed: d.removed, note: d.note });
+      toast('Transaction file deleted'); onClose(); go('transactions');
+    } catch (e) { toast(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title="Delete this transaction file?" icon="trash" onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn danger" id="del-tx-go" disabled={typed.trim().toLowerCase() !== 'delete' || busy} onClick={go2}>{busy ? 'Deleting…' : 'Delete file'}</button></>}>
+      <div className="modal-b" style={{ display: 'block' }}>
+        <p style={{ marginTop: 0 }}><b>{tx.name}</b> will be deleted for good, including:</p>
+        <ul className="del-list">
+          <li>{docs.length} checklist document{docs.length === 1 ? '' : 's'} and {files} uploaded file{files === 1 ? '' : 's'}</li>
+          {envs.length > 0 && <li>{envs.length} signing request{envs.length === 1 ? '' : 's'}{envs.some((e) => e.status === 'sent') ? ' (open signing links stop working)' : ''}</li>}
+          <li>Its key-date tasks</li>
+        </ul>
+        {locked && <div className="banner warn-banner" style={{ marginBottom: 10 }}>Some documents in this file were already reviewed or e-signed. Arizona requires keeping real transaction records for 5 years — only delete this if the file was opened by mistake or is a test.</div>}
+        {deal && <label className="row" style={{ gap: 8, margin: '6px 0 10px' }}><input type="checkbox" checked={withDeal} onChange={(e) => setWithDeal(e.target.checked)} />Also delete the deal “{deal.name}” from the pipeline</label>}
+        <Field label="Reason (optional, noted on the client’s timeline)" full><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. opened under the wrong client" /></Field>
+        <Field label="Type DELETE to confirm" full><input id="del-tx-confirm" className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus /></Field>
+      </div>
+    </Modal>
   );
 }
 

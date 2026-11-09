@@ -865,3 +865,6 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .tx-figures { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(0,153,215,.05); }
 .tx-figures > span { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
 .tx-figures .dim { font-size: 11.5px; }
+.del-tx { margin-left: auto; color: var(--muted); }
+.del-tx:hover { color: var(--bad); }
+.del-list { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 13.5px; }

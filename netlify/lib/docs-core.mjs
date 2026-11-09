@@ -94,6 +94,46 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
     return json({ doc: next });
   }
 
+  /* ---- delete a whole transaction file opened by mistake ---- */
+  // The broker can delete any file. Agents and team leads can delete a file only while nothing in
+  // it has been reviewed or signed. Every uploaded and signed PDF in it is deleted too, and a note
+  // is left on the client's timeline.
+  if (route === 'purge-tx') {
+    const tx = find('transactions', String(data.txId || ''));
+    if (!tx || !access.allowedTx(tx.id)) return json({ error: 'Transaction not found.' }, 404);
+    if (String(data.confirm || '').trim().toLowerCase() !== 'delete') return json({ error: 'Type DELETE to confirm.' }, 400);
+    const docs = rows.filter((r) => r.kind === 'docs' && r.data.txId === tx.id).map((r) => r.data);
+    const envs = rows.filter((r) => r.kind === 'envelopes' && r.data.txId === tx.id).map((r) => r.data);
+    const isOwner = me.role === 'owner';
+    if (!isOwner) {
+      const mine = access.inScope(tx.agentId) && (me.role === 'lead' || tx.agentId === access.myId);
+      if (!mine) return json({ error: 'Only the agent on this file, their team lead or the broker can delete it.' }, 403);
+      if (docs.some((d) => ['approved', 'rejected'].includes(d.status) || d.versions.some((v) => v.signed)) || envs.some((e) => e.status === 'completed'))
+        return json({ error: 'Documents in this file have already been reviewed or signed, so only the broker can delete it.' }, 403);
+    }
+    const paths = new Set();
+    for (const d of docs) for (const v of d.versions) if (v.path) paths.add(v.path);
+    for (const e of envs) { if (e.finalPath) paths.add(e.finalPath); for (const x of e.signers || []) { if (x.sigPath) paths.add(x.sigPath); if (x.initPath) paths.add(x.initPath); } }
+    const list = [...paths];
+    for (let i = 0; i < list.length; i += 100) await storage.remove(list.slice(i, i + 100));
+    const gone = [
+      { kind: 'transactions', id: tx.id },
+      ...docs.map((d) => ({ kind: 'docs', id: d.id })),
+      ...envs.map((e) => ({ kind: 'envelopes', id: e.id })),
+      ...rows.filter((r) => r.kind === 'tasks' && r.id.startsWith('txd-' + tx.id + '-')).map((r) => ({ kind: 'tasks', id: r.id })),
+      ...(data.deleteDeal && tx.dealId && rows.some((r) => r.kind === 'deals' && r.id === tx.dealId) ? [{ kind: 'deals', id: tx.dealId }] : []),
+    ];
+    await db.remove(gone);
+    const reason = String(data.reason || '').trim().slice(0, 300);
+    if (tx.contactId) {
+      const at = nowIso();
+      const note = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), contactId: tx.contactId, type: 'note', at, by: access.myId, body: `Transaction file deleted by ${me.name || me.email}: ${tx.name} (${docs.reduce((n, d) => n + d.versions.length, 0)} files)${reason ? ' — ' + reason : ''}` };
+      await db.upsert([{ kind: 'activities', id: note.id, data: note }], me.email);
+      return json({ ok: true, removed: gone, note });
+    }
+    return json({ ok: true, removed: gone });
+  }
+
   /* ---- delete a wrong file before it's reviewed ---- */
   // Only the newest file, only while it's waiting on review. The uploader, their team lead or the
   // broker can delete it. Once a file is approved or sent back it's part of the record and stays.

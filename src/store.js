@@ -111,6 +111,14 @@ export function reducer(s, a) {
       const list = s.envelopes || [];
       return { ...s, envelopes: list.some((e) => e.id === a.envelope.id) ? list.map((e) => (e.id === a.envelope.id ? a.envelope : e)) : [...list, a.envelope] };
     }
+    case 'tx/purge': {
+      // Drop what the server already deleted (transaction file, its documents, signing requests, date tasks).
+      const k = new Set(a.removed.map((x) => x.kind + ':' + x.id));
+      const keep = (kind) => (x) => !k.has(kind + ':' + x.id);
+      let out = { ...s, transactions: (s.transactions || []).filter(keep('transactions')), docs: (s.docs || []).filter(keep('docs')), envelopes: (s.envelopes || []).filter(keep('envelopes')), tasks: s.tasks.filter(keep('tasks')), deals: s.deals.filter(keep('deals')) };
+      if (a.note) out = { ...out, activities: [a.note, ...out.activities] };
+      return out;
+    }
     case 'doc/merge': {
       const docs = s.docs || [];
       return { ...s, docs: docs.some((d) => d.id === a.doc.id) ? docs.map((d) => (d.id === a.doc.id ? a.doc : d)) : [...docs, a.doc] };
