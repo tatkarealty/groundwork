@@ -57,7 +57,9 @@ async function sendInvite(mail, env, s, url) {
 }
 // Email attachments: Resend allows 40 MB per email after encoding, so attach files up to 25 MB.
 const ATTACH_MAX = 25 * 1024 * 1024;
-const pdfName = (env) => `Signed - ${env.name}`.replace(/[\\/:*?"<>|]+/g, '').replace(/(\.pdf)?$/i, '.pdf');
+// Signed copies keep the original file name with "signed" added: contract.pdf -> contract - signed.pdf
+export const signedName = (env) => `${String(env.fileName || env.name || 'document').replace(/\.pdf$/i, '')} - signed.pdf`.replace(/[\\/:*?"<>|]+/g, '');
+const pdfName = signedName;
 async function sendCompleted(mail, env, to, url, isSender, pdf) {
   const attached = pdf && pdf.length <= ATTACH_MAX;
   const c = {
@@ -101,7 +103,7 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
     const names = env.signers.map((s) => s.name).join(', ');
     await mutate(db, 'docs', env.docId, 'esign', (d) => ({
       ...d,
-      versions: [...d.versions, { path: finalPath, fileName: `Signed - ${env.fileName || env.name}`.replace(/(\.pdf)?$/i, '.pdf'), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash }],
+      versions: [...d.versions, { path: finalPath, fileName: signedName(env), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash }],
       status: 'submitted', submittedAt: completedAt, review: null,
       history: [...d.history, { at: completedAt, by, action: 'signed', note: `by ${names}` }],
     }));
@@ -135,7 +137,7 @@ export async function handleEsign(req, ctx) {
   if (req.method === 'GET' && route === 'file') {
     const env = loadEnv(url.searchParams.get('envId'));
     if (env.status !== 'completed') throw new Fail(400, 'Not signed yet.');
-    const signed = await storage.downloadUrl(env.finalPath, `Signed - ${env.name}.pdf`.replace(/\.pdf\.pdf$/i, '.pdf'));
+    const signed = await storage.downloadUrl(env.finalPath, signedName(env));
     return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'no-store' } });
   }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
@@ -280,7 +282,7 @@ export async function handleSign(req, ctx, token, action) {
   // Download the finished copy.
   if (action === 'download' && req.method === 'GET') {
     if (env0.status !== 'completed') return json({ error: 'Not everyone has signed yet.' }, 400);
-    const u = await storage.downloadUrl(env0.finalPath, `Signed - ${env0.name}.pdf`.replace(/\.pdf\.pdf$/i, '.pdf'), 120);
+    const u = await storage.downloadUrl(env0.finalPath, signedName(env0), 120);
     return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
   }
 
