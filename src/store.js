@@ -43,7 +43,7 @@ function applyPlan(s, contactId, planId) {
   const agent = s.users.find((u) => u.id === c.agentId);
   const tasks = plan.steps.map((st) => {
     const d = new Date(start + st.day * DAY); if (st.day > 0) d.setHours(9, 0, 0, 0);
-    return { id: uid('t'), title: st.title, type: st.type, due: iso(d), contactId, done: false, agentId: c.agentId, runId, body: fill(st.body, c, agent), subject: st.subject };
+    return { id: uid('t'), title: st.title, type: st.type, due: iso(d), contactId, done: false, agentId: c.agentId, runId, body: fill(st.body, c, agent), subject: st.subject ? fill(st.subject, c, agent) : st.subject, ...(st.auto && st.type === 'Email' ? { auto: true } : {}) };
   });
   let out = mapC(s, contactId, (x) => ({ ...x, runs: [...(x.runs || []), { id: runId, planId, started: iso(start), status: 'running' }] }));
   out = { ...out, tasks: [...tasks, ...out.tasks] };
@@ -107,6 +107,11 @@ export function reducer(s, a) {
       }
       return out;
     }
+    case 'rec/merge': {
+      const list = s[a.kind] || [];
+      return { ...s, [a.kind]: list.some((e) => e.id === a.rec.id) ? list.map((e) => (e.id === a.rec.id ? a.rec : e)) : [...list, a.rec] };
+    }
+    case 'mail/settings': return { ...s, mailSettings: a.settings };
     case 'env/merge': {
       const list = s.envelopes || [];
       return { ...s, envelopes: list.some((e) => e.id === a.envelope.id) ? list.map((e) => (e.id === a.envelope.id ? a.envelope : e)) : [...list, a.envelope] };

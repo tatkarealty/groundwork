@@ -1,7 +1,9 @@
 // Sending email and texts from Groundwork, and receiving texts back.
-//  - /api/comm/*      (signed-in): status, send email, send text
+//  - /api/comm/*      (signed-in): status, connect a mailbox, send email (now or later), blasts, send text
 //  - /api/twilio/*    (Twilio only, signature checked): incoming texts, delivery status
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
+import { PROVIDERS, providerReady, getMailbox, putMailbox, publicMailbox, mailboxKey, authUrl, readState, finishOAuth, deliver, runOutbox, ATTACH_EACH, ATTACH_TOTAL, rid } from './mail-core.mjs';
+import { safeName } from './storage.mjs';
 import { makeAccess } from './access.mjs';
 import { reducer, act } from '../../src/store.js';
 import { fromRecords, diff } from '../../src/records.js';
@@ -44,36 +46,132 @@ function validSignature(token, url, params, given) {
 }
 
 /* ---------- signed-in: send ---------- */
+export const mailDir = (email) => 'mail/' + createHash('sha256').update(String(email).toLowerCase()).digest('hex').slice(0, 16) + '/';
+const BAD_EXT = /\.(exe|bat|cmd|com|scr|js|vbs|msi|jar|ps1|sh)$/i;
+
 export async function handleComm(req, ctx) {
-  const { me, db, mail, sms, json, readBody, authUsers = {}, mailDomains = [], fallbackFrom, origin } = ctx;
-  const route = new URL(req.url).pathname.replace(/^\/api\/comm\/?/, '').replace(/\/$/, '');
-  const myDomain = (me.email.split('@')[1] || '').toLowerCase();
-  const ownAddress = mailDomains.includes(myDomain);
+  const { me, db, mail, sms, json, readBody, authUsers = {}, mailDomains = [], origin, env = {}, kv, secret, storage } = ctx;
+  const url = new URL(req.url);
+  const route = url.pathname.replace(/^\/api\/comm\/?/, '').replace(/\/$/, '');
+  const ownAddress = mailDomains.includes((me.email.split('@')[1] || '').toLowerCase());
+  const mb = kv ? await getMailbox(kv, secret, me.email) : null;
+
   if (route === 'status' && req.method === 'GET') {
-    return json({ email: !!mail, emailFrom: mail ? (ownAddress ? `${me.name} <${me.email}>` : `${me.name} via Groundwork`) : null, text: !!sms, textNumber: sms?.number || null });
+    const providers = Object.keys(PROVIDERS).filter((p) => providerReady(env, p));
+    const canEmail = !!mb || !!mail;
+    return json({
+      email: canEmail, emailFrom: mb ? `${me.name} <${mb.address}>` : mail ? (ownAddress ? `${me.name} <${me.email}>` : `${me.name} via Groundwork`) : null,
+      mailbox: publicMailbox(mb), providers, text: !!sms, textNumber: sms?.number || null,
+    });
+  }
+  // Connecting a mailbox: send the browser to Microsoft / Google, then back here.
+  if (req.method === 'GET' && route.startsWith('connect/')) {
+    const p = route.split('/')[1];
+    if (!providerReady(env, p)) return json({ error: 'That mailbox type isn’t set up yet.' }, 400);
+    return new Response(null, { status: 302, headers: { Location: authUrl({ env, origin, secret, email: me.email, provider: p }), 'Cache-Control': 'no-store' } });
+  }
+  if (req.method === 'GET' && route.startsWith('callback/')) {
+    const p = route.split('/')[1];
+    const back = (q) => new Response(null, { status: 302, headers: { Location: `${origin}/#email-${q}`, 'Cache-Control': 'no-store' } });
+    const st = readState(secret, url.searchParams.get('state'));
+    if (!st || st.p !== p || st.e !== me.email.toLowerCase()) return back('error');
+    if (url.searchParams.get('error') || !url.searchParams.get('code')) return back('cancelled');
+    try {
+      const box = await finishOAuth({ env, origin, provider: p, code: url.searchParams.get('code'), owner: me.email, fetchImpl: ctx.fetchImpl || fetch });
+      await putMailbox(kv, secret, box);
+      return back('connected');
+    } catch (e) { console.error('oauth failed', e.message); return back('error'); }
   }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const { data } = await readBody(req);
+
+  if (route === 'disconnect') { if (kv) await kv.delete(mailboxKey(me.email)); return json({ ok: true }); }
+
+  // Attachments go to the sender's own folder first.
+  if (route === 'attach') {
+    if (!storage) return json({ error: 'File storage isn’t connected.' }, 503);
+    const name = str(data.fileName, 180);
+    if (!name || BAD_EXT.test(name)) return json({ error: 'That kind of file can’t be attached.' }, 400);
+    if (!(Number(data.size) > 0 && Number(data.size) <= ATTACH_EACH)) return json({ error: 'Attachments can be up to 3 MB each. For bigger files, share a link.' }, 400);
+    const path = mailDir(me.email) + rid('f') + '-' + safeName(name);
+    return json({ path, uploadUrl: await storage.uploadUrl(path) });
+  }
+
   const rows = await db.all();
   const access = makeAccess(me, rows, authUsers);
+  const settings = rows.find((r) => r.kind === 'settings' && r.id === 'mail')?.data || {};
+
+  if (route === 'mail-settings') {
+    if (me.role !== 'owner') return json({ error: 'Only the broker can change this.' }, 403);
+    const next = { ...settings, footerAddress: str(data.footerAddress, 300) };
+    await db.upsert([{ kind: 'settings', id: 'mail', data: next }], me.email);
+    return json({ settings: next });
+  }
+
+  if (route === 'cancel') {
+    const row = await db.get('outbox', String(data.id || ''));
+    if (!row) return json({ error: 'Not found.' }, 404);
+    if (me.role !== 'owner' && row.data.by.email.toLowerCase() !== me.email.toLowerCase()) return json({ error: 'Only the sender can cancel this.' }, 403);
+    if (row.data.status !== 'scheduled') return json({ error: 'It already went out.' }, 400);
+    const next = { ...row.data, status: 'canceled', canceledAt: iso(Date.now()) };
+    if (!(await db.replaceIf('outbox', row.data.id, next, row.updated_at, me.email))) return json({ error: 'It’s sending right now.' }, 409);
+    // Cancelling a blast cancels everything still waiting in it.
+    if (data.blast && row.data.blastId) for (const r of rows.filter((x) => x.kind === 'outbox' && x.data.blastId === row.data.blastId && x.data.status === 'scheduled' && x.id !== row.data.id)) { const cur = await db.get('outbox', r.id); if (cur?.data.status === 'scheduled') await db.replaceIf('outbox', r.id, { ...cur.data, status: 'canceled' }, cur.updated_at, me.email); }
+    return json({ outbox: next });
+  }
+
+  const checkFiles = (list) => {
+    const files = (Array.isArray(list) ? list : []).slice(0, 10).map((a) => ({ path: String(a.path || ''), name: str(a.name, 180), size: Number(a.size) || 0, type: str(a.type, 100) || 'application/octet-stream' }));
+    if (files.some((f) => !f.path.startsWith(mailDir(me.email)) || f.path.includes('..'))) throw Object.assign(new Error('Attach the file again.'), { status: 400 });
+    if (files.reduce((n, f) => n + f.size, 0) > ATTACH_TOTAL) throw Object.assign(new Error('Attachments can add up to 10 MB.'), { status: 400 });
+    return files;
+  };
+  const when = (v) => { const t = v ? new Date(v).getTime() : 0; if (v && !Number.isFinite(t)) throw Object.assign(new Error('Pick a valid time.'), { status: 400 }); return t > Date.now() + 60000 ? new Date(t).toISOString() : null; };
+
+  // One email to many people, personalized, with an unsubscribe link.
+  if (route === 'blast') {
+    if (!mb && !mail) return json({ error: 'Connect your mailbox in Email settings first.' }, 400);
+    const subject = str(data.subject, 200), body = str(data.body, 20000);
+    if (!subject || !body) return json({ error: 'Add a subject and a message.' }, 400);
+    const ids = [...new Set(Array.isArray(data.contactIds) ? data.contactIds.map(String) : [])].slice(0, 2000);
+    const opted = new Set(rows.filter((r) => r.kind === 'emailoptouts').map((r) => r.id));
+    const people = ids.map((id) => rows.find((r) => r.kind === 'contacts' && r.id === id)?.data).filter((c) => c && access.allowedContact(c.id) && c.stage !== 'Trash');
+    const list = people.map((c) => ({ c, to: (c.emails || []).map((e) => String(e.v).toLowerCase()).find((e) => !opted.has(e)) })).filter((x) => x.to);
+    if (!list.length) return json({ error: 'None of these people have an email address you can send to.' }, 400);
+    const sendAt = when(data.sendAt) || iso(Date.now());
+    const blast = { id: rid('bl'), subject, body, attachments: checkFiles(data.attachments), by: { email: me.email, name: me.name }, createdAt: iso(Date.now()), sendAt, count: list.length, skipped: people.length - list.length, stats: {} };
+    const out = list.map(({ c, to }) => ({ kind: 'outbox', id: rid('ob'), data: null, c, to }));
+    for (const o of out) o.data = { id: o.id, blastId: blast.id, contactId: o.c.id, to: o.to, by: blast.by, sendAt, status: 'scheduled', createdAt: blast.createdAt };
+    await db.upsert([{ kind: 'blasts', id: blast.id, data: blast }, ...out.map((o) => ({ kind: 'outbox', id: o.id, data: o.data }))], me.email);
+    let started = null;
+    if (sendAt <= iso(Date.now() + 1000)) started = await runOutbox({ ...ctx, mailDomains, fallbackFrom: ctx.fallbackFrom }, { limit: 12 }).catch((e) => { console.error(e); return null; });
+    return json({ blast, queued: list.length, skipped: people.length - list.length, started });
+  }
+
   const contact = rows.find((r) => r.kind === 'contacts' && r.id === data.contactId)?.data;
   if (!contact || !access.allowedContact(contact.id)) return json({ error: 'Person not found.' }, 404);
   const by = access.myId;
 
   if (route === 'email') {
-    if (!mail) return json({ error: 'Email isn’t set up yet.' }, 503);
+    if (!mb && !mail) return json({ error: 'Connect your mailbox in Email settings first.' }, 400);
     const to = str(data.to, 200).toLowerCase();
     if (!(contact.emails || []).some((e) => String(e.v).toLowerCase() === to)) return json({ error: 'Pick one of this person’s email addresses.' }, 400);
     const subject = str(data.subject, 200), body = str(data.body, 20000);
     if (!subject) return json({ error: 'Add a subject.' }, 400);
     if (!body) return json({ error: 'Write a message.' }, 400);
-    // Agents on a verified domain send as themselves; anyone else sends "via Groundwork" with replies to them.
-    const from = ownAddress ? `${me.name} <${me.email}>` : fallbackFrom.replace(/^[^<]*</, `${me.name} via Groundwork <`);
-    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14.5px;line-height:1.5;color:#1d232a">${esc(body).replace(/\n/g, '<br>')}</div>`;
-    const ok = await mail.send({ from, to, subject, html, text: body, replyTo: me.email, bcc: data.copyMe ? me.email : undefined });
-    if (!ok) return json({ error: 'The email didn’t send. Try again in a minute.' }, 502);
-    const activity = act(contact.id, 'email', body, { dir: 'out', subject, by, to, sent: true });
-    await db.upsert([{ kind: 'activities', id: activity.id, data: activity }], me.email);
+    const attachments = checkFiles(data.attachments);
+    const sendAt = when(data.sendAt);
+    if (sendAt) {
+      const o = { id: rid('ob'), contactId: contact.id, to, subject, body, attachments, bcc: data.copyMe ? me.email : undefined, by: { email: me.email, name: me.name }, sendAt, status: 'scheduled', createdAt: iso(Date.now()) };
+      await db.upsert([{ kind: 'outbox', id: o.id, data: o }], me.email);
+      return json({ outbox: o });
+    }
+    const before = fromRecords(rows);
+    let s = { ...before, me: by || before.users[0]?.id, sample: false, mailSettings: settings };
+    const activity = await deliver({ ...ctx, mailDomains }, { me: { email: me.email, name: me.name }, contact, to, subject, body, attachments, bcc: data.copyMe ? me.email : undefined, s });
+    s = reducer(s, { type: 'activity/add', activity });
+    const d = diff(before, s);
+    if (d.upserts.length) await db.upsert(d.upserts, me.email);
     return json({ activity });
   }
 

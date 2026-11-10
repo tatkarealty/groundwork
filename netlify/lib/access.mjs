@@ -44,7 +44,11 @@ export function makeAccess(user, rows, authUsers = {}) {
       case 'docs': return allowedTx(d.txId);
       // Signing requests follow their transaction, else their client, else whoever sent them.
       case 'envelopes': return (d.txId && allowedTx(d.txId)) || (d.contactId && allowedContact(d.contactId)) || covered.has(low(d.createdBy?.email));
-      default: return true; // users, plans, templates, lists, settings
+      // Scheduled emails follow their person; blasts and their stats follow the sender.
+      case 'outbox': return d.contactId ? allowedContact(d.contactId) : covered.has(low(d.by?.email));
+      case 'blasts': return covered.has(low(d.by?.email));
+      case 'emailstats': return true; // open/click counts only, keyed by an unguessable id
+      default: return true; // users, plans, templates, lists, settings, emailoptouts
     }
   }
 

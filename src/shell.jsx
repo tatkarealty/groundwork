@@ -13,6 +13,7 @@ import { Transactions, TxPage, TxModal } from './tx.jsx';
 import { SendForSignature } from './sendflow.jsx';
 import { Signatures as SignaturesPage, sigCount } from './signatures.jsx';
 import { Reporting } from './reports.jsx';
+import { EmailSettings, BlastModal } from './email.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
 import { AccountMenu, PasswordModal, useAccount } from './account.jsx';
@@ -58,6 +59,7 @@ export function App() {
   else if (base === 'signatures') screen = <SignaturesPage tab={arg} />;
   else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
+  else if (base === 'email') screen = <EmailSettings arg={arg} />;
   else if (base === 'admin') screen = isAdmin ? <Admin tab={arg} /> : <NoAccess />;
   else if (base === 'commercial') screen = <Commercial />;
   else screen = <People />;
@@ -132,6 +134,7 @@ export function App() {
       {modal?.kind === 'appt' && <ApptModal appt={modal.appt} contactId={modal.contactId} date={modal.date} onClose={() => setModal(null)} />}
       {modal?.kind === 'password' && <PasswordModal onClose={() => setModal(null)} />}
       {modal?.kind === 'call' && <CallMode ids={modal.ids} onClose={() => setModal(null)} />}
+      {modal?.kind === 'blast' && <BlastModal ids={modal.ids} onClose={() => setModal(null)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </Ctx.Provider>
   );

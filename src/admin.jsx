@@ -2,10 +2,11 @@ import { useApp, go } from './ctx.js';
 import { Icon } from './ui.jsx';
 import { Logins } from './account.jsx';
 import { ApiKeys } from './apikeys.jsx';
+import { EmailAdmin } from './email.jsx';
 import { STAGES, SOURCES, TASK_TYPES, PIPELINES, TIMEFRAMES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
-const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
+const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['email', 'Email'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
 
 export function Admin({ tab }) {
   const { account } = useApp();
@@ -21,6 +22,7 @@ export function Admin({ tab }) {
         {t === 'flow' && <LeadFlow />}
         {t === 'api' && <ApiKeys />}
         {t === 'templates' && <Templates />}
+        {t === 'email' && <EmailAdmin />}
         {t === 'team' && <Team />}
         {t === 'stages' && <Stages />}
         {t === 'import' && <ImportExport />}
@@ -53,7 +55,7 @@ function Plans() {
           <div className="panel-h wrap"><input id="plan-name" className="input title-input" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-label="Plan name" /></div>
           <div className="pad col" style={{ gap: 12 }}>
             <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={draft.pauseOnReply} onChange={(e) => setDraft({ ...draft, pauseOnReply: e.target.checked })} />Pause the plan when the person replies by text or email</label>
-            <div className="dim" style={{ fontSize: 12.5 }}>Each step becomes a task on its day. Email and text steps carry the message so you can send it in one click. Merge fields: {'{first_name}'} {'{last_name}'} {'{agent_name}'} {'{agent_first}'}</div>
+            <div className="dim" style={{ fontSize: 12.5 }}>Each step becomes a task on its day. Email and text steps carry the message so you can send it in one click — or tick “Send automatically” on an email step and it sends itself. Merge fields: {'{first_name}'} {'{last_name}'} {'{agent_name}'} {'{agent_first}'}</div>
             {draft.steps.map((st, i) => (
               <div className="step" key={i}>
                 <div className="step-h">
@@ -62,7 +64,9 @@ function Plans() {
                   <input className="input grow" value={st.title} onChange={(e) => setStep(i, 'title', e.target.value)} placeholder="Task title" aria-label="Task title" />
                   <button className="icon-btn" onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })} aria-label="Remove step"><Icon name="trash" size={14} /></button>
                 </div>
+                {st.type === 'Email' && <input className="input" value={st.subject || ''} onChange={(e) => setStep(i, 'subject', e.target.value)} placeholder="Subject" aria-label="Subject" />}
                 {(st.type === 'Text' || st.type === 'Email') && <textarea className="input" value={st.body} onChange={(e) => setStep(i, 'body', e.target.value)} placeholder="Message" aria-label="Message" />}
+                {st.type === 'Email' && <label className="row step-auto" style={{ gap: 8 }}><input type="checkbox" checked={!!st.auto} onChange={(e) => setStep(i, 'auto', e.target.checked)} /><span><b>Send automatically</b> <span className="dim">— goes out from the agent’s email on its day at 9 AM, with an unsubscribe link. Stops if the plan pauses.</span></span></label>}
               </div>
             ))}
             <div><button className="btn sm" onClick={() => setDraft({ ...draft, steps: [...draft.steps, { day: (draft.steps.at(-1)?.day || 0) + 2, type: 'Call', title: 'Follow-up call', body: '' }] })}><Icon name="plus" size={14} />Add step</button></div>

@@ -6,6 +6,7 @@ import { GROUPS, addressField, InlineField, FieldRows, filledCount } from './det
 import { txProgress } from './tx.jsx';
 import { useComm, sendComm, TEXT_STATUS, optedOut } from './comm.js';
 import { TX_TYPES } from './txdata.js';
+import { Attachments } from './email.jsx';
 
 const { useState, useEffect } = React;
 
@@ -257,6 +258,9 @@ function Timeline({ c, agent }) {
   const [mode, setMode] = useState('note');
   const [to, setTo] = useState('');
   const [copyMe, setCopyMe] = useState(false);
+  const [files, setFiles] = useState([]);
+  const [later, setLater] = useState(null);
+  const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState(false);
   const [body, setBody] = useState('');
   const [subject, setSubject] = useState('');
@@ -273,14 +277,18 @@ function Timeline({ c, agent }) {
   const canSend = !inbound && (mode === 'email' ? comm?.email : mode === 'text' ? comm?.text : false) && addrs.length > 0;
   const dest = addrs.includes(to) ? to : addrs[0] || '';
   const blocked = mode === 'text' && canSend && optedOut(s, dest);
+  const unsubscribed = (c.emails || []).some((e) => (s.emailoptouts || []).some((o) => o.id === String(e.v).toLowerCase()));
+  const stats = new Map((s.emailstats || []).map((x) => [x.id, x]));
+  const scheduled = (s.outbox || []).filter((o) => o.contactId === c.id && o.status === 'scheduled' && !o.blastId).sort((a, b) => a.sendAt.localeCompare(b.sendAt));
+  const cancelOut = async (o) => { try { const r = await fetch('/api/comm/cancel', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: o.id }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error); dispatch({ type: 'rec/merge', kind: 'outbox', rec: d.outbox }); toast('Scheduled email cancelled'); } catch (e) { toast(e.message || 'Couldn’t cancel'); } };
   const send = async () => {
     if (!body.trim() || (mode === 'email' && !subject.trim()) || blocked) return;
     setSending(true);
     try {
-      const activity = await sendComm(mode, { contactId: c.id, to: dest, body: body.trim(), subject: subject.trim(), copyMe });
-      dispatch({ type: 'activity/add', activity });
-      toast(mode === 'text' ? 'Text sent' : 'Email sent');
-      setBody(''); setSubject('');
+      const res = await sendComm(mode, { contactId: c.id, to: dest, body: body.trim(), subject: subject.trim(), copyMe, ...(mode === 'email' ? { attachments: files, sendAt: later || undefined } : {}) });
+      if (res.outbox) { dispatch({ type: 'rec/merge', kind: 'outbox', rec: res.outbox }); toast('Scheduled for ' + stamp(res.outbox.sendAt)); }
+      else { dispatch({ type: 'activity/add', activity: res }); toast(mode === 'text' ? 'Text sent' : 'Email sent'); }
+      setBody(''); setSubject(''); setFiles([]); setLater(null);
     } catch (e) { toast(e.message); }
     setSending(false);
   };
@@ -323,9 +331,23 @@ function Timeline({ c, agent }) {
           {mode === 'email' && <input id="em-subject" className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
           <textarea id="composer-body" className="input" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) log(); }}
             placeholder={{ note: 'Add notes about ' + (c.first || 'this person') + '…', call: 'What did you talk about?', text: `Text to ${c.first}…`, email: `Email to ${c.first}…` }[mode]} />
+          {mode === 'email' && canSend && (
+            <div className="row em-extras" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <Attachments files={files} setFiles={setFiles} compact />
+              <span className="grow" />
+              {later ? <span className="pill blue sched-pill"><Icon name="clock" size={12} />Sends {stamp(later)}<button className="icon-btn xs" aria-label="Send now instead" onClick={() => setLater(null)}><Icon name="x" size={11} /></button></span>
+                : picking ? <input className="input sm auto" type="datetime-local" id="send-later-at" autoFocus onChange={(e) => { if (e.target.value) { setLater(new Date(e.target.value).toISOString()); setPicking(false); } }} onBlur={() => setPicking(false)} />
+                : <Menu label="Send later" icon="clock" items={[
+                  { label: 'Tomorrow at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
+                  { label: 'Monday at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
+                  { label: 'Pick a date & time…', onClick: () => setPicking(true) },
+                ]} />}
+            </div>
+          )}
+          {mode === 'email' && unsubscribed && <div className="dim" style={{ fontSize: 12.5 }}><Icon name="info" size={12} /> {c.first || 'This person'} unsubscribed from marketing emails (blasts and automated plan emails). One-to-one emails still go through.</div>}
           <div className="row">
             <span className="dim grow" style={{ fontSize: 12 }}>{(mode === 'text' || mode === 'email') && !canSend && !inbound ? (!addrs.length ? `No ${mode === 'text' ? 'phone number' : 'email'} on file — this logs the message only.` : account && comm && !comm[mode] ? `${mode === 'text' ? 'Texting' : 'Email'} isn’t set up yet — this logs the message only.` : 'Logs the message here.') : canSend ? '⌘/Ctrl + Enter to send' : '⌘/Ctrl + Enter to save'}</span>
-            <button className="btn primary" id="composer-go" disabled={!ok || sending || blocked || (canSend && mode === 'email' && !subject.trim())} onClick={log}>{canSend ? (sending ? 'Sending…' : mode === 'text' ? 'Send Text' : 'Send Email') : { note: 'Create Note', call: 'Log Call', text: inbound ? 'Log received text' : 'Log Text', email: inbound ? 'Log received email' : 'Log Email' }[mode]}</button>
+            <button className="btn primary" id="composer-go" disabled={!ok || sending || blocked || (canSend && mode === 'email' && !subject.trim())} onClick={log}>{canSend ? (sending ? (later ? 'Scheduling…' : 'Sending…') : mode === 'text' ? 'Send Text' : later ? 'Schedule Email' : 'Send Email') : { note: 'Create Note', call: 'Log Call', text: inbound ? 'Log received text' : 'Log Text', email: inbound ? 'Log received email' : 'Log Email' }[mode]}</button>
           </div>
         </div>
       </div>
@@ -338,6 +360,16 @@ function Timeline({ c, agent }) {
           ))}
         </div>
         <div className="timeline">
+          {scheduled.map((o) => (
+            <div className="tl scheduled" key={o.id}>
+              <span className="tl-ic email"><Icon name="clock" size={14} /></span>
+              <div style={{ minWidth: 0 }}>
+                <div className="tl-meta"><b>Scheduled email</b><span>sends {stamp(o.sendAt)}</span><span className="grow" /><button className="btn xs ghost" onClick={() => cancelOut(o)}>Cancel</button></div>
+                <div className="tl-subj">{o.subject}</div>
+                <div className="tl-body">{o.body}</div>
+              </div>
+            </div>
+          ))}
           {acts.map((a) => (
             <div className={'tl' + (a.dir === 'in' ? ' inbound' : '')} key={a.id}>
               <span className={'tl-ic ' + a.type}><Icon name={(TL[a.type] || TL.note)[0]} size={14} /></span>
@@ -348,12 +380,17 @@ function Timeline({ c, agent }) {
                   {a.dir === 'in' && <span className="pill blue xs">Received</span>}
                   {a.type === 'text' && a.sent && a.status && <span className={'pill xs ' + (['failed', 'undelivered'].includes(a.status) ? 'bad' : a.status === 'delivered' ? 'good' : '')} title={a.error || ''}>{TEXT_STATUS[a.status] || a.status}{a.error ? ' · ' + a.error : ''}</span>}
                   {a.type === 'email' && a.sent && <span className="pill xs good">Sent</span>}
+                  {a.type === 'email' && a.synced && <span className="pill xs" title="Picked up from the connected mailbox">{a.synced === 'google' ? 'Gmail' : 'Outlook'}</span>}
+                  {a.type === 'email' && a.trackId && (() => { const st = stats.get(a.trackId); if (!st?.opens) return <span className="pill xs dim" title="Not opened yet (or their email app blocks images)">Not opened</span>; return <span className="pill xs blue" title={`First opened ${stamp(st.firstOpen)}${st.lastOpen ? ', last ' + stamp(st.lastOpen) : ''}`}>Opened{st.opens > 1 ? ' ' + st.opens + '×' : ''}{st.clicks?.length ? ' · clicked' : ''}</span>; })()}
+                  {a.blastId && <span className="pill xs">Blast</span>}
+                  {a.runId && a.type === 'email' && a.sent && <span className="pill xs">Automated</span>}
                   {a.outcome && <span className={'pill xs ' + (a.outcome === 'Talked' ? 'good' : a.outcome === 'Bad Number' ? 'bad' : '')}>{a.outcome}</span>}
                   <span className="grow" />
                   <span>{stamp(a.at)}</span>
                 </div>
                 {a.subject && <div className="tl-subj">{a.subject}</div>}
                 <div className={'tl-body' + (a.type === 'note' ? ' note-body' : '')}>{a.body}</div>
+                {a.attachments?.length > 0 && <div className="tl-att">{a.attachments.map((f, i) => <span key={i} className="att"><Icon name="note" size={12} />{f.name}</span>)}</div>}
               </div>
             </div>
           ))}

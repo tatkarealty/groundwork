@@ -23,7 +23,7 @@ export function migrateState(s) {
   return changed ? { ...s, contacts, deals } : s;
 }
 
-export const COLS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'transactions', 'docs', 'envelopes', 'optouts'];
+export const COLS = ['contacts', 'deals', 'tasks', 'appts', 'activities', 'plans', 'templates', 'lists', 'users', 'transactions', 'docs', 'envelopes', 'optouts', 'outbox', 'blasts', 'emailstats', 'emailoptouts'];
 
 export function toRecords(s) {
   const out = [];
@@ -35,7 +35,7 @@ export function fromRecords(rows) {
   const out = { leadFlow: [] };
   for (const k of COLS) out[k] = [];
   for (const r of rows) {
-    if (r.kind === 'settings') { if (r.id === 'leadFlow') out.leadFlow = r.data.rules || []; }
+    if (r.kind === 'settings') { if (r.id === 'leadFlow') out.leadFlow = r.data.rules || []; else if (r.id === 'mail') out.mailSettings = r.data; }
     else if (out[r.kind]) out[r.kind].push(r.data);
   }
   out.contacts.sort((a, b) => (b.created || '').localeCompare(a.created || ''));

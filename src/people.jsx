@@ -84,6 +84,7 @@ export function People() {
           <span className="count">{sel.length ? `${sel.length} selected` : `${rows.length} ${rows.length === 1 ? 'person' : 'people'}`}</span>
           <div className="icon-group" role="toolbar" aria-label="Actions for selected people">
             <button className="tool" title="Start calling" aria-label="Start calling" disabled={!rows.length} onClick={() => open({ kind: 'call', ids: sel.length ? sel : rows.map((r) => r.id) })}><Icon name="phone" size={15} /></button>
+            <button className="tool" title="Email blast" aria-label="Email blast" id="tool-blast" disabled={!rows.length} onClick={() => open({ kind: 'blast', ids: sel.length ? sel : rows.map((r) => r.id) })}><Icon name="mail" size={15} /></button>
             <Menu className="tool" icon="user" label="" title="Assign" disabled={!target.length} items={s.users.map((u) => ({ label: 'Assign to ' + u.name, onClick: () => bulk({ agentId: u.id }, `Assigned to ${u.name}`) }))} />
             <Menu className="tool" icon="stage" label="" title="Change stage" disabled={!target.length} items={STAGES.map((st) => ({ label: st, onClick: () => bulk({ stage: st }, `Moved to ${st}`) }))} />
             <Menu className="tool" icon="plan" label="" title="Start action plan" disabled={!target.length} items={s.plans.map((p) => ({ label: p.name, onClick: () => bulk({ planId: p.id }, `Started “${p.name}”`) }))} />
