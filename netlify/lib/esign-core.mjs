@@ -467,7 +467,7 @@ export async function handleSign(req, ctx, token, action) {
       else if (f.type === 'text') { const x = str(v, 300); if (f.required && !x) throw new Fail(400, 'Fill in every required field.'); if (x) values[f.id] = x; }
       else if ((f.type === 'signature' || f.type === 'initials') && v !== true) throw new Fail(400, 'Sign every signature and initials field.');
     }
-    const dir = `${env0.txId}/esign/${env0.id}/${s0.id}-${randomBytes(4).toString('hex')}`;
+    const dir = `${env0.txId ? env0.txId + "/esign" : "esign"}/${env0.id}/${s0.id}-${randomBytes(4).toString("hex")}`;
     const sigPath = sig ? await storage.put(dir + '-signature.png', sig, 'image/png') : null;
     const initPath = init ? await storage.put(dir + '-initials.png', init, 'image/png') : null;
     const env = await mutate(db, 'envelopes', env0.id, 'signer', (e) => {
