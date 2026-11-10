@@ -10,8 +10,8 @@ import { Inbox } from './inbox.jsx';
 import { Tasks, Calendar } from './tasks.jsx';
 import { Deals } from './deals.jsx';
 import { Transactions, TxPage, TxModal } from './tx.jsx';
-import { SendForSignature } from './esign.jsx';
-import { Signatures as SignaturesPage, NewSignRequest, SIG_TABS } from './signatures.jsx';
+import { SendForSignature } from './sendflow.jsx';
+import { Signatures as SignaturesPage, sigCount } from './signatures.jsx';
 import { Reporting } from './reports.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
@@ -64,12 +64,13 @@ export function App() {
 
   // Three workspaces share one top bar: the CRM, Transactions and Signatures.
   const space = base === 'transactions' || base === 'tx' ? 'tx' : base === 'signatures' ? 'sign' : 'crm';
-  const navKey = base === 'person' ? 'people' : base === 'tx' ? 'transactions-open' : base === 'transactions' ? 'transactions-' + (arg === 'review' || arg === 'closed' ? arg : 'open') : base === 'signatures' ? 'signatures-' + (SIG_TABS.some((t) => t[0] === arg) ? arg : 'waiting') : base;
+  const navKey = base === 'person' ? 'people' : base === 'tx' ? 'transactions-open' : base === 'transactions' ? 'transactions-' + (arg === 'review' || arg === 'closed' ? arg : 'open') : base === 'signatures' ? (arg ? 'signatures-manage' : 'signatures') : base;
   rememberRoute(space);
   const unread = s.contacts.filter((c) => c.unread).length;
   const reviewCount = canReview(account) ? reviewQueue(s, account, sync.meta?.external).length : (s.docs || []).filter((d) => d.status === 'rejected').length;
   const dueCount = s.tasks.filter((t) => !t.done && t.agentId === s.me && dayDiff(t.due) <= 0).length;
-  const toFile = (s.envelopes || []).filter((e) => e.status === 'completed' && !e.docId).length;
+  const toFile = sigCount(s, account, 'tofile');
+  const sigAction = sigCount(s, account, 'action');
   const N = ({ id, label, icon, badge }) => (
     <a href={'#' + id} className={navKey === id ? 'on' : ''}><Icon name={icon} />{label}{badge ? <span className="badge">{badge}</span> : null}</a>
   );
@@ -77,7 +78,7 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       <header className="top">
-        <AppSwitcher space={space} badges={{ tx: reviewCount, sign: toFile }} />
+        <AppSwitcher space={space} badges={{ tx: reviewCount, sign: sigAction + toFile }} />
         {space === 'crm' && (
           <div className="side-switch" role="tablist" aria-label="Section">
             {canRes && <a href="#people" className={navKey !== 'commercial' ? 'on' : ''}>Residential</a>}
@@ -100,7 +101,10 @@ export function App() {
             {canReview(account) ? <N id="transactions-review" label="Review queue" icon="check" badge={reviewCount} /> : null}
             <N id="transactions-closed" label="Closed & cancelled" icon="list" />
           </>}
-          {space === 'sign' && SIG_TABS.map(([k, label, f]) => <N key={k} id={'signatures-' + k} label={label} icon={{ waiting: 'clock', tofile: 'folder', completed: 'check', closed: 'x', all: 'list' }[k]} badge={k === 'tofile' ? toFile : k === 'waiting' ? (s.envelopes || []).filter(f).length : 0} />)}
+          {space === 'sign' && <>
+            <N id="signatures" label="Overview" icon="home" />
+            <a href={'#signatures-' + (sigAction ? 'action' : lastFolder())} className={navKey === 'signatures-manage' ? 'on' : ''} id="nav-manage"><Icon name="list" />Manage{sigAction + toFile ? <span className="badge">{sigAction + toFile}</span> : null}</a>
+          </>}
         </nav>
         <div className="top-end">
           <SaveStatus sync={sync} />
@@ -117,15 +121,11 @@ export function App() {
         {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}
       </main>
       {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
-      {modal?.kind === 'esign' && (() => {
+      {(modal?.kind === 'esign' || modal?.kind === 'esign-new') && (() => {
         const from = modal.envId ? (s.envelopes || []).find((x) => x.id === modal.envId) : null;
-        const t = (s.transactions || []).find((x) => x.id === (modal.txId || from?.txId));
-        const d = (s.docs || []).find((x) => x.id === (modal.docId || from?.docId));
-        if (t && d && (modal.docId || from?.docId)) return <SendForSignature tx={t} doc={d} from={from} onClose={() => setModal(null)} />;
-        if (modal.draft || from) return <SendForSignature tx={t} draft={modal.draft} from={from} contactId={modal.contactId} fileTo={modal.fileTo} onClose={() => setModal(null)} />;
-        return null;
+        if (modal.envId && !from) return null;
+        return <SendForSignature txId={modal.txId} docId={modal.docId} draft={modal.draft} from={from} contactId={modal.contactId} fileTo={modal.fileTo} onClose={() => setModal(null)} />;
       })()}
-      {modal?.kind === 'esign-new' && <NewSignRequest txId={modal.txId} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'tx' && <TxModal deal={modal.deal} contactId={modal.contactId} onClose={() => setModal(null)} />}
       {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
       {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}
@@ -145,10 +145,11 @@ function rememberRoute(space) {
   lastRoute[space] = h;
   try { sessionStorage.setItem('gw-last-route', JSON.stringify(lastRoute)); } catch { /* private mode */ }
 }
+const lastFolder = () => { try { return sessionStorage.getItem('gw-sig-folder') || 'all'; } catch { return 'all'; } };
 const SPACES = [
   { key: 'crm', label: 'CRM', icon: 'people', home: 'dashboard', desc: 'People, inbox, tasks, deals and reporting' },
   { key: 'tx', label: 'Transactions', icon: 'folder', home: 'transactions-open', desc: 'Transaction files, checklists and broker review' },
-  { key: 'sign', label: 'Signings', icon: 'edit', home: 'signatures-waiting', desc: 'Send PDFs for e-signature and track them' },
+  { key: 'sign', label: 'Signings', icon: 'edit', home: 'signatures', desc: 'Send PDFs for e-signature and track them' },
 ];
 function AppSwitcher({ space, badges }) {
   const [open, setOpen] = useState(false);

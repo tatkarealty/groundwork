@@ -46,14 +46,16 @@ SkySlope-style transaction files live under **Transactions** in the top nav.
 
 Groundwork has its own e-signing, built in (no DocuSign account needed).
 
-- **Send:** on any PDF in a transaction checklist, click **Send for signature**. Add signers (client, parties and you are suggested), pick a field type (signature, initials, date signed, full name, text, checkbox) and click where it goes. Drag to move, drag the corner to resize.
-- **Sign:** each signer gets a private link (`/sign/<token>`, no account needed). They agree to the electronic-records disclosure, adopt a typed or drawn signature, fill their fields and click Finish. Works on phones.
+- **Signings workspace** (Groundwork logo → Signings): an **Overview** (drop a PDF to start, counts for Action required / Waiting for others / Needs filing / Completed, recent activity), **Manage** (folders + a table with one-click Sign / Remind / File / Download), and a detail page per request (recipients with Sent → Opened → Signed, document, message, full history).
+- **Send** (a 4-step wizard): 1 Documents (upload, or pick a PDF from a transaction file; client; where to file the signed copy) → 2 Recipients (needs to sign / receives a copy, optional **signing order**) → 3 Fields (drag fields per recipient; page thumbnails; copy/paste, duplicate, every page; replace document) → 4 Review & send (email subject + message).
+- **Signing order:** signers with a later order number are `queued`; they can't open the document to sign and get emailed automatically when everyone before them has signed. Copy recipients get the signed PDF when it's complete.
+- **Sign:** each signer gets a private link (`/sign/<token>`, no account needed). They check the electronic-records box on a banner over the document, then a yellow Start/Next tab walks them field to field; they adopt a signature (four styles or drawn) and click Finish. Works on phones.
 - **Links:** tokens are HMAC-signed per signer. "Link" in the Signatures panel copies a signer's link again; issuing a new link kills the old one. Voiding kills every link.
 - **Finished copy:** when the last person signs, the server stamps every field onto the original PDF, adds an envelope ID footer to each page and appends a **Certificate of Completion** (each signer's email, IP, device, and when they opened, agreed and signed, plus the full event history). It's saved as a new version of the same checklist item and goes into the broker review queue.
 - **Tamper evidence:** the SHA-256 of the original and the finished file are stored with the envelope. **Verify signed PDF** on the Transactions page checks any file against them.
 - **Email (optional):** set `RESEND_API_KEY` and `ESIGN_FROM` (e.g. `Groundwork <sign@groundhq.app>`, on a domain verified in Resend) and Groundwork emails invitations, reminders and completed copies. Without them, copy each link and send it yourself.
-- **Limits:** PDFs only; locked/password-protected PDFs and rotated pages need to be printed to a new PDF first. Signers sign in any order.
-- Code: `netlify/lib/esign-core.mjs` (rules), `netlify/lib/esign-pdf.mjs` (stamping + certificate), `src/esign.jsx` (sender), `src/sign/` (signer page, bundled into `netlify/lib/sign-page.gen.mjs` by `build.mjs`).
+- **Limits:** PDFs only; locked/password-protected PDFs and rotated pages need to be printed to a new PDF first. Signers sign in any order unless signing order is on.
+- Code: `netlify/lib/esign-core.mjs` (rules), `netlify/lib/esign-pdf.mjs` (stamping + certificate), `src/sendflow.jsx` (send wizard), `src/signatures.jsx` (Signings workspace), `src/esign.jsx` (shared bits), `src/sign/` (signer page, bundled into `netlify/lib/sign-page.gen.mjs` by `build.mjs`).
 
 ## Teams and roles
 

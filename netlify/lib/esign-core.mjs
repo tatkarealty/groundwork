@@ -57,7 +57,17 @@ export const draftDir = (email) => 'esign/drafts/' + createHash('sha256').update
 /* ---------- emails ---------- */
 async function sendInvite(mail, env, s, url) {
   const c = { heading: `${env.createdBy.name || 'Your agent'} sent you a document to sign`, lines: [`Document: ${env.name}`, ...(env.message ? [env.message] : []), 'Click below to review and sign. It only takes a minute and works on your phone.'], button: 'Review and sign', url, footer: `This link is just for you (${s.email}) — please don't forward it. Questions? Reply to this email to reach ${env.createdBy.name || 'your agent'}.` };
-  return mail.send({ to: s.email, subject: `Please sign: ${env.name}`, html: emailHtml(c), text: emailText(c), replyTo: env.createdBy.email });
+  return mail.send({ to: s.email, subject: env.subject || `Please sign: ${env.name}`, html: emailHtml(c), text: emailText(c), replyTo: env.createdBy.email });
+}
+// Signing order: signers go in groups by their order number; only the lowest unsigned group can sign.
+export const turnOf = (env) => Math.min(...env.signers.filter((s) => s.status !== 'signed').map((s) => s.order || 1));
+// Moves the next group up once everyone before them has signed. Returns the signers who were just released.
+function release(e) {
+  if (e.status !== 'sent' || e.signers.every((s) => s.status === 'signed')) return [];
+  const t = turnOf(e);
+  const out = [];
+  for (const s of e.signers) if (s.status === 'queued' && (s.order || 1) <= t) { s.status = 'sent'; s.sentAt = nowIso(); out.push(s.id); }
+  return out;
 }
 // Email attachments: Resend allows 40 MB per email after encoding, so attach files up to 25 MB.
 const ATTACH_MAX = 25 * 1024 * 1024;
@@ -68,7 +78,7 @@ async function sendCompleted(mail, env, to, url, isSender, pdf) {
   const attached = pdf && pdf.length <= ATTACH_MAX;
   const c = {
     heading: 'Everyone has signed',
-    lines: [`${env.name} is complete.`, attached ? 'The signed copy is attached to this email, including the Certificate of Completion.' : '', isSender ? 'It has also been added to the transaction file and is waiting on broker review.' : 'Keep it for your records. You can also download it any time with the button below.'].filter(Boolean),
+    lines: [`${env.name} is complete.`, attached ? 'The signed copy is attached to this email, including the Certificate of Completion.' : '', isSender ? 'It has also been added to the transaction file and is waiting on broker review.' : url ? 'Keep it for your records. You can also download it any time with the button below.' : attached ? 'You’re receiving a copy for your records.' : `The file is too large to attach. Reply to this email to ask ${env.createdBy.name || 'the sender'} for a copy.`].filter(Boolean),
     button: isSender ? 'Open in Groundwork' : 'Download signed copy', url,
     footer: 'The Certificate of Completion shows when and how each person signed.',
   };
@@ -147,7 +157,9 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
     }
     if (mail) {
       for (const s of done.signers) await sendCompleted(mail, done, s.email, `${origin}/sign/api/${signerToken(secret, done, s)}/download`, false, out).catch(() => {});
-      await sendCompleted(mail, done, done.createdBy.email, done.txId ? `${origin}/#tx-${done.txId}` : `${origin}/#signatures`, true, out).catch(() => {});
+      // People who only receive a copy get the signed PDF attached (no download link; it's their copy).
+      for (const c of done.ccs || []) await sendCompleted(mail, done, c.email, null, false, out).catch(() => {});
+      await sendCompleted(mail, done, done.createdBy.email, done.txId ? `${origin}/#tx-${done.txId}` : `${origin}/#signatures-${done.id}`, true, out).catch(() => {});
     }
     return done;
   } catch (e) {
@@ -233,14 +245,22 @@ export async function handleEsign(req, ctx) {
     if (!list.length) throw new Fail(400, 'Add at least one signer.');
     if (list.length > MAX_SIGNERS) throw new Fail(400, `Up to ${MAX_SIGNERS} signers per request.`);
     const idMap = new Map();
+    const ordered = data.ordered === true;
     const signers = list.map((x) => {
-      const s = { id: rid('s', 4), name: str(x.name, 120), email: str(x.email, 200).toLowerCase(), role: str(x.role, 60), nonce: randomBytes(16).toString('hex'), status: 'sent' };
+      const order = ordered ? Math.min(Math.max(parseInt(x.order, 10) || 1, 1), MAX_SIGNERS) : 1;
+      const s = { id: rid('s', 4), name: str(x.name, 120), email: str(x.email, 200).toLowerCase(), role: str(x.role, 60), order, nonce: randomBytes(16).toString('hex'), status: 'sent' };
       if (!s.name) throw new Fail(400, 'Every signer needs a name.');
       if (!EMAIL.test(s.email)) throw new Fail(400, `Check the email for ${s.name}.`);
       idMap.set(String(x.id), s.id);
       return s;
     });
     if (new Set(signers.map((s) => s.email)).size !== signers.length) throw new Fail(400, 'Each signer needs their own email address.');
+    // Later groups wait until everyone before them has signed.
+    const first = Math.min(...signers.map((s) => s.order));
+    for (const s of signers) if (s.order > first) s.status = 'queued';
+    // People who get a copy of the signed document but don't sign.
+    const ccs = (Array.isArray(data.ccs) ? data.ccs : []).slice(0, MAX_SIGNERS).map((x) => ({ name: str(x.name, 120), email: str(x.email, 200).toLowerCase() })).filter((x) => x.email);
+    for (const c of ccs) if (!EMAIL.test(c.email)) throw new Fail(400, `Check the email for ${c.name || c.email}.`);
 
     // Fields
     const flist = Array.isArray(data.fields) ? data.fields : [];
@@ -276,14 +296,16 @@ export async function handleEsign(req, ctx) {
     const at = nowIso();
     const env = {
       id: rid('env'), txId: doc ? tx.id : fileTo?.txId || tx?.id || null, docId: doc?.id || null, version: vi, contactId: contact?.id || null, fileTo,
-      name: str(data.name, 140) || src.label, fileName: src.fileName, message: str(data.message, 1000),
+      name: str(data.name, 140) || src.label, fileName: src.fileName, message: str(data.message, 1000), subject: str(data.subject, 200) || null, ordered, ccs,
       status: 'sent', createdBy: by, createdAt: at, originalPath: src.path, originalHash: sha256(bytes), pageCount: pages.length,
       signers, fields, values: {}, emailed: !!mail,
-      events: [{ at, text: `Created by ${me.name || me.email} from "${src.fileName}"` }, { at, text: `Sent to ${signers.map((s) => `${s.name} <${s.email}>`).join(', ')}` }],
+      events: [{ at, text: `Created by ${me.name || me.email} from "${src.fileName}"` }, { at, text: `Sent to ${signers.filter((s) => s.status === 'sent').map((s) => `${s.name} <${s.email}>`).join(', ')}` },
+        ...(signers.some((s) => s.status === 'queued') ? [{ at, text: `Signing order on. Waiting their turn: ${signers.filter((s) => s.status === 'queued').map((s) => `${s.name} (${s.order})`).join(', ')}` }] : []),
+        ...(ccs.length ? [{ at, text: `Copy of the signed document will go to ${ccs.map((c) => c.email).join(', ')}` }] : [])],
     };
     const links = signers.map((s) => ({ signerId: s.id, url: signUrl(origin, secret, env, s) }));
     if (mail) {
-      for (const s of signers) if (await sendInvite(mail, env, s, links.find((l) => l.signerId === s.id).url).catch(() => false)) env.events.push(ev(`Signing link emailed to ${s.email}`));
+      for (const s of signers.filter((x) => x.status === 'sent')) if (await sendInvite(mail, env, s, links.find((l) => l.signerId === s.id).url).catch(() => false)) env.events.push(ev(`Signing link emailed to ${s.email}`));
     }
     await db.upsert([{ kind: 'envelopes', id: env.id, data: env }], me.email);
     const nextDoc = doc ? await mutate(db, 'docs', doc.id, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] })) : null;
@@ -301,6 +323,7 @@ export async function handleEsign(req, ctx) {
     if (env.status !== 'sent') throw new Fail(400, 'This request isn’t out for signature.');
     let s = env.signers.find((x) => x.id === data.signerId);
     if (!s || s.status === 'signed') throw new Fail(400, 'That signer has already signed.');
+    if (route === 'remind' && s.status === 'queued') throw new Fail(400, `It isn’t ${s.name}’s turn yet. They’ll be emailed automatically when it is.`);
     let next = env;
     if (data.newLink) {
       next = await mutate(db, 'envelopes', env.id, me.email, (e) => { const t = e.signers.find((x) => x.id === s.id); t.nonce = randomBytes(16).toString('hex'); e.events.push(ev(`New signing link issued for ${t.name} by ${me.name || me.email}; the old link stopped working`)); return e; });
@@ -392,7 +415,7 @@ export async function handleSign(req, ctx, token, action) {
   // What the signer sees.
   if (action === 'info' && req.method === 'GET') {
     let env = env0;
-    if (env.status === 'sent' && s0.status !== 'signed') {
+    if (env.status === 'sent' && s0.status !== 'signed' && s0.status !== 'queued') {
       env = await mutate(db, 'envelopes', env.id, 'signer', (e) => {
         const s = e.signers.find((x) => x.id === s0.id);
         const recent = s.lastViewAt && Date.now() - new Date(s.lastViewAt) < 30 * 60000;
@@ -404,6 +427,7 @@ export async function handleSign(req, ctx, token, action) {
     }
     const s = env.signers.find((x) => x.id === s0.id);
     const base = { status: env.status, name: env.name, sender: env.createdBy, signer: { name: s.name, email: s.email, status: s.status } };
+    if (env.status === 'sent' && s.status === 'queued') return json({ ...base, waitingFor: env.signers.filter((x) => x.status !== 'signed' && (x.order || 1) === turnOf(env)).map((x) => x.name) });
     if (env.status === 'voided') return json({ ...base, voidReason: env.voidReason });
     if (env.status === 'declined' || env.status === 'completed' || s.status === 'signed') return json({ ...base, others: env.signers.filter((x) => x.id !== s.id).map((x) => ({ name: x.name, status: x.status })) });
     return json({
@@ -417,7 +441,7 @@ export async function handleSign(req, ctx, token, action) {
 
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const { data } = await readBody(req);
-  const open = (e, s) => { if (e.status !== 'sent') throw new Fail(400, 'This request is no longer open for signing.'); if (s.status === 'signed' || s.status === 'declined') throw new Fail(400, 'You already finished this request.'); };
+  const open = (e, s) => { if (e.status !== 'sent') throw new Fail(400, 'This request is no longer open for signing.'); if (s.status === 'signed' || s.status === 'declined') throw new Fail(400, 'You already finished this request.'); if (s.status === 'queued') throw new Fail(400, 'It isn’t your turn to sign yet. You’ll get an email when it is.'); };
 
   if (action === 'consent') {
     if (data.agree !== true) throw new Fail(400, 'Check the box to agree first.');
@@ -470,13 +494,22 @@ export async function handleSign(req, ctx, token, action) {
     const dir = `${env0.txId ? env0.txId + "/esign" : "esign"}/${env0.id}/${s0.id}-${randomBytes(4).toString("hex")}`;
     const sigPath = sig ? await storage.put(dir + '-signature.png', sig, 'image/png') : null;
     const initPath = init ? await storage.put(dir + '-initials.png', init, 'image/png') : null;
+    let released = [];
     const env = await mutate(db, 'envelopes', env0.id, 'signer', (e) => {
       const s = e.signers.find((x) => x.id === s0.id); open(e, s);
       Object.assign(s, { status: 'signed', signedAt, ip, ua, sigPath, initPath, sigSha256: sig ? sha256(sig) : null });
       e.values = { ...e.values, ...values };
       e.events.push(ev(`Signed by ${s.name}${sig ? ' (signature fingerprint ' + sha256(sig).slice(0, 16) + '…)' : ''}`, { ip }));
+      released = release(e);
+      if (released.length) e.events.push(ev(`Next in the signing order: ${e.signers.filter((x) => released.includes(x.id)).map((x) => `${x.name} <${x.email}>`).join(', ')}`));
       return e;
     });
+    // Email whoever is up next in the signing order.
+    if (mail && released.length) {
+      const sent = [];
+      for (const s of env.signers.filter((x) => released.includes(x.id))) if (await sendInvite(mail, env, s, signUrl(origin, secret, env, s)).catch(() => false)) sent.push(s.email);
+      if (sent.length) await mutate(db, 'envelopes', env.id, 'esign', (e) => ({ ...e, events: [...e.events, ev(`Signing link emailed to ${sent.join(', ')}`)] })).catch(() => {});
+    }
     let status = env.status;
     if (env.signers.every((x) => x.status === 'signed')) status = (await maybeFinalize(ctx, env.id).catch(() => ({ status: 'sent' }))).status;
     return json({ ok: true, status });

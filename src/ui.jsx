@@ -48,6 +48,7 @@ const P = {
   sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
   edit: 'M4 20h4L18.5 9.5a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',
   home: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
 };
 
 export function Icon({ name, size = 16, stroke = 1.75 }) {

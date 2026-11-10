@@ -22,7 +22,7 @@ export const ENV_STATUS = {
   declined: { label: 'Declined', tone: 'bad' },
 };
 
-export const SIGNER_STATUS = { sent: 'Waiting', viewed: 'Opened', signed: 'Signed', declined: 'Declined' };
+export const SIGNER_STATUS = { queued: 'Waiting their turn', sent: 'Sent', viewed: 'Opened', signed: 'Signed', declined: 'Declined' };
 
 // What the signer agrees to before they can sign (ESIGN Act, 15 U.S.C. § 7001(c)).
 export const disclosure = (sender) => [
