@@ -148,7 +148,7 @@ function rememberRoute(space) {
 const SPACES = [
   { key: 'crm', label: 'CRM', icon: 'people', home: 'dashboard', desc: 'People, inbox, tasks, deals and reporting' },
   { key: 'tx', label: 'Transactions', icon: 'folder', home: 'transactions-open', desc: 'Transaction files, checklists and broker review' },
-  { key: 'sign', label: 'Signatures', icon: 'edit', home: 'signatures-waiting', desc: 'Send PDFs for e-signature and track them' },
+  { key: 'sign', label: 'Signings', icon: 'edit', home: 'signatures-waiting', desc: 'Send PDFs for e-signature and track them' },
 ];
 function AppSwitcher({ space, badges }) {
   const [open, setOpen] = useState(false);
@@ -164,7 +164,7 @@ function AppSwitcher({ space, badges }) {
   const anyBadge = SPACES.some((x) => x.key !== space && badges[x.key]);
   return (
     <div className="app-switch" ref={ref}>
-      <button className="brand" id="app-switch" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Switch between CRM, Transactions and Signatures">
+      <button className="brand" id="app-switch" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Switch between CRM, Transactions and Signings">
         <Logo /><span className="brand-word">Groundwork</span><span className="space-name">{cur.label}</span><Icon name="down" size={14} />{anyBadge && !open && <span className="dot-badge" />}
       </button>
       {open && (

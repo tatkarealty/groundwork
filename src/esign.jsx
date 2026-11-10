@@ -500,7 +500,7 @@ export function Signatures({ tx }) {
   const envs = (s.envelopes || []).filter((e) => e.txId === tx.id || e.fileTo?.txId === tx.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <div className="panel">
-      <div className="scard-h"><Icon name="edit" size={15} /><span className="grow">Signatures</span><button className="btn xs" id="tx-new-sign" onClick={() => open({ kind: 'esign-new', txId: tx.id })}><Icon name="plus" size={12} />Request signatures</button></div>
+      <div className="scard-h"><Icon name="edit" size={15} /><span className="grow">Signings</span><button className="btn xs" id="tx-new-sign" onClick={() => open({ kind: 'esign-new', txId: tx.id })}><Icon name="plus" size={12} />Request signatures</button></div>
       {envs.length ? <div className="list">{envs.map((e) => <EnvelopeRow key={e.id} e={e} />)}</div> : <div className="scard-empty">No signing requests yet.</div>}
     </div>
   );

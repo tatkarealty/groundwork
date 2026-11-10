@@ -33,7 +33,7 @@ export function Signatures({ tab: tabArg }) {
     <div className="sig-page">
       <div className="page-head">
         <div>
-          <h1>Signatures <span className="h1-sub">{TABS.find((t) => t[0] === tab)[1]}</span></h1>
+          <h1>Signings <span className="h1-sub">{TABS.find((t) => t[0] === tab)[1]}</span></h1>
           <div className="dim">Send any PDF for e-signature, track who has signed, and file the signed copy in a transaction.</div>
         </div>
         <span className="grow" />
