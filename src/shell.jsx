@@ -11,7 +11,7 @@ import { Tasks, Calendar } from './tasks.jsx';
 import { Deals } from './deals.jsx';
 import { Transactions, TxPage, TxModal } from './tx.jsx';
 import { SendForSignature } from './esign.jsx';
-import { Signatures as SignaturesPage, NewSignRequest } from './signatures.jsx';
+import { Signatures as SignaturesPage, NewSignRequest, SIG_TABS } from './signatures.jsx';
 import { Reporting } from './reports.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
@@ -54,18 +54,22 @@ export function App() {
   else if (base === 'tasks') screen = <Tasks />;
   else if (base === 'calendar') screen = <Calendar />;
   else if (base === 'deals') screen = canRes ? <Deals /> : <NoAccess />;
-  else if (base === 'transactions') screen = <Transactions />;
-  else if (base === 'signatures') screen = <SignaturesPage />;
+  else if (base === 'transactions') screen = <Transactions tab={arg} />;
+  else if (base === 'signatures') screen = <SignaturesPage tab={arg} />;
   else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
   else if (base === 'admin') screen = isAdmin ? <Admin tab={arg} /> : <NoAccess />;
   else if (base === 'commercial') screen = <Commercial />;
   else screen = <People />;
 
-  const navKey = base === 'person' ? 'people' : base === 'tx' ? 'transactions' : base;
+  // Three workspaces share one top bar: the CRM, Transactions and Signatures.
+  const space = base === 'transactions' || base === 'tx' ? 'tx' : base === 'signatures' ? 'sign' : 'crm';
+  const navKey = base === 'person' ? 'people' : base === 'tx' ? 'transactions-open' : base === 'transactions' ? 'transactions-' + (arg === 'review' || arg === 'closed' ? arg : 'open') : base === 'signatures' ? 'signatures-' + (SIG_TABS.some((t) => t[0] === arg) ? arg : 'waiting') : base;
+  rememberRoute(space);
   const unread = s.contacts.filter((c) => c.unread).length;
   const reviewCount = canReview(account) ? reviewQueue(s, account, sync.meta?.external).length : (s.docs || []).filter((d) => d.status === 'rejected').length;
   const dueCount = s.tasks.filter((t) => !t.done && t.agentId === s.me && dayDiff(t.due) <= 0).length;
+  const toFile = (s.envelopes || []).filter((e) => e.status === 'completed' && !e.docId).length;
   const N = ({ id, label, icon, badge }) => (
     <a href={'#' + id} className={navKey === id ? 'on' : ''}><Icon name={icon} />{label}{badge ? <span className="badge">{badge}</span> : null}</a>
   );
@@ -73,27 +77,37 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       <header className="top">
-        <a href="#people" className="brand" aria-label="Groundwork home"><Logo /><span className="brand-word">Groundwork</span></a>
-        <div className="side-switch" role="tablist" aria-label="Section">
-          {canRes && <a href="#people" className={navKey !== 'commercial' ? 'on' : ''}>Residential</a>}
-          {canCom && <a href="#commercial" className={navKey === 'commercial' || !canRes ? 'on' : ''}>Commercial</a>}
-        </div>
+        <AppSwitcher space={space} badges={{ tx: reviewCount, sign: toFile }} />
+        {space === 'crm' && (
+          <div className="side-switch" role="tablist" aria-label="Section">
+            {canRes && <a href="#people" className={navKey !== 'commercial' ? 'on' : ''}>Residential</a>}
+            {canCom && <a href="#commercial" className={navKey === 'commercial' || !canRes ? 'on' : ''}>Commercial</a>}
+          </div>
+        )}
         <nav className="topnav" aria-label="Main">
-          <N id="dashboard" label="Dashboard" icon="dash" />
-          <N id="people" label="People" icon="people" />
-          <N id="inbox" label="Inbox" icon="inbox" badge={unread} />
-          <N id="tasks" label="Tasks" icon="tasks" badge={dueCount} />
-          <N id="calendar" label="Calendar" icon="cal" />
-          {canRes && <N id="deals" label="Deals" icon="board" />}
-          <N id="transactions" label="Transactions" icon="folder" badge={reviewCount} />
-          <N id="signatures" label="Signatures" icon="edit" badge={(s.envelopes || []).filter((e) => e.status === 'completed' && !e.docId).length} />
-          <N id="reporting" label="Reporting" icon="chart" />
-          {isAdmin && <N id="admin" label={isOwner ? 'Admin' : 'My team'} icon="gear" />}
+          {space === 'crm' && <>
+            <N id="dashboard" label="Dashboard" icon="dash" />
+            <N id="people" label="People" icon="people" />
+            <N id="inbox" label="Inbox" icon="inbox" badge={unread} />
+            <N id="tasks" label="Tasks" icon="tasks" badge={dueCount} />
+            <N id="calendar" label="Calendar" icon="cal" />
+            {canRes && <N id="deals" label="Deals" icon="board" />}
+            <N id="reporting" label="Reporting" icon="chart" />
+            {isAdmin && <N id="admin" label={isOwner ? 'Admin' : 'My team'} icon="gear" />}
+          </>}
+          {space === 'tx' && <>
+            <N id="transactions-open" label="Open files" icon="folder" />
+            {canReview(account) ? <N id="transactions-review" label="Review queue" icon="check" badge={reviewCount} /> : null}
+            <N id="transactions-closed" label="Closed & cancelled" icon="list" />
+          </>}
+          {space === 'sign' && SIG_TABS.map(([k, label, f]) => <N key={k} id={'signatures-' + k} label={label} icon={{ waiting: 'clock', tofile: 'folder', completed: 'check', closed: 'x', all: 'list' }[k]} badge={k === 'tofile' ? toFile : k === 'waiting' ? (s.envelopes || []).filter(f).length : 0} />)}
         </nav>
         <div className="top-end">
           <SaveStatus sync={sync} />
           <Search />
-          <button className="btn primary" onClick={() => setModal({ kind: 'person' })} aria-label="Add person"><Icon name="plus" /><span className="add-label">Add Person</span></button>
+          {space === 'crm' && <button className="btn primary" onClick={() => setModal({ kind: 'person' })} aria-label="Add person"><Icon name="plus" /><span className="add-label">Add Person</span></button>}
+          {space === 'tx' && <button className="btn primary" id="top-new-tx" onClick={() => setModal({ kind: 'tx' })} aria-label="New transaction"><Icon name="plus" /><span className="add-label">New transaction</span></button>}
+          {space === 'sign' && <button className="btn primary" id="top-new-sign" onClick={() => setModal({ kind: 'esign-new' })} aria-label="New signing request"><Icon name="plus" /><span className="add-label">New request</span></button>}
           {account ? <AccountMenu account={account} /> : <span className="me-av" title={me?.name}><Avatar c={me} sm /></span>}
         </div>
       </header>
@@ -120,6 +134,51 @@ export function App() {
       {modal?.kind === 'call' && <CallMode ids={modal.ids} onClose={() => setModal(null)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </Ctx.Provider>
+  );
+}
+
+// Remember where you were in each workspace, so switching back lands in the same place.
+const lastRoute = (() => { try { return JSON.parse(sessionStorage.getItem('gw-last-route') || '{}'); } catch { return {}; } })();
+function rememberRoute(space) {
+  const h = location.hash.slice(1);
+  if (!h || lastRoute[space] === h) return;
+  lastRoute[space] = h;
+  try { sessionStorage.setItem('gw-last-route', JSON.stringify(lastRoute)); } catch { /* private mode */ }
+}
+const SPACES = [
+  { key: 'crm', label: 'CRM', icon: 'people', home: 'dashboard', desc: 'People, inbox, tasks, deals and reporting' },
+  { key: 'tx', label: 'Transactions', icon: 'folder', home: 'transactions-open', desc: 'Transaction files, checklists and broker review' },
+  { key: 'sign', label: 'Signatures', icon: 'edit', home: 'signatures-waiting', desc: 'Send PDFs for e-signature and track them' },
+];
+function AppSwitcher({ space, badges }) {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const f = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const k = (e) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', f); document.addEventListener('keydown', k);
+    return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k); };
+  }, [open]);
+  const cur = SPACES.find((x) => x.key === space);
+  const anyBadge = SPACES.some((x) => x.key !== space && badges[x.key]);
+  return (
+    <div className="app-switch" ref={ref}>
+      <button className="brand" id="app-switch" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Switch between CRM, Transactions and Signatures">
+        <Logo /><span className="brand-word">Groundwork</span><span className="space-name">{cur.label}</span><Icon name="down" size={14} />{anyBadge && !open && <span className="dot-badge" />}
+      </button>
+      {open && (
+        <div className="app-menu" role="menu">
+          {SPACES.map((x) => (
+            <a key={x.key} role="menuitem" href={'#' + (lastRoute[x.key] || x.home)} className={'app-item' + (x.key === space ? ' on' : '')} onClick={() => setOpen(false)} id={'space-' + x.key}>
+              <span className="app-ic"><Icon name={x.icon} size={18} /></span>
+              <span className="grow"><b>{x.label}</b><span className="dim">{x.desc}</span></span>
+              {badges[x.key] ? <span className="badge">{badges[x.key]}</span> : x.key === space ? <Icon name="check" size={15} /> : null}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

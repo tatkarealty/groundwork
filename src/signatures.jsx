@@ -13,10 +13,11 @@ const TABS = [
   ['closed', 'Voided & declined', (e) => e.status === 'voided' || e.status === 'declined'],
   ['all', 'All', () => true],
 ];
+export const SIG_TABS = TABS;
 
-export function Signatures() {
+export function Signatures({ tab: tabArg }) {
   const { s, open } = useApp();
-  const [tab, setTab] = useState('waiting');
+  const tab = TABS.some((t) => t[0] === tabArg) ? tabArg : 'waiting';
   const [q, setQ] = useState('');
   const all = (s.envelopes || []).slice().sort((a, b) => (b.completedAt || b.createdAt).localeCompare(a.completedAt || a.createdAt));
   const needle = q.trim().toLowerCase();
@@ -32,7 +33,7 @@ export function Signatures() {
     <div className="sig-page">
       <div className="page-head">
         <div>
-          <h1>Signatures</h1>
+          <h1>Signatures <span className="h1-sub">{TABS.find((t) => t[0] === tab)[1]}</span></h1>
           <div className="dim">Send any PDF for e-signature, track who has signed, and file the signed copy in a transaction.</div>
         </div>
         <span className="grow" />
@@ -40,7 +41,6 @@ export function Signatures() {
         <button className="btn primary" id="sig-new" onClick={() => open({ kind: 'esign-new' })}><Icon name="plus" />New signing request</button>
       </div>
       <div className="toolbar">
-        <div className="seg">{TABS.map(([k, label, f]) => { const n = all.filter(f).length; return <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} id={'sig-tab-' + k}>{label}{k !== 'all' && n > 0 && <span className={'num ' + (k === 'tofile' ? 'badge-n' : 'dim')}> {n}</span>}</button>; })}</div>
         <span className="grow" />
         <input className="input" style={{ maxWidth: 260 }} placeholder="Search name, signer, client…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search signing requests" />
       </div>

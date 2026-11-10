@@ -30,21 +30,16 @@ function nextDate(tx) {
 const relDays = (d) => { const n = dayDiff(d + 'T12:00'); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'yesterday' : `${-n} days ago`; };
 
 /* ---------- list ---------- */
-export function Transactions() {
+export function Transactions({ tab: tabArg }) {
   const { s, open, account, sync } = useApp();
   const isOwner = canReview(account);
   const queue = reviewQueue(s, account, sync?.meta?.external).sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
-  const [tab, setTab] = useState(isOwner && queue.length ? 'review' : 'open');
+  const tab = tabArg === 'review' && isOwner ? 'review' : tabArg === 'closed' ? 'closed' : 'open';
   const txs = (s.transactions || []).filter((t) => (tab === 'closed' ? t.status !== 'Open' : t.status === 'Open')).sort((a, b) => (b.updated || b.created).localeCompare(a.updated || a.created));
   return (
     <>
       <div className="page-head">
-        <h1>Transactions</h1>
-        <div className="seg">
-          <button className={tab === 'open' ? 'on' : ''} onClick={() => setTab('open')}>Open</button>
-          {isOwner && <button className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>Review queue{queue.length ? ` (${queue.length})` : ''}</button>}
-          <button className={tab === 'closed' ? 'on' : ''} onClick={() => setTab('closed')}>Closed & cancelled</button>
-        </div>
+        <h1>Transactions <span className="h1-sub">{{ open: 'Open files', review: 'Review queue', closed: 'Closed & cancelled' }[tab]}</span></h1>
         <span className="grow" />
         {account && <VerifyPdf />}
         <button className="btn primary" onClick={() => open({ kind: 'tx' })}><Icon name="plus" />New transaction</button>
@@ -322,7 +317,7 @@ export function TxPage({ tx }) {
       {delOpen && <DeleteTxModal tx={tx} docs={docs} envs={envs} locked={locked} onClose={() => setDelOpen(false)} />}
       <div className="tx-head panel">
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a href="#transactions" className="dim back-link"><Icon name="back" size={13} />Transactions</a></div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a href={tx.status === 'Open' ? "#transactions-open" : "#transactions-closed"} className="dim back-link"><Icon name="back" size={13} />{tx.status === 'Open' ? 'Open files' : 'Closed & cancelled'}</a></div>
           <h1 className="tx-title">{tx.name}</h1>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <span className={'pill ' + (type?.side === 'com' ? '' : 'blue')}>{type?.name}</span>
