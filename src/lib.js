@@ -5,11 +5,10 @@ export const daysFrom = (n) => iso(Date.now() + n * DAY);
 export const uid = (p) => p + Math.random().toString(36).slice(2, 9);
 
 // Person stages (where the relationship is). Deals have their own pipelines.
-// Same stages as Austin's Follow Up Boss account.
-export const STAGES = ['Lead', 'Attempted Contact', 'Spoke with Customer', 'Appointment Set', 'Met with Customer', 'Showing Homes', 'Submitting Offers', 'Listing Agreement', 'Active Listing', 'Under Contract', 'Closed', 'Nurture', 'Trash'];
+export const STAGES = ['Lead', 'Reaching Out', 'Connected', 'Appointment Set', 'Met', 'Touring Homes', 'Writing Offers', 'Listing Agreement', 'Active Listing', 'Under Contract', 'Closed', 'Nurture', 'Trash'];
 export const STAGE_TONE = {
-  Lead: 'good', 'Attempted Contact': '', 'Spoke with Customer': '', 'Appointment Set': 'blue', 'Met with Customer': 'blue',
-  'Showing Homes': 'blue', 'Submitting Offers': 'blue', 'Listing Agreement': 'blue', 'Active Listing': 'blue',
+  Lead: 'good', 'Reaching Out': '', 'Connected': '', 'Appointment Set': 'blue', 'Met': 'blue',
+  'Touring Homes': 'blue', 'Writing Offers': 'blue', 'Listing Agreement': 'blue', 'Active Listing': 'blue',
   'Under Contract': 'warn', Closed: 'solid', Nurture: '', Trash: 'dim',
 };
 export const TIMEFRAMES = ['0-3 Months', '3-6 Months', '6-12 Months', '12+ Months', 'No Plans'];
@@ -85,7 +84,7 @@ export function priceRange(c) {
   return money(c.priceMax || c.priceMin);
 }
 
-// CSV helpers (import from a Follow Up Boss export, export everything)
+// CSV helpers (import a CRM export, export everything)
 export function parseCSV(text) {
   const rows = []; let row = []; let cell = ''; let q = false;
   for (let i = 0; i < text.length; i++) {

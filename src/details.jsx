@@ -19,7 +19,7 @@ const email = (i, label) => ({
 });
 const moneyF = (where) => ({ ...where, type: 'money', set: (c, v) => where.set(c, num(v)) });
 
-// Field groups, arranged like Follow Up Boss's profile sections.
+// Field groups for the profile.
 export const GROUPS = {
   details: [
     { label: 'Source', options: [...SOURCES, 'Other'], ...top('source'), suffix: (c) => ago(c.created).toLowerCase() },
@@ -128,5 +128,5 @@ export function InlineField({ c, f, emptyText = 'Add', bare = false }) {
 
 export const filledCount = (c, fields) => fields.filter((f) => show(f, f.get(c))).length;
 export function FieldRows({ c, fields }) {
-  return <dl className="kv fub-kv">{fields.map((f) => <InlineField key={f.label} c={c} f={f} />)}</dl>;
+  return <dl className="kv info-kv">{fields.map((f) => <InlineField key={f.label} c={c} f={f} />)}</dl>;
 }

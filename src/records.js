@@ -1,6 +1,6 @@
 // Converting between app state and database rows. Pure, so the server can use it too.
-// One-time upgrade of older Groundwork data to the Follow Up Boss stage names.
-const STAGE_MAP = { Prospect: 'Spoke with Customer', 'Hot Prospect': 'Appointment Set', 'Active Client': 'Showing Homes', Pending: 'Under Contract', 'Past Client': 'Closed', Sphere: 'Nurture' };
+// One-time upgrade of older stage names to Groundwork's own.
+const STAGE_MAP = { Prospect: 'Connected', 'Hot Prospect': 'Appointment Set', 'Active Client': 'Touring Homes', Pending: 'Under Contract', 'Past Client': 'Closed', Sphere: 'Nurture', 'Attempted Contact': 'Reaching Out', 'Spoke with Customer': 'Connected', 'Met with Customer': 'Met', 'Showing Homes': 'Touring Homes', 'Submitting Offers': 'Writing Offers' };
 const TF_MAP = { ASAP: '0-3 Months', '0–3 months': '0-3 Months', '3–6 months': '3-6 Months', '6–12 months': '6-12 Months', '12+ months': '12+ Months', 'Just looking': 'No Plans' };
 const DEAL_MAP = {
   buyers: { 'Buyer Consult': 'Buyer Contract', Showing: 'Buyer Contract', 'Offer Submitted': 'Offer', 'Under Contract': 'Pending' },

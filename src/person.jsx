@@ -1,6 +1,6 @@
 import { useApp, go, openTasks, userName, dueTone, lastActivity, relInfo, allDeals } from './ctx.js';
 import { Icon, Side, Menu, ConfirmButtons, ConfirmSelect } from './ui.jsx';
-import { STAGES, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, stamp, time, moneyFull, fill, dayDiff } from './lib.js';
+import { STAGES, STAGE_TONE, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, stamp, time, moneyFull, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
 import { GROUPS, addressField, InlineField, FieldRows, filledCount } from './details.jsx';
 import { txProgress } from './tx.jsx';
@@ -19,10 +19,10 @@ const AVATAR_COLORS = ['#e8774a', '#4eaddd', '#8b7cf6', '#3fb97a', '#e3a33b', '#
 const colorFor = (c) => AVATAR_COLORS[[...(c.id || '')].reduce((t, ch) => t + ch.charCodeAt(0), 0) % AVATAR_COLORS.length];
 const initials = (c) => ((c.first || '?')[0] + ((c.last || '')[0] || '')).toUpperCase();
 
-// The order of the People list you came from, so ← and → move through it like FUB.
+// The order of the People list you came from, so ← and → move through it.
 export const listOrder = { ids: [] };
 
-/* A collapsible profile section: icon, title, optional + button, like FUB. */
+/* A collapsible profile section: icon, title, optional + button. */
 function Section({ id, icon, title, count, onAdd, addLabel, children, defaultOpen = true, actions }) {
   const key = 'gw:sec:' + id;
   const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(key); return v == null ? defaultOpen : v === '1'; } catch (e) { return defaultOpen; } });
@@ -33,7 +33,7 @@ function Section({ id, icon, title, count, onAdd, addLabel, children, defaultOpe
         <button className="psec-t" onClick={toggle} aria-expanded={open}><Icon name={icon} size={15} /><span>{title}</span>{count != null && <span className="psec-n">{count}</span>}</button>
         <span className="grow" />
         {actions}
-        {onAdd && <button className="round-add" onClick={onAdd} aria-label={addLabel || 'Add'} title={addLabel}><Icon name="plus" size={14} stroke={2.4} /></button>}
+        {onAdd && <button className="add-link" onClick={onAdd} aria-label={addLabel || 'Add'} title={addLabel}><Icon name="plus" size={13} />Add</button>}
         <button className="psec-chev" onClick={toggle} aria-label={open ? 'Collapse ' + title : 'Expand ' + title}><Icon name={open ? 'up' : 'down'} size={14} /></button>
       </div>
       {open && <div className="psec-b">{children}</div>}
@@ -43,6 +43,8 @@ function Section({ id, icon, title, count, onAdd, addLabel, children, defaultOpe
 
 export function Person({ c }) {
   const { s, dispatch, open, toast, account } = useApp();
+  const [mode, setMode] = useState('note');
+  const [focusTick, setFocusTick] = useState(0);
   useEffect(() => { if (c.unread) dispatch({ type: 'contact/read', id: c.id }); }, [c.id]);
   // ← / → to the previous / next person in the list, unless typing.
   useEffect(() => {
@@ -56,89 +58,297 @@ export function Person({ c }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [c.id]);
-
   const agent = s.users.find((u) => u.id === c.agentId);
-  // Owners reassign to anyone; team leads within their team; agents can't reassign.
-  const role = account?.role;
-  const canAssign = !account || role === 'owner' || role === 'lead';
-  const assignable = role === 'lead' ? s.users.filter((u) => u.team === account.team || u.id === c.agentId) : s.users;
-  const update = (patch, msg) => { dispatch({ type: 'contact/update', id: c.id, patch }); if (msg) toast(msg); };
-  const pos = listOrder.ids.indexOf(c.id);
-
+  const startMode = (m) => { setMode(m); setFocusTick((n) => n + 1); };
   return (
-    <div className="person3 fub-profile">
-      <div className="col">
-        <div className="panel pcard">
-          <Header c={c} />
-          <Section id="rel" icon="people" title="Relationships" onAdd={() => document.getElementById('rel-name')?.focus()} addLabel="Add relationship"><Relationships c={c} /></Section>
-          <Section id="details" icon="list" title="Details">
-            <dl className="kv fub-kv">
-              <dt>Stage</dt><dd><ConfirmSelect id="pp-stage" value={c.stage} onSave={(v) => update({ stage: v }, 'Stage updated')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</ConfirmSelect></dd>
-              <dt>Assigned to</dt><dd>{canAssign ? <ConfirmSelect id="pp-agent" value={c.agentId} onSave={(v) => update({ agentId: v }, 'Reassigned')}>{assignable.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</ConfirmSelect> : <span className="pp-static">{agent?.name || 'Unassigned'}</span>}</dd>
-              {GROUPS.details.map((f) => <InlineField key={f.label} c={c} f={f} />)}
-              <dt>Tags</dt><dd><Tags c={c} /></dd>
-            </dl>
-          </Section>
-          <Section id="financing" icon="money" title="Financing"><FieldRows c={c} fields={GROUPS.financing} /></Section>
-          <Section id="background" icon="info" title="Background"><Background c={c} /></Section>
-          <Section id="custom" icon="sliders" title="Custom Fields" defaultOpen={false} count={`${['contact', 'buying', 'selling', 'personal', ...(c.sides.includes('com') ? ['commercial'] : [])].reduce((t, g) => t + filledCount(c, GROUPS[g]), 0)}`}>
-            <CustomFields c={c} />
-          </Section>
-          <DeletePerson c={c} />
+    <div className="lead">
+      <LeadHeader c={c} agent={agent} onAction={startMode} />
+      <div className="lead-body">
+        <div className="lead-main">
+          <Composer c={c} agent={agent} mode={mode} setMode={setMode} focusTick={focusTick} />
+          <History c={c} />
         </div>
-      </div>
-
-      <Timeline c={c} agent={agent} />
-
-      <div className="col">
-        <TasksBox c={c} />
-        <ApptBox c={c} />
-        <TxBox c={c} />
-        <DealsBox c={c} />
-        <Collaborators c={c} />
-        <PlansBox c={c} />
-        <ActivityBox c={c} />
-        {pos >= 0 && <div className="nav-hint">Press <kbd>←</kbd> or <kbd>→</kbd> for the previous or next person ({pos + 1} of {listOrder.ids.length})</div>}
+        <SidePanel c={c} />
       </div>
     </div>
   );
 }
 
-function Header({ c }) {
-  const { open, toast } = useApp();
+/* ---------- header: who they are, where they stand, and what to do ---------- */
+function LeadHeader({ c, agent, onAction }) {
+  const { s, dispatch, open, toast, account } = useApp();
+  const role = account?.role;
+  // Owners reassign to anyone; team leads within their team; agents can't reassign.
+  const canAssign = !account || role === 'owner' || role === 'lead';
+  const assignable = role === 'lead' ? s.users.filter((u) => u.team === account.team || u.id === c.agentId) : s.users;
+  const update = (patch, msg) => { dispatch({ type: 'contact/update', id: c.id, patch }); if (msg) toast(msg); };
   const copy = (v) => { try { navigator.clipboard.writeText(v).then(() => toast('Copied'), () => {}); } catch (e) {} };
+  const pos = listOrder.ids.indexOf(c.id);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const phone = (c.phones || [])[0], email = (c.emails || [])[0];
   return (
-    <div className="phead">
-      <div className="row" style={{ alignItems: 'center', gap: 12 }}>
-        <span className="big-av" style={{ background: colorFor(c) }}>{initials(c)}</span>
-        <div className="grow" style={{ minWidth: 0 }}>
-          <button className="p-name name-edit" onClick={() => open({ kind: 'person', contact: c })} title="Edit name">{fullName(c)}<Icon name="edit" size={13} /></button>
-          <div className={'p-sub' + (c.lastComm ? '' : ' bad')}>{c.lastComm ? 'Last communication ' + ago(c.lastComm).toLowerCase() : 'No communication yet'}</div>
+    <header className="lh panel">
+      <div className="lh-top">
+        <span className="lh-av" style={{ background: colorFor(c) }}>{initials(c)}</span>
+        <div className="lh-id">
+          <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button className="p-name lh-name" onClick={() => open({ kind: 'person', contact: c })} title="Edit name">{fullName(c)}</button>
+            <span className={'lh-stage tone-' + (STAGE_TONE[c.stage] || 'none')}>
+              <ConfirmSelect id="pp-stage" value={c.stage} onSave={(v) => update({ stage: v }, 'Stage updated')}>{STAGES.map((x) => <option key={x}>{x}</option>)}</ConfirmSelect>
+              <Icon name="down" size={12} />
+            </span>
+            {c.sides.map((x) => <span key={x} className="lh-side" title={x === 'res' ? 'Residential' : 'Commercial'}><Side side={x} /></span>)}
+          </div>
+          <div className="lh-meta">
+            <span className={c.lastComm ? '' : 'bad'}>{c.lastComm ? 'Last contacted ' + ago(c.lastComm).toLowerCase() : 'Not contacted yet'}</span>
+            <span className="dot-sep" />
+            {canAssign
+              ? <span className="lh-agent">Agent <ConfirmSelect id="pp-agent" value={c.agentId || ''} onSave={(v) => update({ agentId: v }, 'Reassigned')}>{assignable.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</ConfirmSelect></span>
+              : <span>Agent {agent?.name || 'unassigned'}</span>}
+            {c.source && <><span className="dot-sep" /><span>From {c.source}</span></>}
+          </div>
+        </div>
+        <div className="lh-nav">
+          {pos >= 0 && <>
+            <button className="icon-btn" disabled={pos <= 0} onClick={() => go('person-' + listOrder.ids[pos - 1])} aria-label="Previous person" title="Previous (←)"><Icon name="back" size={16} /></button>
+            <span className="dim lh-pos">{pos + 1} / {listOrder.ids.length}</span>
+            <button className="icon-btn" disabled={pos >= listOrder.ids.length - 1} onClick={() => go('person-' + listOrder.ids[pos + 1])} aria-label="Next person" title="Next (→)"><Icon name="next" size={16} /></button>
+          </>}
+          <Menu icon="more" className="icon-btn" title="More" items={[
+            { label: 'Edit name & contact info', onClick: () => open({ kind: 'person', contact: c }) },
+            { label: 'Start a transaction', onClick: () => open({ kind: 'tx', contactId: c.id }) },
+            { label: 'Delete person…', onClick: () => setConfirmDel(true) },
+          ]} />
         </div>
       </div>
-      <div className="contact-lines">
-        {(c.phones || []).map((p, i) => (
-          <div className="cline" key={'p' + i}>
-            <Icon name="phone" size={14} />
-            <a href={'tel:' + p.v} className="num">{phoneFmt(p.v)}</a><span className="dim">({(p.label || 'phone').toLowerCase()})</span>
-            <span className="grow" />
-            <a className="icon-btn xs" href={'sms:' + p.v} aria-label="Text" title="Text"><Icon name="text" size={12} /></a>
-            <button className="icon-btn xs" onClick={() => copy(phoneFmt(p.v))} aria-label="Copy phone" title="Copy"><Icon name="copy" size={12} /></button>
-          </div>
-        ))}
-        {(c.emails || []).map((m, i) => (
-          <div className="cline" key={'e' + i}>
-            <Icon name="mail" size={14} />
-            <a href={'mailto:' + m.v} className="ellipsis">{m.v}</a>
-            <span className="grow" />
-            <button className="icon-btn xs" onClick={() => copy(m.v)} aria-label="Copy email" title="Copy"><Icon name="copy" size={12} /></button>
-          </div>
-        ))}
-        <div className="cline"><Icon name="home" size={14} /><div className="grow"><InlineField c={c} f={addressField} emptyText="Add address" bare /></div></div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>{c.sides.map((x) => <span key={x} className="pill xs"><Side side={x} />{x === 'res' ? 'Residential' : 'Commercial'}</span>)}</div>
-        <button className="btn sm start-tx" id="start-tx" onClick={() => open({ kind: 'tx', contactId: c.id })}><Icon name="folder" size={14} />Start transaction</button>
+      <div className="lh-bottom">
+        <div className="lh-contact">
+          {(c.phones || []).map((p, i) => (
+            <span className="lh-chip" key={'p' + i}><Icon name="phone" size={13} /><a href={'tel:' + p.v} className="num">{phoneFmt(p.v)}</a>{p.label && <span className="dim">{p.label.toLowerCase()}</span>}<button className="icon-btn xs" onClick={() => copy(phoneFmt(p.v))} aria-label="Copy phone" title="Copy"><Icon name="copy" size={11} /></button></span>
+          ))}
+          {(c.emails || []).map((m, i) => (
+            <span className="lh-chip" key={'e' + i}><Icon name="mail" size={13} /><a href={'mailto:' + m.v} className="ellipsis">{m.v}</a><button className="icon-btn xs" onClick={() => copy(m.v)} aria-label="Copy email" title="Copy"><Icon name="copy" size={11} /></button></span>
+          ))}
+          <span className="lh-chip addr"><Icon name="home" size={13} /><InlineField c={c} f={addressField} emptyText="Add address" bare /></span>
+        </div>
+        <div className="lh-actions">
+          <button className="qa" onClick={() => onAction('call')} disabled={!phone} title={phone ? 'Log a call' : 'No phone number'}><Icon name="phone" size={15} />Call</button>
+          <button className="qa" onClick={() => onAction('text')} id="qa-text"><Icon name="text" size={15} />Text</button>
+          <button className="qa" onClick={() => onAction('email')} id="qa-email"><Icon name="mail" size={15} />Email</button>
+          <button className="qa" onClick={() => onAction('note')}><Icon name="note" size={15} />Note</button>
+          <button className="qa ghost" id="start-tx" onClick={() => open({ kind: 'tx', contactId: c.id })}><Icon name="folder" size={15} />Start transaction</button>
+        </div>
       </div>
-    </div>
+      {confirmDel && (
+        <div className="lh-del"><span className="muted">Delete {fullName(c)} and their tasks, notes and deals?</span><button className="btn sm danger" onClick={() => { dispatch({ type: 'contact/delete', id: c.id }); toast('Person deleted'); go('people'); }}>Delete</button><button className="btn sm ghost" onClick={() => setConfirmDel(false)}>Cancel</button></div>
+      )}
+    </header>
+  );
+}
+
+/* ---------- composer: note, email, text or call in one place ---------- */
+const MODES = [['note', 'Note', 'note'], ['email', 'Email', 'mail'], ['text', 'Text', 'text'], ['call', 'Call', 'phone']];
+function Composer({ c, agent, mode, setMode, focusTick }) {
+  const { s, dispatch, toast, account } = useApp();
+  const comm = useComm(account);
+  const [to, setTo] = useState('');
+  const [copyMe, setCopyMe] = useState(false);
+  const [files, setFiles] = useState([]);
+  const [later, setLater] = useState(null);
+  const [picking, setPicking] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [body, setBody] = useState('');
+  const [subject, setSubject] = useState('');
+  const [outcome, setOutcome] = useState('Talked');
+  const [inbound, setInbound] = useState(false);
+  const ref = React.useRef(null);
+  useEffect(() => { if (focusTick) setTimeout(() => (mode === 'email' && !subject ? document.getElementById('em-subject') : ref.current)?.focus(), 30); }, [focusTick]);
+  const templates = s.templates.filter((t) => t.kind.toLowerCase() === mode);
+  const ok = mode === 'call' || body.trim();
+  const addrs = mode === 'email' ? (c.emails || []).map((e) => e.v) : mode === 'text' ? (c.phones || []).map((p) => p.v) : [];
+  const canSend = !inbound && (mode === 'email' ? comm?.email : mode === 'text' ? comm?.text : false) && addrs.length > 0;
+  const dest = addrs.includes(to) ? to : addrs[0] || '';
+  const blocked = mode === 'text' && canSend && optedOut(s, dest);
+  const unsubscribed = (c.emails || []).some((e) => (s.emailoptouts || []).some((o) => o.id === String(e.v).toLowerCase()));
+  const reset = () => { setBody(''); setSubject(''); setFiles([]); setLater(null); setInbound(false); };
+  const send = async () => {
+    if (!body.trim() || (mode === 'email' && !subject.trim()) || blocked) return;
+    setSending(true);
+    try {
+      const res = await sendComm(mode, { contactId: c.id, to: dest, body: body.trim(), subject: subject.trim(), copyMe, ...(mode === 'email' ? { attachments: files, sendAt: later || undefined } : {}) });
+      if (res.outbox) { dispatch({ type: 'rec/merge', kind: 'outbox', rec: res.outbox }); toast('Scheduled for ' + stamp(res.outbox.sendAt)); }
+      else { dispatch({ type: 'activity/add', activity: res }); toast(mode === 'text' ? 'Text sent' : 'Email sent'); }
+      reset();
+    } catch (e) { toast(e.message); }
+    setSending(false);
+  };
+  const log = () => {
+    if (!ok) return;
+    if (canSend) { send(); return; }
+    const x = mode === 'call' ? { outcome, dir: 'out' } : mode === 'note' ? {} : { dir: inbound ? 'in' : 'out', subject: mode === 'email' ? subject : undefined };
+    dispatch({ type: 'activity/add', activity: act(c.id, mode, body.trim() || outcome, { by: s.me, ...x }) });
+    if (inbound) dispatch({ type: 'contact/read', id: c.id });
+    toast((mode === 'call' ? 'Call' : TL[mode][1]) + ' logged');
+    reset();
+  };
+  const useTemplate = (t) => { setBody(fill(t.body, c, agent)); if (t.subject) setSubject(fill(t.subject, c, agent)); };
+  const label = canSend ? (sending ? (later ? 'Scheduling…' : 'Sending…') : mode === 'text' ? 'Send text' : later ? 'Schedule' : 'Send email') : { note: 'Save note', call: 'Log call', text: inbound ? 'Log received text' : 'Log text', email: inbound ? 'Log received email' : 'Log email' }[mode];
+  const hint = (mode === 'text' || mode === 'email') && !canSend && !inbound
+    ? (!addrs.length ? `No ${mode === 'text' ? 'phone number' : 'email'} on file — this only logs it.` : account && comm && !comm[mode] ? (mode === 'email' ? <>Email isn’t connected — this only logs it. <a href="#email">Connect your email</a></> : 'Texting isn’t set up yet — this only logs it.') : 'This only logs it.')
+    : null;
+  return (
+    <section className={'cmp panel mode-' + mode}>
+      <div className="cmp-head">
+        <div className="cmp-modes" role="tablist" aria-label="What are you adding?">
+          {MODES.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)} id={'mode-' + k}><Icon name={ic} size={14} />{l}</button>)}
+        </div>
+        <span className="grow" />
+        {(mode === 'email' || mode === 'text') && <label className="cmp-in"><input type="checkbox" checked={inbound} onChange={(e) => setInbound(e.target.checked)} />They sent this</label>}
+      </div>
+      {canSend && (
+        <div className="cmp-row send-to">
+          <span className="cmp-lab">To</span>
+          {addrs.length > 1 ? <select id="send-to" className="cmp-sel" value={dest} onChange={(e) => setTo(e.target.value)}>{addrs.map((a) => <option key={a} value={a}>{mode === 'text' ? phoneFmt(a) : a}</option>)}</select> : <b>{mode === 'text' ? phoneFmt(dest) : dest}</b>}
+          <span className="grow" />
+          <span className="dim cmp-from">from {mode === 'text' ? (comm.textNumber ? phoneFmt(comm.textNumber) : 'your Groundwork number') : comm.emailFrom}</span>
+        </div>
+      )}
+      {mode === 'email' && <div className="cmp-row"><span className="cmp-lab">Subject</span><input id="em-subject" className="cmp-subject" placeholder="What’s it about?" value={subject} onChange={(e) => setSubject(e.target.value)} /></div>}
+      {mode === 'call' && <div className="cmp-row outcomes"><span className="cmp-lab">Result</span>{CALL_OUTCOMES.map((o) => <button key={o} className={'oc' + (outcome === o ? ' on' : '')} onClick={() => setOutcome(o)}>{o}</button>)}</div>}
+      {blocked && <div className="cmp-warn">{c.first || 'This person'} replied STOP, so texts to them are blocked until they text START.</div>}
+      <textarea id="composer-body" ref={ref} className="cmp-body" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) log(); }}
+        placeholder={{ note: `Jot down anything about ${c.first || 'them'}…`, call: 'How did it go? (optional)', text: `Text ${c.first || 'them'}…`, email: `Write to ${c.first || 'them'}…` }[mode]} />
+      {mode === 'email' && canSend && files.length > 0 && <div className="cmp-files"><Attachments files={files} setFiles={setFiles} compact /></div>}
+      {mode === 'email' && unsubscribed && <div className="cmp-note"><Icon name="info" size={12} /> Unsubscribed from marketing emails. One-to-one emails still go through.</div>}
+      <div className="cmp-foot">
+        <div className="cmp-tools">
+          {templates.length > 0 && <Menu icon="note" className="icon-btn" title="Use a template" items={templates.map((t) => ({ label: t.name, onClick: () => useTemplate(t) }))} />}
+          {mode === 'email' && canSend && files.length === 0 && <Attachments files={files} setFiles={setFiles} compact />}
+          {mode === 'email' && canSend && (later
+            ? <span className="pill blue sched-pill"><Icon name="clock" size={12} />Sends {stamp(later)}<button className="icon-btn xs" aria-label="Send now instead" onClick={() => setLater(null)}><Icon name="x" size={11} /></button></span>
+            : picking ? <input className="input sm auto" type="datetime-local" id="send-later-at" autoFocus onChange={(e) => { if (e.target.value) { setLater(new Date(e.target.value).toISOString()); setPicking(false); } }} onBlur={() => setPicking(false)} />
+            : <Menu icon="clock" className="icon-btn" title="Send later" items={[
+              { label: 'Tomorrow at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
+              { label: 'Monday at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
+              { label: 'Pick a date & time…', onClick: () => setPicking(true) },
+            ]} />)}
+          {mode === 'email' && canSend && <label className="cmp-in"><input type="checkbox" checked={copyMe} onChange={(e) => setCopyMe(e.target.checked)} />Copy me</label>}
+          {hint && <span className="cmp-hint">{hint}</span>}
+        </div>
+        <span className="grow" />
+        <span className="cmp-kbd dim">⌘/Ctrl ↵</span>
+        <button className="btn primary" id="composer-go" disabled={!ok || sending || blocked || (canSend && mode === 'email' && !subject.trim())} onClick={log}>{label}</button>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- history ---------- */
+const FILTERS = [['all', 'Everything'], ['email', 'Emails'], ['text', 'Texts'], ['call', 'Calls'], ['note', 'Notes'], ['appt', 'Appointments'], ['sys', 'Updates']];
+const dayLabel = (iso) => { const d = dayDiff(iso); return d === 0 ? 'Today' : d === -1 ? 'Yesterday' : new Date(iso).toLocaleDateString('en-US', { weekday: d > -7 ? 'long' : undefined, month: 'short', day: 'numeric', year: new Date(iso).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }); };
+function History({ c }) {
+  const { s, dispatch, toast } = useApp();
+  const [filter, setFilter] = useState('all');
+  const mine = s.activities.filter((a) => a.contactId === c.id);
+  const count = (k) => (k === 'all' ? mine.length : mine.filter((a) => (k === 'sys' ? SYS.includes(a.type) : a.type === k)).length);
+  const acts = mine.filter((a) => filter === 'all' || (filter === 'sys' ? SYS.includes(a.type) : a.type === filter)).sort((a, b) => b.at.localeCompare(a.at));
+  const stats = new Map((s.emailstats || []).map((x) => [x.id, x]));
+  const scheduled = (s.outbox || []).filter((o) => o.contactId === c.id && o.status === 'scheduled' && !o.blastId).sort((a, b) => a.sendAt.localeCompare(b.sendAt));
+  const cancelOut = async (o) => { try { const r = await fetch('/api/comm/cancel', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: o.id }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error); dispatch({ type: 'rec/merge', kind: 'outbox', rec: d.outbox }); toast('Scheduled email cancelled'); } catch (e) { toast(e.message || 'Couldn’t cancel'); } };
+  let lastDay = '';
+  const VERB = { call: 'logged a call', text: (a) => (a.dir === 'in' ? 'texted' : 'sent a text'), email: (a) => (a.dir === 'in' ? 'emailed' : 'sent an email'), note: 'added a note', appt: 'set an appointment', stage: 'changed the stage', deal: 'updated a deal', plan: '', lead: '' };
+  return (
+    <section className="hist panel">
+      <div className="hist-h">
+        <h2>History</h2>
+        <div className="hist-f" role="tablist" aria-label="Filter history">
+          {FILTERS.filter(([k]) => k === 'all' || count(k) > 0 || k === filter).map(([k, l]) => <button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}<span className="n">{count(k)}</span></button>)}
+        </div>
+      </div>
+      <div className="hist-list">
+        {scheduled.map((o) => (
+          <div className="hi scheduled" key={o.id}>
+            <span className="hi-ic email"><Icon name="clock" size={13} /></span>
+            <div className="hi-main">
+              <div className="hi-line"><b>Scheduled email</b><span className="dim">sends {stamp(o.sendAt)}</span><span className="grow" /><button className="btn xs ghost" onClick={() => cancelOut(o)}>Cancel</button></div>
+              <div className="hi-subj">{o.subject}</div>
+              <div className="hi-body">{o.body}</div>
+            </div>
+          </div>
+        ))}
+        {acts.map((a) => {
+          const day = dayLabel(a.at); const showDay = day !== lastDay; lastDay = day;
+          const who = a.dir === 'in' ? (c.first || fullName(c)) : a.by ? userName(s, a.by) : (TL[a.type] || TL.note)[1];
+          const v = VERB[a.type]; const verb = typeof v === 'function' ? v(a) : v || '';
+          const st = a.trackId ? stats.get(a.trackId) : null;
+          return (
+            <React.Fragment key={a.id}>
+              {showDay && <div className="hi-day">{day}</div>}
+              <div className={'hi' + (a.dir === 'in' ? ' inbound' : '') + (a.type === 'note' ? ' is-note' : '')}>
+                <span className={'hi-ic ' + a.type}><Icon name={(TL[a.type] || TL.note)[0]} size={13} /></span>
+                <div className="hi-main">
+                  <div className="hi-line">
+                    <b>{who}</b>{verb && <span className="dim">{verb}</span>}
+                    {a.outcome && <span className={'tagl ' + (a.outcome === 'Talked' ? 'good' : a.outcome === 'Bad Number' ? 'bad' : '')}>{a.outcome}</span>}
+                    {a.type === 'text' && a.sent && a.status && <span className={'tagl ' + (['failed', 'undelivered'].includes(a.status) ? 'bad' : a.status === 'delivered' ? 'good' : '')} title={a.error || ''}>{TEXT_STATUS[a.status] || a.status}{a.error ? ' · ' + a.error : ''}</span>}
+                    {a.type === 'email' && a.trackId && (st?.opens ? <span className="tagl blue" title={`First opened ${stamp(st.firstOpen)}${st.lastOpen ? ', last ' + stamp(st.lastOpen) : ''}`}>Opened{st.opens > 1 ? ' ' + st.opens + '×' : ''}{st.clicks?.length ? ' · clicked a link' : ''}</span> : <span className="tagl" title="Not opened yet (or their email app blocks images)">Not opened yet</span>)}
+                    {a.synced && <span className="tagl">via {a.synced === 'google' ? 'Gmail' : 'Outlook'}</span>}
+                    {a.blastId && <span className="tagl">Blast</span>}
+                    {a.runId && a.type === 'email' && a.sent && <span className="tagl">Automated</span>}
+                    <span className="grow" />
+                    <span className="dim hi-time">{time(a.at)}</span>
+                  </div>
+                  {a.subject && <div className="hi-subj">{a.subject}</div>}
+                  <Clamp text={a.body} />
+                  {a.attachments?.length > 0 && <div className="tl-att">{a.attachments.map((f, i) => <span key={i} className="att"><Icon name="note" size={12} />{f.name}</span>)}</div>}
+                </div>
+              </div>
+            </React.Fragment>
+          );
+        })}
+        {!acts.length && !scheduled.length && <div className="empty">Nothing here yet. Log a call, add a note, or send a message above.</div>}
+      </div>
+    </section>
+  );
+}
+function Clamp({ text }) {
+  const [open, setOpen] = useState(false);
+  const long = String(text || '').length > 420 || String(text || '').split('\n').length > 6;
+  return <div className={'hi-body' + (long && !open ? ' clamp' : '')}>{text}{long && <button className="linkish more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}</div>;
+}
+
+/* ---------- side panel: up next / profile / deals ---------- */
+const SIDE_TABS = [['next', 'Up next'], ['profile', 'Profile'], ['deals', 'Deals & files']];
+function SidePanel({ c }) {
+  const { s } = useApp();
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem('gw:lead-tab') || 'next'; } catch { return 'next'; } });
+  const pick = (t) => { setTab(t); try { localStorage.setItem('gw:lead-tab', t); } catch {} };
+  const n = { next: openTasks(s, c.id).length + s.appts.filter((a) => a.contactId === c.id && dayDiff(a.start) >= 0).length, deals: (s.transactions || []).filter((t) => t.contactId === c.id).length + s.deals.filter((d) => d.contactId === c.id).length };
+  return (
+    <aside className="lead-side">
+      <div className="side-tabs" role="tablist">
+        {SIDE_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pick(k)} id={'side-' + k}>{l}{n[k] ? <span className="n">{n[k]}</span> : null}</button>)}
+      </div>
+      {tab === 'next' && <><TasksBox c={c} /><ApptBox c={c} /><PlansBox c={c} /><ActivityBox c={c} /></>}
+      {tab === 'profile' && (
+        <div className="panel pcard">
+          <Section id="details" icon="list" title="Details">
+            <dl className="kv info-kv">
+              {GROUPS.details.map((f) => <InlineField key={f.label} c={c} f={f} />)}
+              <dt>Tags</dt><dd><Tags c={c} /></dd>
+            </dl>
+          </Section>
+          <Section id="rel" icon="people" title="Relationships" onAdd={() => document.getElementById('rel-name')?.focus()} addLabel="Add relationship"><Relationships c={c} /></Section>
+          <Section id="financing" icon="money" title="Financing"><FieldRows c={c} fields={GROUPS.financing} /></Section>
+          <Section id="background" icon="info" title="Background"><Background c={c} /></Section>
+          <Section id="collab" icon="user" title="Collaborators"><Collaborators c={c} /></Section>
+          <Section id="custom" icon="sliders" title="More fields" defaultOpen={false} count={`${['contact', 'buying', 'selling', 'personal', ...(c.sides.includes('com') ? ['commercial'] : [])].reduce((t, g) => t + filledCount(c, GROUPS[g]), 0)}`}>
+            <CustomFields c={c} />
+          </Section>
+        </div>
+      )}
+      {tab === 'deals' && <><TxBox c={c} /><DealsBox c={c} /></>}
+    </aside>
   );
 }
 
@@ -240,171 +450,10 @@ function CustomFields({ c }) {
   ));
 }
 
-function DeletePerson({ c }) {
-  const { dispatch, toast } = useApp();
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <div className="del-person">
-      {confirm
-        ? <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted">Delete {fullName(c)} and their tasks, notes and deals?</span><button className="btn sm danger" onClick={() => { dispatch({ type: 'contact/delete', id: c.id }); toast('Person deleted'); go('people'); }}>Delete</button><button className="btn sm ghost" onClick={() => setConfirm(false)}>Cancel</button></span>
-        : <button className="linkish danger" onClick={() => setConfirm(true)}><Icon name="trash" size={13} />Delete person</button>}
-    </div>
-  );
-}
-
-function Timeline({ c, agent }) {
-  const { s, dispatch, toast, account } = useApp();
-  const comm = useComm(account);
-  const [mode, setMode] = useState('note');
-  const [to, setTo] = useState('');
-  const [copyMe, setCopyMe] = useState(false);
-  const [files, setFiles] = useState([]);
-  const [later, setLater] = useState(null);
-  const [picking, setPicking] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [body, setBody] = useState('');
-  const [subject, setSubject] = useState('');
-  const [outcome, setOutcome] = useState('Talked');
-  const [inbound, setInbound] = useState(false);
-  const [filter, setFilter] = useState('all');
-  const templates = s.templates.filter((t) => t.kind.toLowerCase() === mode);
-  const mine = s.activities.filter((a) => a.contactId === c.id);
-  const count = (k) => mine.filter((a) => (k === 'sys' ? SYS.includes(a.type) : a.type === k)).length;
-  const acts = mine.filter((a) => filter === 'all' || (filter === 'sys' ? SYS.includes(a.type) : a.type === filter)).sort((a, b) => b.at.localeCompare(a.at));
-  const ok = mode === 'call' || body.trim();
-  // Real sending when it's set up (and this isn't logging something they sent you).
-  const addrs = mode === 'email' ? (c.emails || []).map((e) => e.v) : mode === 'text' ? (c.phones || []).map((p) => p.v) : [];
-  const canSend = !inbound && (mode === 'email' ? comm?.email : mode === 'text' ? comm?.text : false) && addrs.length > 0;
-  const dest = addrs.includes(to) ? to : addrs[0] || '';
-  const blocked = mode === 'text' && canSend && optedOut(s, dest);
-  const unsubscribed = (c.emails || []).some((e) => (s.emailoptouts || []).some((o) => o.id === String(e.v).toLowerCase()));
-  const stats = new Map((s.emailstats || []).map((x) => [x.id, x]));
-  const scheduled = (s.outbox || []).filter((o) => o.contactId === c.id && o.status === 'scheduled' && !o.blastId).sort((a, b) => a.sendAt.localeCompare(b.sendAt));
-  const cancelOut = async (o) => { try { const r = await fetch('/api/comm/cancel', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: o.id }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error); dispatch({ type: 'rec/merge', kind: 'outbox', rec: d.outbox }); toast('Scheduled email cancelled'); } catch (e) { toast(e.message || 'Couldn’t cancel'); } };
-  const send = async () => {
-    if (!body.trim() || (mode === 'email' && !subject.trim()) || blocked) return;
-    setSending(true);
-    try {
-      const res = await sendComm(mode, { contactId: c.id, to: dest, body: body.trim(), subject: subject.trim(), copyMe, ...(mode === 'email' ? { attachments: files, sendAt: later || undefined } : {}) });
-      if (res.outbox) { dispatch({ type: 'rec/merge', kind: 'outbox', rec: res.outbox }); toast('Scheduled for ' + stamp(res.outbox.sendAt)); }
-      else { dispatch({ type: 'activity/add', activity: res }); toast(mode === 'text' ? 'Text sent' : 'Email sent'); }
-      setBody(''); setSubject(''); setFiles([]); setLater(null);
-    } catch (e) { toast(e.message); }
-    setSending(false);
-  };
-  const log = () => {
-    if (!ok) return;
-    if (canSend) { send(); return; }
-    const x = mode === 'call' ? { outcome, dir: 'out' } : mode === 'note' ? {} : { dir: inbound ? 'in' : 'out', subject: mode === 'email' ? subject : undefined };
-    dispatch({ type: 'activity/add', activity: act(c.id, mode, body.trim() || outcome, { by: s.me, ...x }) });
-    if (inbound) dispatch({ type: 'contact/read', id: c.id });
-    toast((mode === 'call' ? 'Call' : TL[mode][1]) + ' logged');
-    setBody(''); setSubject(''); setInbound(false);
-  };
-  const useTemplate = (t) => { setBody(fill(t.body, c, agent)); if (t.subject) setSubject(t.subject); };
-  const TABS = [['note', 'Create Note', 'edit'], ['email', 'Send Email', 'mail'], ['text', 'Text', 'text'], ['call', 'Log Call', 'phone']];
-  const FILTERS = [['all', 'All', 'list'], ['email', null, 'mail'], ['text', null, 'text'], ['call', null, 'phone'], ['note', null, 'note'], ['appt', null, 'appt'], ['sys', null, 'stage']];
-  const FILTER_NAMES = { email: 'Emails', text: 'Texts', call: 'Calls', note: 'Notes', appt: 'Appointments', sys: 'Updates' };
-  return (
-    <div className="col">
-      <div className={'panel composer-card mode-' + mode}>
-        <div className="ctabs" role="tablist">
-          {TABS.map(([k, l, ic]) => <button key={k} role="tab" aria-selected={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}><Icon name={ic} size={14} />{l}</button>)}
-        </div>
-        <div className="composer">
-          {mode === 'call' && <div className="chips">{CALL_OUTCOMES.map((o) => <button key={o} className={'chip' + (outcome === o ? ' on' : '')} onClick={() => setOutcome(o)}>{o}</button>)}</div>}
-          {(mode === 'text' || mode === 'email') && (
-            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-              {templates.length > 0 && <Menu label="Templates" icon="note" items={templates.map((t) => ({ label: t.name, onClick: () => useTemplate(t) }))} />}
-              <label className="row dim" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={inbound} onChange={(e) => setInbound(e.target.checked)} />They sent this (inbound)</label>
-            </div>
-          )}
-          {canSend && (
-            <div className="row send-to" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <span className="dim">To</span>
-              {addrs.length > 1 ? <select id="send-to" className="input sm auto" value={dest} onChange={(e) => setTo(e.target.value)}>{addrs.map((a) => <option key={a} value={a}>{mode === 'text' ? phoneFmt(a) : a}</option>)}</select> : <b>{mode === 'text' ? phoneFmt(dest) : dest}</b>}
-              <span className="dim">· from {mode === 'text' ? (comm.textNumber ? phoneFmt(comm.textNumber) : 'your Groundwork number') : comm.emailFrom}</span>
-              {mode === 'email' && <label className="row dim" style={{ gap: 5, fontSize: 13 }}><input type="checkbox" checked={copyMe} onChange={(e) => setCopyMe(e.target.checked)} />Send me a copy</label>}
-            </div>
-          )}
-          {blocked && <div className="banner warn-banner">{c.first || 'This person'} replied STOP, so texts to them are blocked. They can text START to opt back in.</div>}
-          {mode === 'email' && <input id="em-subject" className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
-          <textarea id="composer-body" className="input" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) log(); }}
-            placeholder={{ note: 'Add notes about ' + (c.first || 'this person') + '…', call: 'What did you talk about?', text: `Text to ${c.first}…`, email: `Email to ${c.first}…` }[mode]} />
-          {mode === 'email' && canSend && (
-            <div className="row em-extras" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <Attachments files={files} setFiles={setFiles} compact />
-              <span className="grow" />
-              {later ? <span className="pill blue sched-pill"><Icon name="clock" size={12} />Sends {stamp(later)}<button className="icon-btn xs" aria-label="Send now instead" onClick={() => setLater(null)}><Icon name="x" size={11} /></button></span>
-                : picking ? <input className="input sm auto" type="datetime-local" id="send-later-at" autoFocus onChange={(e) => { if (e.target.value) { setLater(new Date(e.target.value).toISOString()); setPicking(false); } }} onBlur={() => setPicking(false)} />
-                : <Menu label="Send later" icon="clock" items={[
-                  { label: 'Tomorrow at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
-                  { label: 'Monday at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
-                  { label: 'Pick a date & time…', onClick: () => setPicking(true) },
-                ]} />}
-            </div>
-          )}
-          {mode === 'email' && unsubscribed && <div className="dim" style={{ fontSize: 12.5 }}><Icon name="info" size={12} /> {c.first || 'This person'} unsubscribed from marketing emails (blasts and automated plan emails). One-to-one emails still go through.</div>}
-          <div className="row">
-            <span className="dim grow" style={{ fontSize: 12 }}>{(mode === 'text' || mode === 'email') && !canSend && !inbound ? (!addrs.length ? `No ${mode === 'text' ? 'phone number' : 'email'} on file — this logs the message only.` : account && comm && !comm[mode] ? `${mode === 'text' ? 'Texting' : 'Email'} isn’t set up yet — this logs the message only.` : 'Logs the message here.') : canSend ? '⌘/Ctrl + Enter to send' : '⌘/Ctrl + Enter to save'}</span>
-            <button className="btn primary" id="composer-go" disabled={!ok || sending || blocked || (canSend && mode === 'email' && !subject.trim())} onClick={log}>{canSend ? (sending ? (later ? 'Scheduling…' : 'Sending…') : mode === 'text' ? 'Send Text' : later ? 'Schedule Email' : 'Send Email') : { note: 'Create Note', call: 'Log Call', text: inbound ? 'Log received text' : 'Log Text', email: inbound ? 'Log received email' : 'Log Email' }[mode]}</button>
-          </div>
-        </div>
-      </div>
-      <div className="panel">
-        <div className="tl-tabs" role="tablist" aria-label="Filter history">
-          {FILTERS.map(([k, l, ic]) => (
-            <button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} title={FILTER_NAMES[k] || 'All'} aria-label={(FILTER_NAMES[k] || 'All') + (k !== 'all' ? ' ' + count(k) : '')}>
-              <Icon name={ic} size={14} />{l || <span className="num">{count(k)}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="timeline">
-          {scheduled.map((o) => (
-            <div className="tl scheduled" key={o.id}>
-              <span className="tl-ic email"><Icon name="clock" size={14} /></span>
-              <div style={{ minWidth: 0 }}>
-                <div className="tl-meta"><b>Scheduled email</b><span>sends {stamp(o.sendAt)}</span><span className="grow" /><button className="btn xs ghost" onClick={() => cancelOut(o)}>Cancel</button></div>
-                <div className="tl-subj">{o.subject}</div>
-                <div className="tl-body">{o.body}</div>
-              </div>
-            </div>
-          ))}
-          {acts.map((a) => (
-            <div className={'tl' + (a.dir === 'in' ? ' inbound' : '')} key={a.id}>
-              <span className={'tl-ic ' + a.type}><Icon name={(TL[a.type] || TL.note)[0]} size={14} /></span>
-              <div style={{ minWidth: 0 }}>
-                <div className="tl-meta">
-                  <b>{a.by ? userName(s, a.by) : (TL[a.type] || TL.note)[1]}</b>
-                  <span>{a.by ? { call: 'logged a call', text: a.dir === 'in' ? 'received a text' : 'sent a text', email: a.dir === 'in' ? 'received an email' : 'sent an email', note: 'added a note', appt: 'set an appointment', stage: 'changed the stage', deal: 'updated a deal', plan: 'action plan', lead: '' }[a.type] || '' : ''}</span>
-                  {a.dir === 'in' && <span className="pill blue xs">Received</span>}
-                  {a.type === 'text' && a.sent && a.status && <span className={'pill xs ' + (['failed', 'undelivered'].includes(a.status) ? 'bad' : a.status === 'delivered' ? 'good' : '')} title={a.error || ''}>{TEXT_STATUS[a.status] || a.status}{a.error ? ' · ' + a.error : ''}</span>}
-                  {a.type === 'email' && a.sent && <span className="pill xs good">Sent</span>}
-                  {a.type === 'email' && a.synced && <span className="pill xs" title="Picked up from the connected mailbox">{a.synced === 'google' ? 'Gmail' : 'Outlook'}</span>}
-                  {a.type === 'email' && a.trackId && (() => { const st = stats.get(a.trackId); if (!st?.opens) return <span className="pill xs dim" title="Not opened yet (or their email app blocks images)">Not opened</span>; return <span className="pill xs blue" title={`First opened ${stamp(st.firstOpen)}${st.lastOpen ? ', last ' + stamp(st.lastOpen) : ''}`}>Opened{st.opens > 1 ? ' ' + st.opens + '×' : ''}{st.clicks?.length ? ' · clicked' : ''}</span>; })()}
-                  {a.blastId && <span className="pill xs">Blast</span>}
-                  {a.runId && a.type === 'email' && a.sent && <span className="pill xs">Automated</span>}
-                  {a.outcome && <span className={'pill xs ' + (a.outcome === 'Talked' ? 'good' : a.outcome === 'Bad Number' ? 'bad' : '')}>{a.outcome}</span>}
-                  <span className="grow" />
-                  <span>{stamp(a.at)}</span>
-                </div>
-                {a.subject && <div className="tl-subj">{a.subject}</div>}
-                <div className={'tl-body' + (a.type === 'note' ? ' note-body' : '')}>{a.body}</div>
-                {a.attachments?.length > 0 && <div className="tl-att">{a.attachments.map((f, i) => <span key={i} className="att"><Icon name="note" size={12} />{f.name}</span>)}</div>}
-              </div>
-            </div>
-          ))}
-          {!acts.length && <div className="empty">Nothing here yet.</div>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SideCard({ icon, title, onAdd, addLabel, children, extra }) {
   return (
     <div className="panel scard">
-      <div className="scard-h"><Icon name={icon} size={15} /><span className="grow">{title}</span>{extra}{onAdd && <button className="round-add" onClick={onAdd} aria-label={addLabel} title={addLabel}><Icon name="plus" size={14} stroke={2.4} /></button>}</div>
+      <div className="scard-h"><Icon name={icon} size={15} /><span className="grow">{title}</span>{extra}{onAdd && <button className="add-link" onClick={onAdd} aria-label={addLabel} title={addLabel}><Icon name="plus" size={13} />Add</button>}</div>
       {children}
     </div>
   );
@@ -481,11 +530,12 @@ function Collaborators({ c }) {
   const ids = c.collaborators || [];
   const avail = s.users.filter((u) => u.id !== c.agentId && !ids.includes(u.id));
   return (
-    <SideCard icon="user" title="Collaborators" extra={avail.length ? <Menu className="round-add" icon="plus" label="" title="Add collaborator" items={avail.map((u) => ({ label: u.name, onClick: () => { dispatch({ type: 'contact/update', id: c.id, patch: { collaborators: [...ids, u.id] } }); toast(u.name + ' added'); } }))} /> : null}>
+    <div>
       {ids.length ? <div className="list">{ids.map((id) => (
         <div className="li tight" key={id}><span className="rel-av">{userName(s, id)[0]}</span><span className="grow">{userName(s, id)}</span><button className="icon-btn xs" aria-label="Remove" onClick={() => dispatch({ type: 'contact/update', id: c.id, patch: { collaborators: ids.filter((x) => x !== id) } })}><Icon name="x" size={12} /></button></div>
-      ))}</div> : <div className="scard-empty">No collaborators</div>}
-    </SideCard>
+      ))}</div> : <div className="dim pad-s">Nobody else is working with {c.first || 'them'}.</div>}
+      {avail.length > 0 && <Menu className="btn sm ghost" icon="plus" label="Add teammate" items={avail.map((u) => ({ label: u.name, onClick: () => { dispatch({ type: 'contact/update', id: c.id, patch: { collaborators: [...ids, u.id] } }); toast(u.name + ' added'); } }))} />}
+    </div>
   );
 }
 
@@ -493,7 +543,7 @@ function PlansBox({ c }) {
   const { s, dispatch, toast } = useApp();
   const runs = (c.runs || []).filter((r) => r.status !== 'stopped');
   return (
-    <SideCard icon="plan" title="Action Plans" extra={<Menu className="round-add" icon="plus" label="" title="Start an action plan" items={s.plans.map((p) => ({ label: p.name, onClick: () => { dispatch({ type: 'plan/apply', contactId: c.id, planId: p.id }); toast('Action plan started'); } }))} />}>
+    <SideCard icon="plan" title="Action plans" extra={<Menu className="add-link" icon="plus" label="Start" title="Start an action plan" items={s.plans.map((p) => ({ label: p.name, onClick: () => { dispatch({ type: 'plan/apply', contactId: c.id, planId: p.id }); toast('Action plan started'); } }))} />}>
       {runs.length ? <div className="list">{runs.map((r) => {
         const p = s.plans.find((x) => x.id === r.planId);
         const left = s.tasks.filter((t) => t.runId === r.id && !t.done).length;
@@ -509,12 +559,12 @@ function PlansBox({ c }) {
   );
 }
 
-// Their own actions: inquiries, form fills and replies (FUB's "Activity").
+// Their own actions: inquiries, form fills and replies.
 function ActivityBox({ c }) {
   const { s } = useApp();
   const items = s.activities.filter((a) => a.contactId === c.id && (a.type === 'lead' || a.dir === 'in')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
   return (
-    <SideCard icon="lead" title="Activity">
+    <SideCard icon="lead" title="What they’ve done">
       {items.length ? <div className="list">{items.map((a) => (
         <div className="li tight" key={a.id}><div className="grow"><div className="ellipsis">{a.type === 'lead' ? a.body.split('\n')[0] : 'Replied: ' + a.body}</div><div className="dim" style={{ fontSize: 12 }}>{stamp(a.at)}</div></div></div>
       ))}</div> : <div className="scard-empty">No activity yet</div>}

@@ -12,7 +12,7 @@ const json = (data, status, origin) => new Response(JSON.stringify(data), { stat
 function keyFrom(req, body) {
   const auth = req.headers.get('authorization') || '';
   if (/^bearer /i.test(auth)) return auth.slice(7).trim();
-  if (/^basic /i.test(auth)) { try { return atob(auth.slice(6).trim()).split(':')[0]; } catch { return ''; } } // Follow Up Boss style
+  if (/^basic /i.test(auth)) { try { return atob(auth.slice(6).trim()).split(':')[0]; } catch { return ''; } }
   return req.headers.get('x-api-key') || body.api_key || body.apiKey || body.key || '';
 }
 

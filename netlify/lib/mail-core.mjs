@@ -1,4 +1,4 @@
-// Email from Groundwork, the way Follow Up Boss does it:
+// Email from Groundwork:
 //  - Each user can connect their own mailbox (Outlook / Microsoft 365, or Gmail). Email then goes out
 //    through that mailbox (it shows in their Sent folder) and replies from leads sync back in.
 //  - Without a connected mailbox, email goes out through Resend from their own address (if the

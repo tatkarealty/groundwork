@@ -36,7 +36,7 @@ export function Reporting() {
       src, n: ls.length,
       contacted: ls.filter((c) => c.lastComm).length,
       appts: ls.filter((c) => s.appts.some((p) => p.contactId === c.id)).length,
-      active: all.filter((c) => ['Appointment Set', 'Met with Customer', 'Showing Homes', 'Submitting Offers', 'Listing Agreement', 'Active Listing', 'Under Contract', 'Closed'].includes(c.stage)).length,
+      active: all.filter((c) => ['Appointment Set', 'Met', 'Touring Homes', 'Writing Offers', 'Listing Agreement', 'Active Listing', 'Under Contract', 'Closed'].includes(c.stage)).length,
       closed: closed.length, vol: closed.reduce((t, d) => t + (d.price || 0), 0),
     };
   }).filter((r) => r.n || r.closed || r.active);

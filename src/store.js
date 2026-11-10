@@ -184,7 +184,7 @@ export function reducer(s, a) {
         if (patch.stage === 'Closed' && !old.closeDate) patch.closeDate = iso(Date.now());
         out = addActivity(out, act(old.contactId, 'deal', `${old.name}: ${old.stage} → ${patch.stage}`));
         // Keep the person's stage in step with the deal.
-        const personStage = { Pending: 'Under Contract', Closed: 'Closed', Listed: 'Active Listing', 'Buyer Contract': 'Showing Homes', Offer: old.pipeline === 'buyers' ? 'Submitting Offers' : null }[patch.stage];
+        const personStage = { Pending: 'Under Contract', Closed: 'Closed', Listed: 'Active Listing', 'Buyer Contract': 'Touring Homes', Offer: old.pipeline === 'buyers' ? 'Writing Offers' : null }[patch.stage];
         if (personStage) out = setStage(out, old.contactId, personStage);
       }
       return { ...out, deals: out.deals.map((d) => (d.id === a.id ? { ...d, ...patch } : d)) };

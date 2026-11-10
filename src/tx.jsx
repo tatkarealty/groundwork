@@ -191,7 +191,7 @@ export function TxModal({ deal, contactId, onClose }) {
       const stage = dates.acceptance ? 'Pending' : f.type === 'listing' ? 'Listed' : 'Offer';
       dealId = uid('d');
       dispatch({ type: 'deal/add', deal: { id: dealId, pipeline, stage, contactId: c.id, name: f.name.trim(), price, commissionPct: Number(f.commissionPct) || 0, closeDate: dates.coe ? fromInputs(dates.coe, '12:00') : null, agentId: f.agentId, stageSince: now, created: now } });
-      const personStage = { Pending: 'Under Contract', Listed: 'Active Listing', Offer: 'Submitting Offers' }[stage];
+      const personStage = { Pending: 'Under Contract', Listed: 'Active Listing', Offer: 'Writing Offers' }[stage];
       if (personStage && c.stage !== personStage) dispatch({ type: 'contact/update', id: c.id, patch: { stage: personStage } });
     } else if (dealId && dates.acceptance) {
       const d = s.deals.find((x) => x.id === dealId);

@@ -9,7 +9,7 @@ export function PersonModal({ edit, onClose }) {
   return edit ? <EditPersonModal edit={edit} onClose={onClose} /> : <AddPersonModal onClose={onClose} />;
 }
 
-// Quick add, like Follow Up Boss: the basics now, everything else on their profile.
+// Quick add: the basics now, everything else on their profile.
 function AddPersonModal({ onClose }) {
   const { s, dispatch, toast, sides: mySides = ['res', 'com'] } = useApp();
   const [f, setF] = useState({ first: '', last: '', email: '', phone: '', source: '', sides: mySides.includes('res') ? ['res'] : ['com'] });

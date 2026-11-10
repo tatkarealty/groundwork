@@ -8,7 +8,7 @@ const str = (v, max = 500) => (v == null ? '' : String(v).trim().slice(0, max));
 const digits = (v) => str(v, 40).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 const pick = (o, ...keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k]; return ''; };
 
-// Accepts flat fields (first_name, email, …) or Follow Up Boss–style { person: {…}, property: {…} }.
+// Accepts flat fields (first_name, email, …) or nested { person: {…}, property: {…} } objects.
 export function normalize(body) {
   const p = { ...body, ...(typeof body.person === 'object' && body.person ? body.person : {}) };
   const prop = typeof body.property === 'object' && body.property ? body.property : body;

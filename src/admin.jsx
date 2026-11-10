@@ -170,7 +170,7 @@ function Stages() {
   );
 }
 
-// Column names in a Follow Up Boss export (and most CRMs) map by keyword.
+// Column names in a CRM export map by keyword.
 const MAP = [
   ['first', (h) => /first/.test(h)], ['last', (h) => /last\s*name|^last$/.test(h)], ['name', (h) => /^(full )?name$/.test(h)],
   ['email', (h) => /e-?mail/.test(h)], ['phone', (h) => /phone|mobile|cell/.test(h)], ['stage', (h) => /stage|status/.test(h)],
@@ -220,7 +220,7 @@ function ImportExport() {
       <div className="panel">
         <div className="panel-h"><h2>Import people from a CSV</h2></div>
         <div className="pad col" style={{ gap: 10 }}>
-          <div className="muted">In Follow Up Boss: People → select all → Export. Then pick that file here. Columns like First Name, Last Name, Email, Phone, Stage, Lead Source, Tags and Assigned To are matched automatically.</div>
+          <div className="muted">Export your contacts as a CSV from your old CRM, then pick that file here. Columns like First Name, Last Name, Email, Phone, Stage, Lead Source, Tags and Assigned To are matched automatically.</div>
           <label className="btn" style={{ alignSelf: 'flex-start' }}><Icon name="upload" />Choose CSV file<input id="csv-file" type="file" accept=".csv,text/csv" onChange={onFile} hidden /></label>
           {err && <div className="bad">{err}</div>}
           {parsed && (
