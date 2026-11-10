@@ -1258,3 +1258,10 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 .cmp-head { border-radius: 10px 10px 0 0; }
 .key-info .psec-h { padding-top: 10px; }
 .side-tabs { position: static; }
+.pi { position: relative; display: block; }
+.pi-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; background: var(--raised); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,.5); padding: 4px; min-width: 260px; }
+.pi-opt { display: grid; grid-template-columns: 1fr; text-align: left; width: 100%; border: 0; background: none; color: var(--fg); padding: 7px 9px; border-radius: 6px; gap: 1px; }
+.pi-opt.on { background: var(--hover); }
+.pi-opt .dim, .pi-opt .pi-sub { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-opt .pi-sub { color: var(--blue-hi); }
+.field > span.pi { font-size: inherit; color: inherit; }

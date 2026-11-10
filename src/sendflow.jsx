@@ -176,6 +176,22 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
     }
     setRecips((rs) => rs.map((x) => (x.id === id ? { ...x, [k]: v } : x)));
   };
+  const fillRecip = (id, g) => setRecips((rs) => rs.map((x) => (x.id === id ? { ...x, name: g.name, email: g.email, role: g.role || x.role } : x)));
+  // Everyone in your CRM you could send to: people, their spouses and other relationships, transaction parties, your team.
+  const directory = React.useMemo(() => {
+    const out = [], seen = new Set();
+    const add = (g) => { const k = (g.email || '').toLowerCase(); if (!g.name || !k || seen.has(k)) return; seen.add(k); out.push(g); };
+    const typeOf = (cid) => (s.transactions || []).find((t) => t.contactId === cid && t.status !== 'Cancelled')?.type;
+    for (const p of s.contacts) {
+      if (p.stage === 'Trash') continue;
+      const tt = typeOf(p.id);
+      for (const e of p.emails || []) add({ name: fullName(p), email: e.v, role: ROLE_FOR[tt] || (p.id === client ? ROLE_FOR[txType] || 'Client' : ''), sub: p.stage });
+      for (const r of p.relationships || []) { const ri = relInfo(s, r); add({ name: ri.name, email: ri.email, role: ['Spouse', 'Partner'].includes(r.type) ? CO_ROLE[tt || txType] || 'Co-signer' : r.type, sub: `${r.type} of ${fullName(p)}` }); }
+    }
+    for (const t of s.transactions || []) for (const pa of t.parties || []) add({ name: pa.name, email: pa.email, role: pa.role, sub: `${pa.role || 'Party'} · ${t.name}` });
+    for (const u of s.users) add({ name: u.name, email: u.email, role: 'Agent', sub: 'Your team' });
+    return out;
+  }, [s.contacts, s.transactions, s.users, client, txType]);
   const removeRecip = (id) => { setRecips(recips.filter((x) => x.id !== id)); setFields(fields.filter((f) => f.signerId !== id)); };
   const moveRecip = (id, d) => {
     const i = recips.findIndex((x) => x.id === id), j = i + d;
@@ -410,8 +426,8 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
                     ? <input className="input rc-order" type="number" min="1" max={MAX_SIGNERS} aria-label={`Recipient ${i + 1} order`} value={x.order} onChange={(e) => setRecip(x.id, 'order', Math.max(1, Math.min(MAX_SIGNERS, parseInt(e.target.value, 10) || 1)))} />
                     : <span className="rc-order cc-o">—</span>)}
                   <div className="rc-f">
-                    <label className="field"><span>Name</span><input className="input" aria-label={`Recipient ${i + 1} name`} placeholder="Full name" value={x.name} onChange={(e) => setRecip(x.id, 'name', e.target.value)} /></label>
-                    <label className="field"><span>Email</span><input className="input" aria-label={`Recipient ${i + 1} email`} placeholder="name@example.com" type="email" value={x.email} onChange={(e) => setRecip(x.id, 'email', e.target.value)} /></label>
+                    <label className="field"><span>Name</span><PeopleInput label={`Recipient ${i + 1} name`} placeholder="Start typing a name…" value={x.name} onChange={(v) => setRecip(x.id, 'name', v)} directory={directory} onPick={(g) => fillRecip(x.id, g)} /></label>
+                    <label className="field"><span>Email</span><PeopleInput label={`Recipient ${i + 1} email`} placeholder="name@example.com" type="email" value={x.email} onChange={(v) => setRecip(x.id, 'email', v)} directory={directory} onPick={(g) => fillRecip(x.id, g)} /></label>
                     <label className="field rc-role"><span>Role</span><input className="input" aria-label={`Recipient ${i + 1} role`} placeholder="Buyer, Seller…" value={x.role} onChange={(e) => setRecip(x.id, 'role', e.target.value)} disabled={x.action === 'cc'} /></label>
                     <label className="field rc-act"><span>Action</span><select className="input" aria-label={`Recipient ${i + 1} action`} value={x.action} onChange={(e) => setRecip(x.id, 'action', e.target.value)}><option value="sign">Needs to sign</option><option value="cc">Receives a copy</option></select></label>
                   </div>
@@ -549,6 +565,33 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
         </div></div>
       )}
     </div>
+  );
+}
+
+// A name or email box that suggests people from your CRM as you type.
+function PeopleInput({ label, placeholder, type, value, onChange, onPick, directory }) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const q = String(value || '').trim().toLowerCase();
+  const list = !open || q.length < 2 ? [] : directory
+    .map((g) => { const n = g.name.toLowerCase(), e = g.email.toLowerCase(); const score = n.startsWith(q) || e.startsWith(q) ? 0 : n.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : n.includes(q) || e.includes(q) ? 2 : 9; return [score, g]; })
+    .filter(([sc]) => sc < 9).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6).map(([, g]) => g);
+  const pick = (g) => { onPick(g); setOpen(false); };
+  return (
+    <span className="pi">
+      <input className="input" aria-label={label} placeholder={placeholder} type={type || 'text'} value={value} autoComplete="off"
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => { if (!list.length) return; if (e.key === 'ArrowDown') { e.preventDefault(); setHi((hi + 1) % list.length); } else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((hi - 1 + list.length) % list.length); } else if (e.key === 'Enter') { e.preventDefault(); pick(list[hi]); } else if (e.key === 'Escape') setOpen(false); }} />
+      {list.length > 0 && (
+        <span className="pi-list" role="listbox">
+          {list.map((g, i) => (
+            <button type="button" key={g.email} role="option" aria-selected={i === hi} className={'pi-opt' + (i === hi ? ' on' : '')} onMouseDown={(e) => { e.preventDefault(); pick(g); }} onMouseEnter={() => setHi(i)}>
+              <b>{g.name}</b><span className="dim">{g.email}</span>{(g.role || g.sub) && <span className="pi-sub">{[g.role, g.sub].filter(Boolean).filter((v, j, a) => a.indexOf(v) === j).join(' · ')}</span>}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 
