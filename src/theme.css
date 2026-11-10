@@ -1090,3 +1090,17 @@ kbd { font-family: var(--body); font-size: 11px; border: 1px solid var(--line-2)
 .rc-f { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .75fr) minmax(150px, 1fr); }
 .more-btn svg { stroke-width: 3.2; }
 @media (max-width: 760px) { .rc-f { grid-template-columns: 1fr 1fr; } }
+/* placed fields show what will appear there once signed */
+.ep-field { container-type: size; background: color-mix(in srgb, var(--c) 14%, transparent); border: 1.5px dashed var(--c); justify-content: center; }
+.ep-field.sel { border-style: solid; background: color-mix(in srgb, var(--c) 22%, transparent); }
+.ep-field[data-type=date], .ep-field[data-type=name], .ep-field[data-type=text] { justify-content: flex-start; }
+.fp { pointer-events: none; white-space: nowrap; overflow: hidden; line-height: 1; max-width: 100%; color: color-mix(in srgb, var(--c) 55%, #0f1f54); }
+.fp-script { font-family: 'Dancing Script', 'Brush Script MT', cursive; font-weight: 600; font-size: min(72cqh, 22cqw); opacity: .8; }
+.fp-text { font-size: min(70cqh, 15px); padding-left: 2px; opacity: .75; font-weight: 500; }
+.fp-hint { font-style: italic; }
+.fp-check { font-size: 80cqh; font-weight: 700; opacity: .6; }
+.ep-tag { position: absolute; left: -1.5px; bottom: 100%; margin-bottom: 2px; display: inline-flex; align-items: center; gap: 3px; background: var(--c); color: #0b0d10; font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 3px 3px 3px 0; white-space: nowrap; pointer-events: none; }
+.ep-field[data-type=date] .ep-tag, .ep-field[data-type=name] .ep-tag, .ep-field[data-type=text] .ep-tag, .ep-field[data-type=checkbox] .ep-tag { opacity: 0; transition: opacity .12s; }
+.ep-field:hover .ep-tag, .ep-field.sel .ep-tag { opacity: 1 !important; z-index: 3; }
+.ep-ghost { container-type: size; }
+.ep-field[data-type=initials] .fp-script { font-size: min(72cqh, 48cqw); }

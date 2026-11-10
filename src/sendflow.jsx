@@ -13,6 +13,17 @@ const TOOL_ICON = { signature: 'edit', initials: 'text', date: 'cal', name: 'use
 const TOOL_HINT = { signature: 'Where they sign', initials: 'Where they initial', date: 'Filled in when they sign', name: 'Their full name, filled in', text: 'Something they type', checkbox: 'A box they check' };
 const CO_ROLE = { buyer: 'Co-buyer', listing: 'Co-seller', lease: 'Co-tenant', comsale: 'Co-buyer', comlease: 'Co-tenant' };
 const ROLE_FOR = { buyer: 'Buyer', listing: 'Seller', lease: 'Tenant', comsale: 'Buyer', comlease: 'Tenant' };
+const TAG = { signature: 'Sign', initials: 'Initial', date: 'Date', name: 'Name', text: 'Text', checkbox: 'Check' };
+const initialsOf = (n) => String(n || '').trim().split(/\s+/).map((p) => p[0] || '').join('').toUpperCase().slice(0, 3);
+// What will show up in the box once they sign, so it's easy to line up with the document.
+function FieldPreview({ type, name }) {
+  if (type === 'signature') return <span className="fp fp-script">{name?.trim() || 'Signature'}</span>;
+  if (type === 'initials') return <span className="fp fp-script">{initialsOf(name) || 'Init'}</span>;
+  if (type === 'date') return <span className="fp fp-text">{new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })}</span>;
+  if (type === 'name') return <span className="fp fp-text">{name?.trim() || 'Full name'}</span>;
+  if (type === 'text') return <span className="fp fp-text fp-hint">Text</span>;
+  return <span className="fp fp-check">✓</span>;
+}
 const STEPS = [['docs', 'Documents'], ['recipients', 'Recipients'], ['fields', 'Fields'], ['review', 'Review & send']];
 const fmtSize = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
 async function copy(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } }
@@ -445,7 +456,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
               {clip?.length > 0 && !sel.length && <button className="btn sm" style={{ marginTop: 8 }} onClick={() => pasteClip(null)}><Icon name="copy" size={13} />Paste {clip.length === 1 ? 'field' : clip.length + ' fields'}</button>}
             </div>
           </aside>
-          {ghost && <div className="ep-ghost" style={{ left: ghost.x - ghost.w / 2, top: ghost.y - ghost.h / 2, width: ghost.w, height: ghost.h, '--c': color(activeId) }}><span className="ep-flabel">{ghost.type === 'checkbox' ? '' : FIELD_TYPES[ghost.type].label}</span></div>}
+          {ghost && <div className="ep-ghost" style={{ left: ghost.x - ghost.w / 2, top: ghost.y - ghost.h / 2, width: ghost.w, height: ghost.h, '--c': color(activeId) }}><FieldPreview type={ghost.type} name={activeSigner?.name} /></div>}
           <div className={'ep-viewer' + (placing ? ' placing' : '') + (ghost ? ' dropping' : '')} ref={viewer}>
             <div className="ep-vbar">
               <span className="dim">{pages ? `${pages.length} page${pages.length === 1 ? '' : 's'} · ${fields.length} field${fields.length === 1 ? '' : 's'}` : ''}</span>
@@ -461,7 +472,8 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
                     const sg = signers.find((x) => x.id === f.signerId);
                     return (
                       <div key={f.id} className={'ep-field' + (sel.includes(f.id) ? ' sel' : '')} data-type={f.type} style={{ left: f.x * 100 + '%', top: f.y * 100 + '%', width: f.w * 100 + '%', height: f.h * 100 + '%', '--c': color(f.signerId) }} onPointerDown={(e) => drag(f, e, 'move')} onClick={(e) => e.stopPropagation()} title={`${FIELD_TYPES[f.type].label} · ${sg?.name || ''}`}>
-                        <span className="ep-flabel">{f.type === 'checkbox' ? '' : FIELD_TYPES[f.type].label}</span>
+                        <span className="ep-tag"><Icon name={TOOL_ICON[f.type]} size={10} stroke={2.4} />{TAG[f.type]}{sg?.name ? ' · ' + sg.name.split(' ')[0] : ''}</span>
+                        <FieldPreview type={f.type} name={sg?.name} />
                         <span className="ep-resize" onPointerDown={(e) => drag(f, e, 'resize')} />
                       </div>
                     );
