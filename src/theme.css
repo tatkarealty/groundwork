@@ -1251,3 +1251,10 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 .lh-agent .confirm-field select.input { background: transparent; border: 0; color: var(--fg); font-weight: 600; font-size: 13px; padding: 0 2px; height: auto; width: auto; box-shadow: none; }
 .lh-stage .confirm-field.dirty, .lh-agent .confirm-field.dirty select { outline: 1px solid var(--warn); border-radius: 6px; }
 .lh-stage .confirm-btns, .lh-agent .confirm-btns { transform: scale(.85); }
+/* composer menus must not be clipped; open upward from the bottom bar */
+.cmp { overflow: visible; }
+.cmp-foot .menu { top: auto; bottom: calc(100% + 4px); }
+.cmp-foot { border-radius: 0 0 10px 10px; }
+.cmp-head { border-radius: 10px 10px 0 0; }
+.key-info .psec-h { padding-top: 10px; }
+.side-tabs { position: static; }

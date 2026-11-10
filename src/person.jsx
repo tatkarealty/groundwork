@@ -222,12 +222,12 @@ function Composer({ c, agent, mode, setMode, focusTick }) {
       {mode === 'email' && unsubscribed && <div className="cmp-note"><Icon name="info" size={12} /> Unsubscribed from marketing emails. One-to-one emails still go through.</div>}
       <div className="cmp-foot">
         <div className="cmp-tools">
-          {templates.length > 0 && <Menu icon="note" className="icon-btn" title="Use a template" items={templates.map((t) => ({ label: t.name, onClick: () => useTemplate(t) }))} />}
+          {templates.length > 0 && <Menu icon="note" label="Templates" className="btn sm ghost" title="Use a template" items={templates.map((t) => ({ label: t.name, onClick: () => useTemplate(t) }))} />}
           {mode === 'email' && canSend && files.length === 0 && <Attachments files={files} setFiles={setFiles} compact />}
           {mode === 'email' && canSend && (later
             ? <span className="pill blue sched-pill"><Icon name="clock" size={12} />Sends {stamp(later)}<button className="icon-btn xs" aria-label="Send now instead" onClick={() => setLater(null)}><Icon name="x" size={11} /></button></span>
             : picking ? <input className="input sm auto" type="datetime-local" id="send-later-at" autoFocus onChange={(e) => { if (e.target.value) { setLater(new Date(e.target.value).toISOString()); setPicking(false); } }} onBlur={() => setPicking(false)} />
-            : <Menu icon="clock" className="icon-btn" title="Send later" items={[
+            : <Menu icon="clock" label="Send later" className="btn sm ghost" title="Send later" items={[
               { label: 'Tomorrow at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
               { label: 'Monday at 8:00 AM', onClick: () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); setLater(d.toISOString()); } },
               { label: 'Pick a date & time…', onClick: () => setPicking(true) },
@@ -326,18 +326,20 @@ function SidePanel({ c }) {
   const n = { next: openTasks(s, c.id).length + s.appts.filter((a) => a.contactId === c.id && dayDiff(a.start) >= 0).length, deals: (s.transactions || []).filter((t) => t.contactId === c.id).length + s.deals.filter((d) => d.contactId === c.id).length };
   return (
     <aside className="lead-side">
+      <div className="panel pcard key-info">
+        <Section id="details" icon="list" title="Details">
+          <dl className="kv info-kv">
+            {GROUPS.details.map((f) => <InlineField key={f.label} c={c} f={f} />)}
+            <dt>Tags</dt><dd><Tags c={c} /></dd>
+          </dl>
+        </Section>
+      </div>
       <div className="side-tabs" role="tablist">
         {SIDE_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pick(k)} id={'side-' + k}>{l}{n[k] ? <span className="n">{n[k]}</span> : null}</button>)}
       </div>
       {tab === 'next' && <><TasksBox c={c} /><ApptBox c={c} /><PlansBox c={c} /><ActivityBox c={c} /></>}
       {tab === 'profile' && (
         <div className="panel pcard">
-          <Section id="details" icon="list" title="Details">
-            <dl className="kv info-kv">
-              {GROUPS.details.map((f) => <InlineField key={f.label} c={c} f={f} />)}
-              <dt>Tags</dt><dd><Tags c={c} /></dd>
-            </dl>
-          </Section>
           <Section id="rel" icon="people" title="Relationships" onAdd={() => document.getElementById('rel-name')?.focus()} addLabel="Add relationship"><Relationships c={c} /></Section>
           <Section id="financing" icon="money" title="Financing"><FieldRows c={c} fields={GROUPS.financing} /></Section>
           <Section id="background" icon="info" title="Background"><Background c={c} /></Section>
