@@ -158,7 +158,7 @@ footer a{color:#c9d1d9}
 <section class="layer" id="signings"><div class="wrap">
   <div class="head"><div><span class="mark" style="width:48px;background:#5c636b"></span><h2 class="disp">Send it, sign it, file it.</h2></div>
   <p>Drag signature, initials and date fields onto the page, set the signing order, and send several documents in one request.</p></div>
-  <div class="shot"><img src="/assets/home/sign.jpg" alt="The signing field editor with signature, date and initials fields placed for two signers" width="1440" height="880" loading="lazy"></div>
+  <div class="shot"><img src="/assets/home/sign.jpg" alt="Signature, date and initials fields placed for a tenant and landlord on a lease letter of intent" width="2160" height="1350" loading="lazy"></div>
   <ul class="feats">
     <li><h3>Signers prove who they are</h3><p>Each signer gets a one-time code by email before they can sign, and it’s recorded on the certificate.</p></li>
     <li><h3>Works on any phone</h3><p>Clients don’t need an account. They open the email, confirm the code and sign.</p></li>
