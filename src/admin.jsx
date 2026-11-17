@@ -1,12 +1,12 @@
 import { useApp, go } from './ctx.js';
 import { Icon } from './ui.jsx';
 import { Logins } from './account.jsx';
-import { ApiKeys } from './apikeys.jsx';
+import { ApiKeys, Webhooks } from './apikeys.jsx';
 import { EmailAdmin } from './email.jsx';
 import { STAGES, SOURCES, TASK_TYPES, PIPELINES, TIMEFRAMES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
-const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['email', 'Email'], ['flow', 'Lead Flow'], ['api', 'API'], ['templates', 'Templates'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
+const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['email', 'Email'], ['flow', 'Lead Flow'], ['api', 'API & webhooks'], ['templates', 'Templates'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
 
 export function Admin({ tab }) {
   const { account } = useApp();
@@ -20,7 +20,7 @@ export function Admin({ tab }) {
         {t === 'logins' && <Logins />}
         {t === 'plans' && <Plans />}
         {t === 'flow' && <LeadFlow />}
-        {t === 'api' && <ApiKeys />}
+        {t === 'api' && <><ApiKeys /><Webhooks /></>}
         {t === 'templates' && <Templates />}
         {t === 'email' && <EmailAdmin />}
         {t === 'team' && <Team />}

@@ -1,5 +1,5 @@
 import { useApp } from './ctx.js';
-import { Icon } from './ui.jsx';
+import { Icon, Modal, Field } from './ui.jsx';
 import { api } from './account.jsx';
 import { SOURCES } from './lib.js';
 
@@ -133,5 +133,54 @@ export function ApiKeys() {
         </div>
       </div>
     </>
+  );
+}
+
+// Webhooks: Groundwork tells Zapier (or any https address) when things happen.
+export function Webhooks() {
+  const { account, toast } = useApp();
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [url, setUrl] = useState('');
+  const [events, setEvents] = useState(['lead.created']);
+  const [made, setMade] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api('webhooks').then(setD).catch((e) => setErr(e.message));
+  useEffect(() => { if (account) load(); }, []);
+  if (!account) return null;
+  if (err && !d) return <div className="panel empty">{err}</div>;
+  if (!d?.hooks || !d.events) return null;
+  const add = async () => {
+    setBusy(true); setErr('');
+    try { const r = await api('webhooks', { url: url.trim(), events }); setMade(r); setUrl(''); load(); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const test = async (h) => { try { const r = await api('webhooks/test', { id: h.id }); toast(r.result?.ok ? 'Test sent — it arrived' : `Test didn’t arrive (${r.result?.error || 'status ' + r.result?.status})`); load(); } catch (e) { toast(e.message); } };
+  const del = async (h) => { if (!confirm(`Stop sending events to ${h.url}?`)) return; try { await api('webhooks/delete', { id: h.id }); toast('Webhook removed'); load(); } catch (e) { toast(e.message); } };
+  return (
+    <section className="panel" id="webhooks">
+      <div className="panel-h"><h2>Webhooks</h2><span className="sub">Send events to Zapier, Make or your own server</span></div>
+      <div className="wh-body">
+        {d.hooks.map((h) => (
+          <div className="wh-row" key={h.id} id={'wh-' + h.id}>
+            <div className="grow"><div className="wh-url">{h.url}</div>
+              <div className="dim wh-meta">{h.events.map((e) => d.events[e] || e).join(' · ')}{h.last ? <> · Last sent {new Date(h.last.at).toLocaleString()} — {h.last.ok ? <span className="ok-text">delivered</span> : <span className="bad-text">{h.last.error || 'failed, status ' + h.last.status}</span>}</> : ' · Nothing sent yet'}</div></div>
+            <button className="btn sm" onClick={() => test(h)}>Send test</button>
+            <button className="btn sm ghost danger" onClick={() => del(h)}>Remove</button>
+          </div>
+        ))}
+        <div className="wh-new">
+          <Field label="Send events to" full><input className="input" id="wh-url" placeholder="https://hooks.zapier.com/hooks/catch/…" value={url} onChange={(e) => setUrl(e.target.value)} /></Field>
+          <div className="wh-events">{Object.entries(d.events).map(([k, l]) => <label key={k} className="check-line"><input type="checkbox" checked={events.includes(k)} onChange={(e) => setEvents(e.target.checked ? [...events, k] : events.filter((x) => x !== k))} /> {l}</label>)}</div>
+          {err && <div className="err-line" role="alert">{err}</div>}
+          <button className="btn primary" id="wh-add" disabled={busy || !url.trim() || !events.length} onClick={add}>Add webhook</button>
+          <p className="dim" style={{ fontSize: 13, margin: 0 }}>In Zapier, pick “Webhooks by Zapier” → “Catch Hook”, paste its address here, then press Send test. Each request carries an <code>X-Groundwork-Signature</code> header you can check with the signing secret.</p>
+        </div>
+      </div>
+      {made && <Modal title="Webhook added" icon="check" onClose={() => setMade(null)} footer={<button className="btn primary" onClick={() => setMade(null)}>Done</button>}>
+        <div className="modal-b one"><p style={{ margin: 0 }}>Events now go to <b>{made.hook.url}</b>. If the receiving system checks signatures, give it this signing secret. It won’t be shown again.</p>
+          <div className="temp-pw plat-pw" id="wh-secret"><code>{made.secret}</code><button className="btn sm" onClick={() => { navigator.clipboard?.writeText(made.secret); toast('Copied'); }}>Copy</button></div></div>
+      </Modal>}
+    </section>
   );
 }

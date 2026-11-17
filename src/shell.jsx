@@ -17,6 +17,7 @@ import { EmailSettings, BlastModal } from './email.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
 import { Platform } from './platform.jsx';
+import { Capture } from './capture.jsx';
 import { AccountMenu, ThemeToggle, PasswordModal, useAccount } from './account.jsx';
 
 const { useState, useEffect, useReducer, useMemo } = React;
@@ -55,6 +56,7 @@ export function App() {
   else if (base === 'inbox') screen = <Inbox sel={arg} />;
   else if (base === 'tasks') screen = <Tasks />;
   else if (base === 'calendar') screen = <Calendar />;
+  else if (base === 'capture') screen = <Capture />;
   else if (base === 'deals') screen = canRes ? <Deals /> : <NoAccess />;
   else if (base === 'transactions') screen = <Transactions tab={arg} />;
   else if (base === 'signatures') screen = <SignaturesPage tab={arg} />;
@@ -96,6 +98,7 @@ export function App() {
             <N id="inbox" label="Inbox" icon="inbox" badge={unread} />
             <N id="tasks" label="Tasks" icon="tasks" badge={dueCount} />
             <N id="calendar" label="Calendar" icon="cal" />
+            <N id="capture" label="Lead pages" icon="link" />
             {canRes && <N id="deals" label="Deals" icon="board" />}
             <N id="reporting" label="Reporting" icon="chart" />
             {isAdmin && <N id="admin" label={isOwner ? 'Admin' : 'My team'} icon="gear" />}

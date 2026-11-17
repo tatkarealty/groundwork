@@ -116,7 +116,7 @@ export async function fileSigned(db, env, txId, item, who = 'esign') {
 }
 
 /* ---------- finishing: stamp the PDF and file it ---------- */
-export async function maybeFinalize({ db, storage, mail, origin, secret }, envId) {
+export async function maybeFinalize({ db, storage, mail, origin, secret, hooks }, envId) {
   // Claim the job so only one request builds the PDF.
   const claimedAt = nowIso();
   const env = await mutate(db, 'envelopes', envId, 'esign', (e) => {
@@ -191,6 +191,7 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
       for (const c of done.ccs || []) await sendCompleted(mail, done, c.email, null, false, out).catch(() => {});
       await sendCompleted(mail, done, done.createdBy.email, done.txId ? `${origin}/#tx-${done.txId}` : `${origin}/#signatures-${done.id}`, true, out).catch(() => {});
     }
+    if (hooks) await hooks('signing.completed', { id: done.id, name: done.name, completedAt: done.completedAt, transactionId: done.txId || null, contactId: done.contactId || null, sender: { name: done.createdBy.name, email: done.createdBy.email }, signers: done.signers.map((s) => ({ name: s.name, email: s.email, role: s.role || null, signedAt: s.signedAt || null })) }).catch(() => {});
     return done;
   } catch (e) {
     console.error('finalize failed', e);

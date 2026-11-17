@@ -25,14 +25,14 @@ export const PROVIDERS = {
     label: 'Outlook',
     auth: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-    scope: 'offline_access openid email User.Read Mail.Send Mail.Read',
+    scope: 'offline_access openid email User.Read Mail.Send Mail.Read Calendars.ReadWrite',
     env: ['MS_CLIENT_ID', 'MS_CLIENT_SECRET'],
   },
   google: {
     label: 'Gmail',
     auth: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
-    scope: 'openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly',
+    scope: 'openid email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.freebusy',
     extra: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' },
     env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
   },
@@ -77,7 +77,7 @@ export const mailboxKey = (email) => 'mailbox:' + createHash('sha256').update(lo
 // kv: { get(key), set(key, value), delete(key), list(prefix) -> keys }
 export async function getMailbox(kv, secret, email) { const raw = await kv.get(mailboxKey(email)); return raw ? unseal(secret, raw) : null; }
 export async function putMailbox(kv, secret, mb) { await kv.set(mailboxKey(mb.owner), seal(secret, mb)); return mb; }
-export const publicMailbox = (mb) => (mb ? { provider: mb.provider, label: PROVIDERS[mb.provider]?.label, address: mb.address, connectedAt: mb.connectedAt, lastSyncAt: mb.lastSyncAt || null, error: mb.error || null } : null);
+export const publicMailbox = (mb) => (mb ? { provider: mb.provider, label: PROVIDERS[mb.provider]?.label, address: mb.address, connectedAt: mb.connectedAt, lastSyncAt: mb.lastSyncAt || null, error: mb.error || null, calendar: mb.provider === 'microsoft' ? /Calendars\.ReadWrite/i.test(mb.scope || '') : /calendar/i.test(mb.scope || '') } : null);
 
 /* =================== OAuth =================== */
 export function authUrl({ env, origin, secret, email, provider }) {
@@ -99,7 +99,7 @@ export async function finishOAuth({ env, origin, provider, code, owner, fetchImp
   if (provider === 'microsoft') { const me = await (await fetchImpl('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName', { headers: { Authorization: 'Bearer ' + d.access_token } })).json(); address = me.mail || me.userPrincipalName || ''; }
   else { const me = await (await fetchImpl('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + d.access_token } })).json(); address = me.emailAddress || ''; }
   const at = nowIso();
-  return { owner: low(owner), provider, address: low(address), access: d.access_token, refresh: d.refresh_token, exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, connectedAt: at, cursor: { inbox: at, sent: at }, error: null };
+  return { owner: low(owner), provider, address: low(address), scope: String(d.scope || ''), access: d.access_token, refresh: d.refresh_token, exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, connectedAt: at, cursor: { inbox: at, sent: at }, error: null };
 }
 // A fresh access token (refreshing and saving the mailbox if needed).
 export async function accessToken({ env, kv, secret, mb, fetchImpl = fetch }) {

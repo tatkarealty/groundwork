@@ -1,6 +1,7 @@
 // E-signing for the team. Every request must come from a signed-in user.
 import { SECURITY_HEADERS } from '../lib/session.mjs';
 import { signedIn } from '../lib/ctx.mjs';
+import { hooksFor } from '../lib/hooks.mjs';
 import { makeMail } from '../lib/mail.mjs';
 import { handleEsign } from '../lib/esign-core.mjs';
 
@@ -18,7 +19,7 @@ export default async (req) => {
   if (!db) return json({ error: 'The database is not connected yet.' }, 503);
   const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
   try {
-    return await handleEsign(req, { me, db, storage, mail, json, readBody, secret, origin, authUsers });
+    return await handleEsign(req, { me, db, storage, mail, json, readBody, secret, origin, authUsers, hooks: hooksFor(c.store, db, c.orgInfo?.name || null) });
   } catch (e) {
     if (e.status && e.status < 500) return json({ error: e.message }, e.status);
     console.error(e);

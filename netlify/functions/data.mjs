@@ -2,12 +2,13 @@
 import { SECURITY_HEADERS } from '../lib/session.mjs';
 import { clean } from '../lib/db.mjs';
 import { signedIn } from '../lib/ctx.mjs';
+import { HOOKS_BLOB, contactPayload, txPayload, deliver } from '../lib/hooks.mjs';
 import { makeAccess } from '../lib/access.mjs';
 import { publicEnvelope } from '../lib/esign-core.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
 
-export default async (req) => {
+export default async (req, context) => {
   const c = await signedIn(req, json);
   if (c.error) return c.error;
   const { me, authUsers, store, db } = c;
@@ -15,6 +16,13 @@ export default async (req) => {
 
   try {
     if (req.method === 'GET') {
+      // Is a lead page or booking link address free? (Checks pages this login can't see too.)
+      const q = new URL(req.url).searchParams;
+      if (q.get('slug')) {
+        const [kind, slug] = q.get('slug').split(':');
+        if (!['leadpages', 'bookings'].includes(kind)) return json({ error: 'Not found.' }, 404);
+        return json({ taken: (await db.list(kind)).some((r) => r.data?.slug === slug && r.id !== q.get('id')) });
+      }
       const rows = await db.all();
       const access = makeAccess(me, rows, authUsers);
       const visible = (access.full ? rows : rows.filter(access.canSee)).map((r) => (r.kind === 'envelopes' ? { ...r, data: publicEnvelope(r.data) } : r));
@@ -49,7 +57,21 @@ export default async (req) => {
         deletes = deletes.filter((x) => access.canWrite(x.kind, x.id, null));
         skipped = n - upserts.length - deletes.length;
       }
+      // Webhooks: brand-new people and transaction files (not bulk imports).
+      let fire = null;
+      const hooks = upserts.some((x) => x.kind === 'contacts' || x.kind === 'transactions') ? (await store.get(HOOKS_BLOB, { type: 'json' })) || {} : {};
+      if (Object.keys(hooks).length) {
+        const cs = upserts.filter((x) => x.kind === 'contacts'), ts = upserts.filter((x) => x.kind === 'transactions');
+        const [oldC, oldT] = await Promise.all([db.ids('contacts', cs.map((x) => x.id)), db.ids('transactions', ts.map((x) => x.id))]);
+        const newC = cs.filter((x) => !oldC.has(x.id)), newT = ts.filter((x) => !oldT.has(x.id));
+        if (newC.length + newT.length && newC.length <= 25) fire = async () => {
+          const users = (await db.list('users')).map((r) => r.data);
+          for (const x of newC) await deliver(store, 'lead.created', { ...contactPayload(x.data, users), via: 'added in Groundwork' }, { company: c.orgInfo?.name });
+          for (const x of newT) await deliver(store, 'transaction.opened', txPayload(x.data, users), { company: c.orgInfo?.name });
+        };
+      }
       if (upserts.length) await db.upsert(upserts, me.email);
+      if (fire) { const p = fire().catch((e) => console.error('webhooks', e.message)); if (context?.waitUntil) context.waitUntil(p); else await p; }
       if (deletes.length) await db.remove(deletes);
       return json({ ok: true, saved: upserts.length, deleted: deletes.length, skipped });
     }

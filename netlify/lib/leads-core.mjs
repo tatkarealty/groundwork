@@ -25,7 +25,8 @@ async function readBody(req) {
   return { form: true, data };
 }
 
-export async function handleLead(req, { store, db }) {
+export async function handleLead(req, ctx) {
+  const { store, db } = ctx;
   const reqOrigin = req.headers.get('origin');
   const self = new URL(req.url).origin;
   const origin = reqOrigin && reqOrigin !== self ? normOrigin(reqOrigin) : null;
@@ -64,6 +65,7 @@ export async function handleLead(req, { store, db }) {
   if (result.error) return json({ error: result.error }, 400, allow);
   if (result.upserts.length) await db.upsert(result.upserts, 'api:' + key.name);
   if (result.deletes.length) await db.remove(result.deletes);
+  if (result.created && ctx.hooks) await ctx.hooks('lead.created', { contactId: result.id, via: 'api:' + key.name }).catch(() => {});
 
   const fresh = (await store.get(KEYS_BLOB, { type: 'json', consistency: 'strong' })) || {};
   if (fresh[key.id]) { fresh[key.id].lastUsed = new Date().toISOString(); fresh[key.id].uses = (fresh[key.id].uses || 0) + 1; await store.setJSON(KEYS_BLOB, fresh); }

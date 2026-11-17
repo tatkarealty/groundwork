@@ -151,9 +151,11 @@ export function makeSeed() {
     version: 2, sample: true, me: 'u1',
     users: USERS, contacts, deals, tasks, appts, activities,
     plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW, lists: [], transactions: [], docs: [], envelopes: [], optouts: [], outbox: [], blasts: [], emailstats: [], emailoptouts: [],
+    leadpages: [{ id: 'lp1', slug: 'austin', agentId: 'u1', side: 'res', active: true, title: 'Work with Austin', intro: 'Buying, selling or just curious what your home is worth? Send a quick note and I’ll get back to you today.', links: [{ label: 'Search Phoenix homes', url: 'https://www.zillow.com/phoenix-az/' }], form: { phone: 'required', message: 'optional', questions: [{ id: 'q1', label: 'I’m interested in', options: ['Buying', 'Selling', 'Both', 'Just looking'] }], button: 'Send', thanks: 'Thanks! I’ll reach out shortly.' }, source: 'Instagram', tags: ['IG bio'], planId: '', showBooking: true, accent: 'blue', submissions: 7, lastAt: daysAgo(1), created: daysAgo(40) }],
+    bookings: [{ id: 'bk-u1', agentId: 'u1', slug: 'austin', active: true, side: 'res', title: 'Book a time with Austin', intro: 'Pick a time that works for you. You’ll get a confirmation email with the details.', tz: 'America/Phoenix', types: [{ id: 'consult', name: 'Buyer or seller consultation', mins: 30, location: 'Phone call' }, { id: 'tour', name: 'Home tour', mins: 60, location: 'We’ll confirm the address' }], hours: { 0: [], 1: [['09:00', '17:00']], 2: [['09:00', '17:00']], 3: [['09:00', '17:00']], 4: [['09:00', '17:00']], 5: [['09:00', '17:00']], 6: [['10:00', '14:00']] }, buffer: 15, notice: 4, days: 21, step: 30, source: 'Booking link', planId: '', accent: 'blue' }],
   });
 }
 
 export function emptyState() {
-  return { version: 2, sample: false, me: 'u1', users: [USERS[0]], contacts: [], deals: [], tasks: [], appts: [], activities: [], plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW.map((r) => ({ ...r, agentId: 'u1' })), lists: [], transactions: [], docs: [], envelopes: [], optouts: [], outbox: [], blasts: [], emailstats: [], emailoptouts: [] };
+  return { version: 2, sample: false, me: 'u1', users: [USERS[0]], contacts: [], deals: [], tasks: [], appts: [], activities: [], plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW.map((r) => ({ ...r, agentId: 'u1' })), lists: [], transactions: [], docs: [], envelopes: [], optouts: [], outbox: [], blasts: [], emailstats: [], emailoptouts: [], leadpages: [], bookings: [] };
 }

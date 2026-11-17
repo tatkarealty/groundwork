@@ -1,3 +1,4 @@
+import { shiftToWorkday, offReason } from './workdays.js';
 import { makeSeed, emptyState } from './seed.js';
 import { migrateState } from './records.js';
 import { TX_TYPES, DATE_LABELS } from './txdata.js';
@@ -42,7 +43,9 @@ function applyPlan(s, contactId, planId) {
   const start = Date.now();
   const agent = s.users.find((u) => u.id === c.agentId);
   const tasks = plan.steps.map((st) => {
-    const d = new Date(start + st.day * DAY); if (st.day > 0) d.setHours(9, 0, 0, 0);
+    let d = new Date(start + st.day * DAY); if (st.day > 0) d.setHours(9, 0, 0, 0);
+    // Later steps you do by hand land on business days; automatic emails go out as scheduled.
+    if (st.day > 0 && !(st.auto && st.type === 'Email')) d = shiftToWorkday(d, 1);
     return { id: uid('t'), title: st.title, type: st.type, due: iso(d), contactId, done: false, agentId: c.agentId, runId, body: fill(st.body, c, agent), subject: st.subject ? fill(st.subject, c, agent) : st.subject, ...(st.auto && st.type === 'Email' ? { auto: true } : {}) };
   });
   let out = mapC(s, contactId, (x) => ({ ...x, runs: [...(x.runs || []), { id: runId, planId, started: iso(start), status: 'running' }] }));
@@ -91,8 +94,12 @@ export function reducer(s, a) {
         if (!d) { if (existing && !existing.done) tasks = tasks.filter((t) => t.id !== tid); continue; }
         if (k === 'acceptance' || k === 'listed') continue; // past milestones, not to-dos
         const [y, m, dd] = d.split('-').map(Number);
-        const due = iso(new Date(y, m - 1, dd, 9));
-        const task = { id: tid, title: `${DATE_LABELS[k]} — ${saved.name}`, type: 'Paperwork', due, contactId: saved.contactId || null, done: existing?.done || false, agentId: saved.agentId, txId: saved.id };
+        // A deadline on a weekend or holiday is worked the business day before.
+        const day = new Date(y, m - 1, dd, 9);
+        const work = shiftToWorkday(day, -1);
+        const due = iso(work);
+        const moved = work.getTime() !== day.getTime() ? ` (deadline ${offReason(day)} ${m}/${dd})` : '';
+        const task = { id: tid, title: `${DATE_LABELS[k]} — ${saved.name}${moved}`, type: 'Paperwork', due, contactId: saved.contactId || null, done: existing?.done || false, agentId: saved.agentId, txId: saved.id };
         tasks = existing ? tasks.map((t) => (t.id === tid ? { ...existing, ...task, doneAt: existing.doneAt } : t)) : [task, ...tasks];
       }
       let out = { ...s, tasks, transactions: prev ? s.transactions.map((t) => (t.id === saved.id ? saved : t)) : [saved, ...(s.transactions || [])] };
@@ -210,6 +217,11 @@ export function reducer(s, a) {
       return out;
     }
     case 'appt/delete': return { ...s, appts: s.appts.filter((x) => x.id !== a.id) };
+
+    // Lead capture pages and booking links (public pages built from these settings).
+    case 'leadpage/save': { const list = s.leadpages || []; return { ...s, leadpages: list.some((x) => x.id === a.page.id) ? list.map((x) => (x.id === a.page.id ? a.page : x)) : [a.page, ...list] }; }
+    case 'leadpage/delete': return { ...s, leadpages: (s.leadpages || []).filter((x) => x.id !== a.id) };
+    case 'booking/save': { const list = s.bookings || []; return { ...s, bookings: list.some((x) => x.id === a.booking.id) ? list.map((x) => (x.id === a.booking.id ? a.booking : x)) : [a.booking, ...list] }; }
 
     case 'import': {
       let out = s;

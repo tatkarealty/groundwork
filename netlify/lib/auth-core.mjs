@@ -6,6 +6,7 @@ import { signSession, sessionCookie, clearCookie, currentUser, SECURITY_HEADERS 
 import { KEYS_BLOB, newKey, normOrigin, publicKey } from './apikeys.mjs';
 import { MAIN, orgOf, orgStatus, scopeStore, isPlatformAdmin } from './tenant.mjs';
 import { submitRequest, handlePlatform } from './platform-core.mjs';
+import { HOOKS_BLOB, EVENTS, checkUrl, newHook, publicHook, deliver } from './hooks.mjs';
 
 const scrypt = promisify(_scrypt);
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -276,6 +277,32 @@ export async function handle(req, deps) {
     const k = keys[String(data.id || '')];
     if (!k || k.revoked) return json({ error: 'No such key.' }, 404);
     if (route === 'apikeys/revoke' && method === 'POST') { k.revoked = true; k.revokedAt = new Date(now()).toISOString(); await ostore.setJSON(KEYS_BLOB, keys); return json({ ok: true }); }
+  }
+
+  /* ---- webhooks (owner only) ---- */
+  if (route.startsWith('webhooks')) {
+    if (me.role !== 'owner') return json({ error: 'Only the owner can manage webhooks.' }, 403);
+    const hooks = (await ostore.get(HOOKS_BLOB, { type: 'json', consistency: 'strong' })) || {};
+    if (route === 'webhooks' && method === 'GET') return json({ hooks: Object.values(hooks).map(publicHook).sort((a, b) => a.created.localeCompare(b.created)), events: EVENTS });
+    const { data } = await readBody(req);
+    if (route === 'webhooks' && method === 'POST') {
+      const bad = checkUrl(data.url);
+      if (bad) return json({ error: bad }, 400);
+      const events = (Array.isArray(data.events) ? data.events : []).filter((e) => EVENTS[e]);
+      if (!events.length) return json({ error: 'Pick at least one event.' }, 400);
+      if (Object.keys(hooks).length >= 10) return json({ error: 'You can have up to 10 webhooks.' }, 400);
+      const h = newHook(String(data.url).trim(), events, me.email);
+      hooks[h.id] = h;
+      await ostore.setJSON(HOOKS_BLOB, hooks);
+      return json({ hook: publicHook(h), secret: h.secret }, 201);
+    }
+    const h = hooks[String(data.id || '')];
+    if (!h) return json({ error: 'No such webhook.' }, 404);
+    if (route === 'webhooks/delete' && method === 'POST') { delete hooks[h.id]; await ostore.setJSON(HOOKS_BLOB, hooks); return json({ ok: true }); }
+    if (route === 'webhooks/test' && method === 'POST') {
+      const [r] = await deliver(ostore, 'test', { message: 'Test event from Groundwork. Your webhook is connected.', sample: { firstName: 'Sample', lastName: 'Lead', email: 'sample.lead@example.com', phone: '6025550100', source: 'Test' } }, { company: st.info.name, only: h.id, fetchImpl: deps.fetchImpl || fetch });
+      return json({ result: r || null });
+    }
   }
 
   /* ---- platform (the main company's owners only; account facts, never company data) ---- */

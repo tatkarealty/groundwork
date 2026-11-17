@@ -4,7 +4,10 @@ import { makeStorage } from '../lib/storage.mjs';
 import { makeMail } from '../lib/mail.mjs';
 import { handleSign } from '../lib/esign-core.mjs';
 import { SIGN_HEADERS } from '../lib/session.mjs';
-import { orgFromPath, orgSecret, baseFor } from '../lib/tenant.mjs';
+import { orgFromPath, orgSecret, baseFor, scopeStore, orgStatus } from '../lib/tenant.mjs';
+import { getStore } from '@netlify/blobs';
+import { STORE } from '../lib/session.mjs';
+import { hooksFor } from '../lib/hooks.mjs';
 import page from '../lib/sign-page.gen.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SIGN_HEADERS, 'Content-Type': 'application/json' } });
@@ -33,7 +36,9 @@ export default async (req) => {
   if (!db || !storage || !secret) return json({ error: 'Signing is temporarily unavailable.' }, 503);
   const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
   try {
-    return await handleSign(req, { db, storage, mail, json, readBody, secret, origin: baseFor(url.origin, org) }, parts[2], parts[3] || 'info');
+    const raw = getStore({ name: STORE, consistency: 'strong' });
+    const hooks = hooksFor(scopeStore(raw, org), db, (await orgStatus(raw, { org })).info?.name || null);
+    return await handleSign(req, { db, storage, mail, json, readBody, secret, origin: baseFor(url.origin, org), hooks }, parts[2], parts[3] || 'info');
   } catch (e) {
     if (e.status && e.status < 500) return json({ error: e.message }, e.status);
     console.error(e);

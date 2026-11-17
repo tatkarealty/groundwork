@@ -70,7 +70,9 @@ export function applyLead(rows, lead, key) {
     phones: lead.phones.map((v, i) => ({ v, label: i ? 'Other' : 'Mobile' })), emails: lead.emails.map((v, i) => ({ v, label: i ? 'Other' : 'Personal' })),
     address: lead.address, lender: '', timeframe: '', priceMin: null, priceMax: null, tags: lead.tags, background: '', details: {}, sides: [side],
     created: iso(Date.now()), lastComm: null, runs: [], unread: false,
+    // A lead page or booking link sends its leads to that agent (else Lead Flow decides).
+    ...(key.agentId && s.users.some((u) => u.id === key.agentId) ? { agentId: key.agentId } : {}),
   };
-  s = reducer(s, { type: 'contact/add', contact, note: describe, noteType: 'lead', noteBy: null });
+  s = reducer(s, { type: 'contact/add', contact, note: describe, noteType: 'lead', noteBy: null, ...(key.planId && s.plans.some((p) => p.id === key.planId) ? { planId: key.planId } : {}) });
   return { id: contact.id, created: true, ...diff(before, s) };
 }

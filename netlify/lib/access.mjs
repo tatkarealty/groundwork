@@ -48,6 +48,8 @@ export function makeAccess(user, rows, authUsers = {}) {
       case 'outbox': return d.contactId ? allowedContact(d.contactId) : covered.has(low(d.by?.email));
       case 'blasts': return covered.has(low(d.by?.email));
       case 'emailstats': return true; // open/click counts only, keyed by an unguessable id
+      // Lead pages and booking links belong to an agent; leads see their team's.
+      case 'leadpages': case 'bookings': return inScope(d.agentId);
       default: return true; // users, plans, templates, lists, settings, emailoptouts
     }
   }
@@ -70,6 +72,7 @@ export function makeAccess(user, rows, authUsers = {}) {
       if (existing && (data.agentId || null) !== (existing.data.agentId || null)) return user.role === 'lead' && inScope(data.agentId);
       return true;
     }
+    if (kind === 'leadpages' || kind === 'bookings') return inScope(data.agentId);
     if (kind === 'deals' && !sides.includes(dealSide(data))) return false;
     if (kind === 'transactions') return sides.includes(txSide(data)) && (inScope(data.agentId) || (!!data.contactId && allowedContact(data.contactId)));
     if (data.contactId && !allowedContact(data.contactId)) return false;

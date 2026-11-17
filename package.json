@@ -14,7 +14,8 @@
   "private": true,
   "dependencies": {
     "@netlify/blobs": "^11.1.7",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "qrcode-generator": "^1.4.4"
   },
   "type": "module"
 }

@@ -35,6 +35,18 @@ export function makeDb({ url, key, org = 'main', fetchImpl = fetch }) {
       }
       return rows;
     },
+    // Every record of one kind (small kinds only: pages, booking settings).
+    async list(kind) {
+      const r = await req(`?${O}kind=eq.${encodeURIComponent(kind)}&select=id,data`);
+      return (await r.json()).map((x) => ({ kind, id: x.id, data: x.data }));
+    },
+    // Which of these ids already exist (to spot brand-new records in a save).
+    async ids(kind, ids) {
+      if (!ids.length) return new Set();
+      const list = ids.map((i) => '"' + String(i).replace(/["\\]/g, '') + '"').join(',');
+      const r = await req(`?${O}kind=eq.${encodeURIComponent(kind)}&id=in.(${encodeURIComponent(list)})&select=id`);
+      return new Set((await r.json()).map((x) => x.id));
+    },
     // One record plus its updated_at, for safe read-modify-write.
     async get(kind, id) {
       const r = await req(`?${O}kind=eq.${encodeURIComponent(kind)}&id=eq.${encodeURIComponent(id)}&select=data,updated_at`);
