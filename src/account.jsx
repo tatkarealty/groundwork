@@ -4,6 +4,13 @@ import { uid } from './lib.js';
 
 const { useState, useEffect, useRef } = React;
 
+// Light is the default; dark is kept as an option. The choice lives in this browser only.
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('gw:theme', dark ? 'dark' : 'light'); } catch {}
+}
+
 // Asks the server who's signed in. Returns null in the offline preview.
 export function useAccount() {
   const [auth, setAuth] = useState({ account: null, checked: false });
@@ -47,6 +54,7 @@ export function AccountMenu({ account }) {
           <div className="menu-head"><b>{account.name}</b><span>{account.email}</span><span className="pill xs" style={{ alignSelf: 'flex-start' }}>{{ owner: 'Owner', lead: 'Team lead' }[account.role] || 'Agent'}</span></div>
           <hr />
           <button onClick={() => { setShow(false); location.hash = 'email'; }} id="menu-email">Email settings</button>
+          <button id="menu-theme" onClick={() => { setShow(false); toggleTheme(); }}>{document.documentElement.dataset.theme === 'dark' ? 'Light background' : 'Dark background'}</button>
           <button onClick={() => { setShow(false); open({ kind: 'password' }); }}>Change password</button>
           {(account.role === 'owner' || account.role === 'lead') && <button onClick={() => { setShow(false); location.hash = 'admin-logins'; }}>{account.role === 'lead' ? 'My team' : 'Users & teams'}</button>}
           <hr />
