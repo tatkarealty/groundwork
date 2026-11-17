@@ -1,6 +1,18 @@
 // The public home page at groundhq.app for signed-out visitors: what Groundwork is, and
 // a form to request a demo or an account. Requests land on the Platform page.
 import ICONS from './icons.gen.mjs';
+import { PLANS } from '../../src/plans.js';
+
+const MARKS = { solo: 48, team: 72, brokerage: 96 };
+const SIZE = { solo: '1', team: '6-20', brokerage: '21-50' };
+const planCol = (p) => `<div class="plan" id="plan-${p.id}">
+    <span class="mark" style="width:${MARKS[p.id]}px;background:${p.id === 'team' ? 'var(--blue)' : p.id === 'brokerage' ? 'var(--ink)' : '#8a939c'}"></span>
+    <h3>${p.name}</h3>
+    <p class="price"><b class="disp">$${p.price}</b><span>/month</span></p>
+    <p class="seats">${p.users === 1 ? '1 user' : `Up to ${p.users} users`}${p.extra ? `, then $${p.extra}/month per additional user` : ''}</p>
+    <p class="blurb">${p.blurb}</p>
+    <a class="btn ${p.id === 'team' ? 'blue' : 'line'}" href="#request" data-kind="signup" data-plan="${p.id}" data-size="${SIZE[p.id]}">Get started</a>
+  </div>`;
 
 const LOGO = (s = 28) => `<svg width="${s}" height="${s}" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="3" width="24" height="5" rx="1.5" fill="#0099d7"/><rect x="4" y="10.5" width="18" height="5" rx="1.5" fill="#f4f6f8"/><rect x="7" y="18" width="12" height="5" rx="1.5" fill="#f4f6f8" opacity="0.45"/></svg>`;
 
@@ -33,7 +45,7 @@ a{color:var(--blue-ink)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn.blue{background:var(--blue);color:#fff}.btn.blue:hover{background:#0088c7}
 .btn.line{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.btn.line:hover{background:var(--ink);color:#fff}
-.bar .btn{padding:9px 18px}
+.bar .btn{padding:9px 18px;gap:0}
 
 /* hero: the strata. Three bars, the same proportions as the logo, carry the three products. */
 .hero{background:var(--black);color:#fff;padding:64px 0 0;overflow:hidden}
@@ -63,6 +75,25 @@ section.layer{padding:96px 0 40px}
 .feats li{border-top:2px solid var(--ink);padding-top:14px}
 .feats h3{font-size:17px;margin:0 0 6px}
 .feats p{margin:0;color:var(--muted);font-size:15.5px}
+
+/* pricing */
+.pricing{padding:96px 0 20px}
+.pricing h2{font-size:clamp(34px,4.4vw,58px);margin:0 0 12px}
+.pricing .intro{color:var(--muted);font-size:18px;margin:0 0 40px;max-width:36em}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--ink)}
+.plan{padding:28px 28px 32px;display:flex;flex-direction:column;align-items:flex-start}
+.plan + .plan{border-left:1px solid var(--rule)}
+#plan-team{background:var(--card)}
+.plan h3{font-size:19px;margin:0 0 10px}
+.plan .price{margin:0;display:flex;align-items:baseline;gap:6px}
+.plan .price b{font-size:56px}
+.plan .price span{color:var(--muted);font-weight:500}
+.plan .seats{font-weight:600;margin:10px 0 4px}
+.plan .blurb{color:var(--muted);margin:0 0 24px;flex:1}
+.included{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 36px;margin:36px 0 0;padding:24px 0 0;border-top:1px solid var(--rule);list-style:none}
+.included li{padding-left:26px;position:relative;color:var(--ink)}
+.included li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;height:7px;border-left:2px solid var(--blue);border-bottom:2px solid var(--blue);transform:rotate(-45deg)}
+.included-h{font-weight:700;margin:36px 0 -20px}
 
 /* walled off */
 .walls{background:var(--card);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:72px;padding:80px 0}
@@ -107,6 +138,7 @@ footer a{color:#c9d1d9}
 @media (max-width:860px){
   .layer .head,.walls .wrap,.req .wrap{grid-template-columns:1fr;gap:20px}
   .feats{grid-template-columns:1fr;gap:22px}
+  .plans{grid-template-columns:1fr}.plan + .plan{border-left:0;border-top:1px solid var(--rule)}.included{grid-template-columns:1fr}
   .bar nav .hide-sm{display:none}
   .bar .wrap{height:58px;gap:8px}.brand{font-size:17px}.bar nav{gap:2px}.bar nav a{padding:8px 8px}.bar .btn{padding:8px 14px;font-size:14.5px}
   .stratum{height:62px;padding:0 16px;gap:12px}.stratum span{display:none}
@@ -118,7 +150,7 @@ footer a{color:#c9d1d9}
 <body>
 <header class="bar"><div class="wrap">
   <a class="brand" href="/">${LOGO()}Groundwork</a>
-  <nav><a class="hide-sm" href="#crm">CRM</a><a class="hide-sm" href="#transactions">Transactions</a><a class="hide-sm" href="#signings">Signings</a><a href="/login">Sign in</a><a class="btn blue" href="#request">Request<span class="long">&nbsp;a demo</span></a></nav>
+  <nav><a class="hide-sm" href="#crm">CRM</a><a class="hide-sm" href="#transactions">Transactions</a><a class="hide-sm" href="#signings">Signings</a><a class="hide-sm" href="#pricing">Pricing</a><a href="/login">Sign in</a><a class="btn blue" href="#request">Request<span class="long">&nbsp;a demo</span></a></nav>
 </div></header>
 
 <main>
@@ -166,6 +198,23 @@ footer a{color:#c9d1d9}
   </ul>
 </div></section>
 
+<section class="pricing" id="pricing"><div class="wrap">
+  <h2 class="disp">One price for all three.</h2>
+  <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
+  <div class="plans">
+  ${PLANS.map(planCol).join('\n  ')}
+  </div>
+  <p class="included-h">Every plan includes</p>
+  <ul class="included">
+    <li>Lead CRM with smart lists, tasks and action plans</li>
+    <li>Email from your own Outlook or Gmail, with opens and clicks</li>
+    <li>Email blasts and automatic follow-up emails</li>
+    <li>Transaction checklists with broker review</li>
+    <li>E-signing with signing order and identity codes</li>
+    <li>Your own private workspace and team permissions</li>
+  </ul>
+</div></section>
+
 <section class="walls"><div class="wrap">
   <div><h2 class="disp">Your company, walled off.</h2>
   <p>Every company on Groundwork gets its own workspace: its own logins, leads, files, email connections and signing links. Nobody outside your company can see your data, including other brokerages and Groundwork staff.</p>
@@ -184,6 +233,7 @@ footer a{color:#c9d1d9}
     <div class="f"><label for="r-email">Email</label><input id="r-email" name="email" type="email" autocomplete="email" required></div>
     <div class="f"><label for="r-phone">Phone</label><input id="r-phone" name="phone" type="tel" autocomplete="tel"></div>
     <div class="f"><label for="r-company">Company or team name</label><input id="r-company" name="company" autocomplete="organization"></div>
+    <div class="f full"><label for="r-plan">Plan</label><select id="r-plan" name="plan"><option value="">Not sure yet</option>${PLANS.map((p) => `<option value="${p.id}">${p.name} — $${p.price}/month</option>`).join('')}</select></div>
     <div class="f"><label for="r-who">I’m a</label><select id="r-who" name="who"><option>Solo agent</option><option>Team</option><option selected>Brokerage</option><option>Other</option></select></div>
     <div class="f"><label for="r-size">How many agents?</label><select id="r-size" name="size"><option value="1">Just me</option><option value="2-5">2–5</option><option value="6-20">6–20</option><option value="21-50">21–50</option><option value="50+">More than 50</option></select></div>
     <div class="f full"><label for="r-msg">Anything we should know? <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="r-msg" name="message" placeholder="What you use today, what you want to move off of, timing…"></textarea></div>
@@ -199,7 +249,7 @@ footer a{color:#c9d1d9}
 <script>
 (function(){
   var f=document.getElementById('req-form'),err=document.getElementById('req-err'),btn=document.getElementById('req-send');
-  document.querySelectorAll('[data-kind]').forEach(function(a){a.addEventListener('click',function(){var r=f.querySelector('input[value="'+a.dataset.kind+'"]');if(r)r.checked=true;});});
+  document.querySelectorAll('[data-kind]').forEach(function(a){a.addEventListener('click',function(){var r=f.querySelector('input[value="'+a.dataset.kind+'"]');if(r)r.checked=true;if(a.dataset.plan){f.plan.value=a.dataset.plan;f.size.value=a.dataset.size;f.who.value=a.dataset.plan==='solo'?'Solo agent':a.dataset.plan==='team'?'Team':'Brokerage';}});});
   f.addEventListener('submit',function(e){
     e.preventDefault();err.hidden=true;
     var d={};new FormData(f).forEach(function(v,k){d[k]=v;});

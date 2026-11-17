@@ -6,6 +6,7 @@ import { MAIN, MAIN_NAME, ORGS_BLOB, REQUESTS_BLOB, loadOrgs, orgOf, scopeStore,
 import { emailHtml, emailText } from './mail.mjs';
 import { emptyState } from '../../src/seed.js';
 import { toRecords } from '../../src/records.js';
+import { planById } from '../../src/plans.js';
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -21,7 +22,7 @@ export async function submitRequest(data, { store, now, ip, mail, notify, json }
   const r = {
     name: str(data.name, 100), email: normEmail(data.email).slice(0, 200), phone: str(data.phone, 40),
     company: str(data.company, 120), who: WHO.includes(data.who) ? data.who : 'Other', size: str(data.size, 20),
-    kind: KINDS[data.kind] ? data.kind : 'demo', message: str(data.message, 2000),
+    kind: KINDS[data.kind] ? data.kind : 'demo', plan: planById(data.plan) ? data.plan : null, message: str(data.message, 2000),
   };
   if (!r.name) return json({ error: 'Add your name.' }, 400);
   if (!EMAIL.test(r.email)) return json({ error: 'Add a valid email.' }, 400);
@@ -62,7 +63,7 @@ export async function handlePlatform(route, method, data, deps) {
   const ownerOf = (id) => Object.values(users).find((u) => orgOf(u) === id && u.role === 'owner');
   const view = (o) => {
     const ow = ownerOf(o.id);
-    return { id: o.id, name: o.name, status: o.status, created: o.created, users: Object.values(users).filter((u) => orgOf(u) === o.id).length, owner: ow ? { name: ow.name, email: ow.email, lastLogin: ow.lastLogin || null, pending: !!ow.mustChange && !ow.lastLogin } : null, requestId: o.requestId || null };
+    return { id: o.id, name: o.name, status: o.status, plan: o.plan || null, created: o.created, users: Object.values(users).filter((u) => orgOf(u) === o.id).length, owner: ow ? { name: ow.name, email: ow.email, lastLogin: ow.lastLogin || null, pending: !!ow.mustChange && !ow.lastLogin } : null, requestId: o.requestId || null };
   };
   const invite = async (o, ow, pw) => {
     if (!mail) return false;
@@ -96,7 +97,7 @@ export async function handlePlatform(route, method, data, deps) {
     if (users[email]) return json({ error: 'That email already has a Groundwork login. Use a different email for the owner.' }, 409);
     if (name.toLowerCase() === MAIN_NAME.toLowerCase() || Object.values(orgs).some((o) => o.status !== 'deleted' && o.name.toLowerCase() === name.toLowerCase())) return json({ error: 'There’s already a company with that name.' }, 409);
     const id = 'o' + randomBytes(5).toString('hex');
-    const o = { id, name, status: 'active', created: iso(), createdBy: me.email, requestId: str(data.requestId, 40) || null };
+    const o = { id, name, status: 'active', plan: planById(data.plan) ? data.plan : null, created: iso(), createdBy: me.email, requestId: str(data.requestId, 40) || null };
     // Data first, so the owner never lands in an empty, half-made workspace.
     const db = dbFor(id);
     if (db) await db.upsert(starterRecords(name, { name: ownerName, email }), 'platform');
@@ -114,6 +115,13 @@ export async function handlePlatform(route, method, data, deps) {
 
   const o = orgs[str(data.id, 40)];
   if (!o || o.status === 'deleted') return json({ error: 'No such company.' }, 404);
+
+  if (route === 'platform/companies/plan') {
+    if (data.plan !== null && !planById(data.plan)) return json({ error: 'Pick a plan.' }, 400);
+    o.plan = data.plan; o.planAt = iso();
+    await store.setJSON(ORGS_BLOB, orgs);
+    return json({ company: view(o) });
+  }
 
   if (route === 'platform/companies/status') {
     if (!['active', 'suspended'].includes(data.status)) return json({ error: 'Pick active or paused.' }, 400);

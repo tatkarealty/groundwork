@@ -3,6 +3,7 @@
 import { useApp } from './ctx.js';
 import { Icon, Modal, Field } from './ui.jsx';
 import { api } from './account.jsx';
+import { PLANS, planById, monthly } from './plans.js';
 
 const { useState, useEffect, useCallback } = React;
 
@@ -31,7 +32,7 @@ export function Platform() {
 
   return (
     <div className="plat">
-      <div className="list-title"><h1>Platform</h1><span className="dim">{companies.length} {companies.length === 1 ? 'company' : 'companies'}</span>
+      <div className="list-title"><h1>Platform</h1><span className="dim">{companies.length} {companies.length === 1 ? 'company' : 'companies'}{(() => { const t = companies.filter((c) => !c.main && c.status === 'active' && c.plan).reduce((a, c) => a + monthly(c.plan, c.users).price, 0); return t ? ` · $${t.toLocaleString()}/month on active plans` : ''; })()}</span>
         <span className="grow" /><button className="btn primary" id="plat-new" onClick={() => setCreate({})}><Icon name="plus" />New company</button></div>
       <p className="plat-note"><Icon name="lock" size={14} />Each company’s leads, files, email and signings stay inside that company. This page shows account details only.</p>
 
@@ -40,12 +41,12 @@ export function Platform() {
         {open.length ? open.map((r) => (
           <div className="plat-req" key={r.id} id={'req-' + r.id}>
             <div className="grow">
-              <div className="plat-req-h"><b>{r.name}</b>{r.company ? <span>{r.company}</span> : null}<span className={'pill xs ' + (r.kind === 'signup' ? 'tone-good' : '')}>{r.kind === 'signup' ? 'Wants an account' : 'Wants a demo'}</span>{r.status === 'contacted' && <span className="pill xs">Contacted</span>}</div>
+              <div className="plat-req-h"><b>{r.name}</b>{r.company ? <span>{r.company}</span> : null}<span className={'pill xs ' + (r.kind === 'signup' ? 'tone-good' : '')}>{r.kind === 'signup' ? 'Wants an account' : 'Wants a demo'}</span>{r.plan && <span className="pill xs">{planById(r.plan)?.name} plan</span>}{r.status === 'contacted' && <span className="pill xs">Contacted</span>}</div>
               <div className="dim plat-meta"><a href={'mailto:' + r.email}>{r.email}</a>{r.phone && <> · <a href={'tel:' + r.phone}>{r.phone}</a></>} · {r.who}{r.size ? `, ${r.size === '1' ? 'just them' : r.size + ' agents'}` : ''} · {ago(r.created)}</div>
               {r.message && <p className="plat-msg">{r.message}</p>}
             </div>
             <div className="plat-acts">
-              <button className="btn sm primary" onClick={() => setCreate({ requestId: r.id, name: r.company || '', ownerName: r.name, ownerEmail: r.email })}>Create company</button>
+              <button className="btn sm primary" onClick={() => setCreate({ requestId: r.id, name: r.company || '', ownerName: r.name, ownerEmail: r.email, plan: r.plan || '' })}>Create company</button>
               {r.status === 'new' && <button className="btn sm" onClick={() => act('platform/requests/update', { id: r.id, status: 'contacted' }, 'Marked contacted')}>Mark contacted</button>}
               <button className="btn sm ghost" onClick={() => act('platform/requests/update', { id: r.id, status: 'declined' }, 'Request declined')}>Decline</button>
             </div>
@@ -58,12 +59,15 @@ export function Platform() {
       <section className="panel">
         <div className="panel-h"><h2>Companies</h2></div>
         <table className="grid plat-table">
-          <thead><tr><th>Company</th><th>Owner</th><th>Users</th><th>Status</th><th>Created</th><th /></tr></thead>
+          <thead><tr><th>Company</th><th>Owner</th><th>Users</th><th>Plan</th><th>Monthly</th><th>Status</th><th>Created</th><th /></tr></thead>
           <tbody>{companies.map((c) => (
             <tr key={c.id} id={'co-' + c.id}>
               <td><b>{c.name}</b>{c.main && <div className="sub-line">Your company</div>}</td>
               <td>{c.owner ? <>{c.owner.name}<div className="sub-line">{c.owner.email}{c.owner.pending ? ' · hasn’t signed in yet' : c.owner.lastLogin ? ' · last in ' + ago(c.owner.lastLogin).toLowerCase() : ''}</div></> : '—'}</td>
               <td className="num">{c.users}</td>
+              <td>{c.main ? <span className="dim">—</span> : <select className="input sm plat-plan" aria-label={'Plan for ' + c.name} value={c.plan || ''} onChange={(e) => act('platform/companies/plan', { id: c.id, plan: e.target.value || null }, c.name + ' plan updated')}>
+                <option value="">No plan</option>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</td>
+              <td className="num">{(() => { const m = !c.main && c.plan && monthly(c.plan, c.users); if (!m) return <span className="dim">—</span>; return <>${m.price.toLocaleString()}{m.over > 0 && !m.overLimit && <div className="sub-line">incl. {m.over} extra × ${planById(c.plan).extra}</div>}{m.overLimit && <div className="sub-line warn-text">{c.users} users on Solo</div>}</>; })()}</td>
               <td>{c.status === 'active' ? <span className="pill xs tone-good">Active</span> : <span className="pill xs tone-warn">Paused</span>}</td>
               <td>{c.main ? '—' : when(c.created)}</td>
               <td className="plat-row-acts">{!c.main && <>
@@ -92,7 +96,7 @@ export function Platform() {
 }
 
 function CreateCompany({ init, mail, onClose, onMade }) {
-  const [f, setF] = useState({ name: init.name || '', ownerName: init.ownerName || '', ownerEmail: init.ownerEmail || '', sendEmail: !!mail });
+  const [f, setF] = useState({ name: init.name || '', ownerName: init.ownerName || '', ownerEmail: init.ownerEmail || '', plan: init.plan || '', sendEmail: !!mail });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -104,6 +108,7 @@ function CreateCompany({ init, mail, onClose, onMade }) {
       <Field label="Company name" full><input id="co-name" className="input" value={f.name} onChange={set('name')} placeholder="Desert Sky Realty" autoFocus /></Field>
       <Field label="Owner’s name" full><input id="co-owner" className="input" value={f.ownerName} onChange={set('ownerName')} /></Field>
       <Field label="Owner’s email" full><input id="co-email" className="input" type="email" value={f.ownerEmail} onChange={set('ownerEmail')} /></Field>
+      <Field label="Plan" full><select id="co-plan" className="input" value={f.plan} onChange={set('plan')}><option value="">Decide later</option>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.name} — ${p.price}/month{p.extra ? `, up to ${p.users} users (+$${p.extra} each after)` : ', 1 user'}</option>)}</select></Field>
       {mail ? <label className="check-line"><input type="checkbox" checked={f.sendEmail} onChange={set('sendEmail')} /> Email the owner their sign-in details</label> : <p className="dim" style={{ fontSize: 13 }}>Email isn’t set up, so you’ll get a temporary password to send yourself.</p>}
       {err && <div className="err-line" role="alert">{err}</div>}
       </div>

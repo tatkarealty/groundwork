@@ -1,0 +1,16 @@
+// Groundwork's plans. One list used by the public home page, the request form and the
+// Platform page, so prices only change in one place.
+export const PLANS = [
+  { id: 'solo', name: 'Solo agent', price: 59, users: 1, extra: null, blurb: 'For one agent running their own business.' },
+  { id: 'team', name: 'Team', price: 299, users: 10, extra: 15, blurb: 'For a team lead and up to 10 people.' },
+  { id: 'brokerage', name: 'Brokerage', price: 599, users: 30, extra: 15, blurb: 'For a brokerage with up to 30 agents and staff.' },
+];
+export const planById = (id) => PLANS.find((p) => p.id === id) || null;
+
+// Monthly price for a plan at a given number of logins. Solo has no extra seats.
+export function monthly(planId, users) {
+  const p = planById(planId);
+  if (!p) return null;
+  const over = Math.max(0, (users || 0) - p.users);
+  return { price: p.price + (p.extra ? over * p.extra : 0), over, overLimit: !p.extra && over > 0 };
+}

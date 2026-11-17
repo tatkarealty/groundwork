@@ -1437,3 +1437,5 @@ table.grid th { padding-inline: 11px; }
 .pill.tone-warn { background: var(--warn-wash); color: var(--warn); border-color: transparent; }
 @media (max-width: 760px) { .plat-req { flex-direction: column; } .plat-acts { justify-content: flex-start; } }
 .plat-pw { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plat-plan { min-width: 128px; padding: 5px 8px; font-size: 13.5px; }
+.warn-text { color: var(--warn); }
