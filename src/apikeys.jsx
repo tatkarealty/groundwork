@@ -4,7 +4,8 @@ import { api } from './account.jsx';
 import { SOURCES } from './lib.js';
 
 const { useState, useEffect } = React;
-const ENDPOINT = 'https://groundhq.app/api/v1/leads';
+// Each company has its own lead address; its keys only work there.
+const endpointFor = (account) => 'https://groundhq.app' + (account?.company && account.company.id !== 'main' ? '/o/' + account.company.id : '') + '/api/v1/leads';
 
 export function ApiKeys() {
   const { account, toast, sides = ['res', 'com'] } = useApp();
@@ -28,6 +29,7 @@ export function ApiKeys() {
   };
   const revoke = async (id) => { setConfirm(null); try { await api('apikeys/revoke', { id }); toast('Key revoked'); load(); } catch (e) { setErr(e.message); } };
 
+  const ENDPOINT = endpointFor(account);
   const k = issued?.key || 'YOUR_API_KEY';
   const site = issued?.info.origins[0] || 'https://yourwebsite.com';
   const EX = {

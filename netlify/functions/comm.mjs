@@ -1,6 +1,6 @@
 // Sending email and texts to clients. Every request must come from a signed-in user.
-import { getStore } from '@netlify/blobs';
-import { currentUser, STORE, SECURITY_HEADERS } from '../lib/session.mjs';
+import { SECURITY_HEADERS } from '../lib/session.mjs';
+import { signedIn } from '../lib/ctx.mjs';
 import { makeSms, handleComm } from '../lib/comm-core.mjs';
 import { mailContext } from '../lib/mail-env.mjs';
 
@@ -8,17 +8,15 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), { status
 const readBody = async (req) => { try { return { data: (await req.json()) || {} }; } catch { return { data: {} }; } };
 
 export default async (req) => {
-  const store = getStore({ name: STORE, consistency: 'strong' });
-  let authUsers = {};
-  const me = await currentUser(req, Netlify.env.get('GW_SESSION_SECRET'), async () => (authUsers = (await store.get('users', { type: 'json' })) || {}));
-  if (!me) return json({ error: 'Not signed in.' }, 401);
-  if (me.mustChange) return json({ error: 'Set a new password first.' }, 403);
+  const c = await signedIn(req, json);
+  if (c.error) return c.error;
+  const { me, authUsers, org } = c;
   const url = new URL(req.url);
   if (req.method !== 'GET') {
     const o = req.headers.get('origin');
     if (o && new URL(o).host !== url.host) return json({ error: 'Cross-site request blocked.' }, 403);
   }
-  const mc = mailContext(url.origin);
+  const mc = mailContext(url.origin, org);
   if (!mc.db) return json({ error: 'The database is not connected yet.' }, 503);
   const sms = makeSms({ sid: Netlify.env.get('TWILIO_ACCOUNT_SID'), token: Netlify.env.get('TWILIO_AUTH_TOKEN'), service: Netlify.env.get('TWILIO_MESSAGING_SERVICE_SID'), from: Netlify.env.get('TWILIO_FROM_NUMBER') });
   try {

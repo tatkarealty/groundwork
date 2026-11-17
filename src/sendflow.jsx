@@ -639,7 +639,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
               <div className="ep-h">Message to recipients</div>
               <label className="field"><span>Email subject</span><input className="input" id="rv-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={defaultSubject} maxLength={200} /></label>
               <label className="field"><span>Email message</span><textarea className="input" aria-label="Message to signers" style={{ minHeight: 120 }} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Optional — e.g. Please sign tonight so we can deliver the offer." maxLength={1000} /></label>
-              <div className="dim" style={{ fontSize: 12.5 }}>Emails come from Tatka Realty Signings. Replies go to you.</div>
+              <div className="dim" style={{ fontSize: 12.5 }}>Emails come from Groundwork Signings. Replies go to you.</div>
             </div>
             <div className="rv-sum">
               <div className="panel">

@@ -1,21 +1,16 @@
 // Shared CRM data. Every request must come from a signed-in user.
-import { getStore } from '@netlify/blobs';
-import { currentUser, STORE, SECURITY_HEADERS } from '../lib/session.mjs';
-import { makeDb, clean } from '../lib/db.mjs';
+import { SECURITY_HEADERS } from '../lib/session.mjs';
+import { clean } from '../lib/db.mjs';
+import { signedIn } from '../lib/ctx.mjs';
 import { makeAccess } from '../lib/access.mjs';
 import { publicEnvelope } from '../lib/esign-core.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
 
 export default async (req) => {
-  const secret = Netlify.env.get('GW_SESSION_SECRET');
-  const store = getStore({ name: STORE, consistency: 'strong' });
-  let authUsers = {};
-  const me = await currentUser(req, secret, async () => (authUsers = (await store.get('users', { type: 'json' })) || {}));
-  if (!me) return json({ error: 'Not signed in.' }, 401);
-  if (me.mustChange) return json({ error: 'Set a new password first.' }, 403);
-
-  const db = makeDb({ url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY') });
+  const c = await signedIn(req, json);
+  if (c.error) return c.error;
+  const { me, authUsers, store, db } = c;
   if (!db) return json({ error: 'The database is not connected yet.', code: 'no_db' }, 503);
 
   try {

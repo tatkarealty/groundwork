@@ -38,7 +38,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-o
 </style></head><body><main>
 <div class="brand">${LOGO}<b>Groundwork</b></div>
 ${body}
-<div class="foot">Tatka Realty · Authorized users only</div>
+<div class="foot"><a href="/" style="color:inherit">Groundwork</a> · Authorized users only</div>
 </main></body></html>`;
 
 const LOGIN_ERRORS = {
@@ -46,6 +46,8 @@ const LOGIN_ERRORS = {
   locked: 'Too many failed attempts. Wait 15 minutes, then try again.',
   missing: 'Enter your email and password.',
   expired: 'Your session ended. Sign in again.',
+  paused: 'Your company’s Groundwork account is paused. Contact your broker or Groundwork support.',
+  closed: 'That company’s Groundwork account has been closed.',
 };
 
 export function loginPage(error) {
@@ -93,6 +95,11 @@ export function setPasswordPage(user, error) {
   </form>
   <form method="post" action="/api/auth/logout"><button class="link" type="submit">Sign out</button></form>
 </div>`);
+}
+
+export function blockedPage(user, why) {
+  return shell('Account paused', `<div class="card"><h1>${why === 'suspended' ? 'This account is paused' : 'This account is closed'}</h1><p class="sub">${why === 'suspended' ? 'Your company’s Groundwork account is paused right now. Your data is safe — contact your broker or Groundwork support to turn it back on.' : 'This company’s Groundwork account no longer exists.'}</p>
+  <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form></div>`);
 }
 
 export function unavailablePage() {

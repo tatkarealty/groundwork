@@ -194,7 +194,7 @@ export function EmailAdmin() {
         <div className="panel-h"><h2>Email</h2><span className="sub">Settings for every email sent from Groundwork</span></div>
         <div className="pad col" style={{ gap: 10 }}>
           <label className="field"><span>Business mailing address (shown at the bottom of blasts and automated emails)</span>
-            <input id="em-footer" className="input" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Tatka Realty · PO Box 1234 · Phoenix, AZ 85001" disabled={account?.role !== 'owner'} /></label>
+            <input id="em-footer" className="input" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Your Company · PO Box 1234 · Phoenix, AZ 85001" disabled={account?.role !== 'owner'} /></label>
           <div className="dim" style={{ fontSize: 12.5 }}>The federal CAN-SPAM Act requires a valid postal address on marketing emails. A PO Box or registered mailbox works if you’d rather not show an office address.</div>
           <div><button className="btn primary" id="em-footer-save" disabled={busy || addr === (s.mailSettings?.footerAddress || '') || account?.role !== 'owner'} onClick={async () => { setBusy(true); try { const d = await post('mail-settings', { footerAddress: addr }); dispatch({ type: 'mail/settings', settings: d.settings }); toast('Saved'); } catch (e) { toast(e.message); } setBusy(false); }}>Save</button></div>
           <div className="dim" style={{ fontSize: 12.5 }}>Each agent connects their own Outlook or Gmail under their name (top right) → <a href="#email">Email settings</a>.</div>

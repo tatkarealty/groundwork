@@ -16,6 +16,7 @@ import { Reporting } from './reports.jsx';
 import { EmailSettings, BlastModal } from './email.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
+import { Platform } from './platform.jsx';
 import { AccountMenu, ThemeToggle, PasswordModal, useAccount } from './account.jsx';
 
 const { useState, useEffect, useReducer, useMemo } = React;
@@ -60,6 +61,7 @@ export function App() {
   else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
   else if (base === 'email') screen = <EmailSettings arg={arg} />;
+  else if (base === 'platform') screen = <Platform />;
   else if (base === 'admin') screen = isAdmin ? <Admin tab={arg} /> : <NoAccess />;
   else if (base === 'commercial') screen = <Commercial />;
   else screen = <People />;

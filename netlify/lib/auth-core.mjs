@@ -4,6 +4,8 @@ import { scrypt as _scrypt, randomBytes, randomInt, timingSafeEqual } from 'node
 import { promisify } from 'node:util';
 import { signSession, sessionCookie, clearCookie, currentUser, SECURITY_HEADERS } from './session.mjs';
 import { KEYS_BLOB, newKey, normOrigin, publicKey } from './apikeys.mjs';
+import { MAIN, orgOf, orgStatus, scopeStore, isPlatformAdmin } from './tenant.mjs';
+import { submitRequest, handlePlatform } from './platform-core.mjs';
 
 const scrypt = promisify(_scrypt);
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -39,7 +41,7 @@ const cleanSides = (v) => { const a = (Array.isArray(v) ? v : []).filter((x) => 
 export const ROLES = ['owner', 'lead', 'agent'];
 export const TEAMS_BLOB = 'teams';
 const cleanRole = (v) => (ROLES.includes(v) ? v : 'agent');
-const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role, team: u.team || null, sides: sidesOf(u), mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin || null });
+const publicUser = (u) => ({ org: orgOf(u), email: u.email, name: u.name, role: u.role, team: u.team || null, sides: sidesOf(u), mustChange: !!u.mustChange, created: u.created, lastLogin: u.lastLogin || null });
 
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json', ...extra } });
 const redirect = (to, cookie) => {
@@ -67,7 +69,8 @@ function sameOrigin(req) {
 }
 
 export async function handle(req, deps) {
-  const { store, secret, ownerSeed } = deps;
+  const { store: rootStore, secret, ownerSeed } = deps;
+  const store = rootStore; // global keys: users, orgs, requests, sign-in lockouts
   const now = deps.now || Date.now;
   if (!secret) return json({ error: 'Sign-in is not configured.' }, 503);
 
@@ -94,19 +97,21 @@ export async function handle(req, deps) {
     const { data } = await readBody(req);
     const email = normEmail(data.email);
     const password = String(data.password || '');
-    if (!email || !password) return redirect('/?error=missing');
+    if (!email || !password) return redirect('/login?error=missing');
     const failKey = 'fail/' + email;
     const fails = (await store.get(failKey, { type: 'json', consistency: 'strong' })) || { n: 0, until: 0 };
-    if (fails.until > now()) return redirect('/?error=locked');
+    if (fails.until > now()) return redirect('/login?error=locked');
     const users = await loadUsers();
     const user = users[email];
     const ok = user ? await checkPassword(password, user) : (await checkPassword(password, DUMMY), false);
     if (!ok) {
       const n = (fails.until && fails.until <= now() ? 0 : fails.n) + 1;
       await store.setJSON(failKey, n >= MAX_FAILS ? { n: 0, until: now() + LOCK_MS } : { n, until: 0 });
-      return redirect(n >= MAX_FAILS ? '/?error=locked' : '/?error=invalid');
+      return redirect(n >= MAX_FAILS ? '/login?error=locked' : '/login?error=invalid');
     }
     if (fails.n) await store.delete(failKey);
+    const st = await orgStatus(store, user);
+    if (st.blocked) return redirect('/login?error=' + (st.blocked === 'suspended' ? 'paused' : 'closed'));
     user.lastLogin = new Date(now()).toISOString();
     await saveUsers(users);
     return redirect('/', sessionCookie(await signSession({ e: email, v: user.ver }, secret, now())));
@@ -115,14 +120,27 @@ export async function handle(req, deps) {
   /* ---- sign out ---- */
   if (route === 'logout' && method === 'POST') return redirect('/', clearCookie());
 
+  /* ---- public: demo / sign-up request from the home page ---- */
+  if (route === 'request' && method === 'POST') {
+    const { data } = await readBody(req);
+    const notify = Object.values(await loadUsers()).filter(isPlatformAdmin).map((u) => u.email);
+    return submitRequest(data, { store, now, ip: req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for'), mail: deps.mail, notify, json });
+  }
+
   /* everything below needs a signed-in user */
   const me = await currentUser(req, secret, loadUsers);
   if (!me) return json({ error: 'Not signed in.' }, 401);
+  const st = await orgStatus(store, me);
+  if (st.blocked) return json({ error: 'This company’s account isn’t active.' }, 403);
+  const myOrg = orgOf(me);
+  const sameOrg = (u) => orgOf(u) === myOrg;
+  // Teams and API keys live in the company's own blob space.
+  const ostore = scopeStore(rootStore, myOrg);
 
-  const loadTeams = async () => (await store.get(TEAMS_BLOB, { type: 'json', consistency: 'strong' })) || {};
+  const loadTeams = async () => (await ostore.get(TEAMS_BLOB, { type: 'json', consistency: 'strong' })) || {};
   if (route === 'me' && method === 'GET') {
     const team = me.team ? (await loadTeams())[me.team] || null : null;
-    return json({ ...publicUser(me), teamInfo: team ? { id: team.id, name: team.name, external: !!team.external } : null });
+    return json({ ...publicUser(me), company: { id: myOrg, name: st.info.name }, platform: isPlatformAdmin(me), teamInfo: team ? { id: team.id, name: team.name, external: !!team.external } : null });
   }
 
   /* ---- change own password ---- */
@@ -148,7 +166,7 @@ export async function handle(req, deps) {
   if (route.startsWith('teams')) {
     const teams = await loadTeams();
     const users = await loadUsers();
-    const withCounts = (t) => ({ ...t, members: Object.values(users).filter((u) => u.team === t.id).length, leads: Object.values(users).filter((u) => u.team === t.id && u.role === 'lead').map((u) => u.name) });
+    const withCounts = (t) => ({ ...t, members: Object.values(users).filter((u) => sameOrg(u) && u.team === t.id).length, leads: Object.values(users).filter((u) => sameOrg(u) && u.team === t.id && u.role === 'lead').map((u) => u.name) });
     if (route === 'teams' && method === 'GET') {
       const list = Object.values(teams).filter((t) => me.role === 'owner' || t.id === me.team).map(withCounts).sort((a, b) => a.name.localeCompare(b.name));
       return json(list);
@@ -161,7 +179,7 @@ export async function handle(req, deps) {
       if (Object.values(teams).some((t) => t.name.toLowerCase() === name.toLowerCase())) return json({ error: 'There’s already a team with that name.' }, 409);
       const id = 't' + randomBytes(5).toString('hex');
       teams[id] = { id, name, external: !!data.external, created: new Date(now()).toISOString() };
-      await store.setJSON(TEAMS_BLOB, teams);
+      await ostore.setJSON(TEAMS_BLOB, teams);
       return json({ team: withCounts(teams[id]) }, 201);
     }
     const t = teams[String(data.id || '')];
@@ -169,13 +187,13 @@ export async function handle(req, deps) {
     if (route === 'teams/update' && method === 'POST') {
       if (data.name !== undefined) { const name = String(data.name).trim().slice(0, 60); if (!name) return json({ error: 'Name the team.' }, 400); t.name = name; }
       if (data.external !== undefined) t.external = !!data.external;
-      await store.setJSON(TEAMS_BLOB, teams);
+      await ostore.setJSON(TEAMS_BLOB, teams);
       return json({ team: withCounts(t) });
     }
     if (route === 'teams/remove' && method === 'POST') {
-      if (Object.values(users).some((u) => u.team === t.id)) return json({ error: 'Move or remove everyone on this team first.' }, 400);
+      if (Object.values(users).some((u) => sameOrg(u) && u.team === t.id)) return json({ error: 'Move or remove everyone on this team first.' }, 400);
       delete teams[t.id];
-      await store.setJSON(TEAMS_BLOB, teams);
+      await ostore.setJSON(TEAMS_BLOB, teams);
       return json({ ok: true });
     }
   }
@@ -187,8 +205,8 @@ export async function handle(req, deps) {
     const users = await loadUsers();
     const teams = await loadTeams();
     const mySides = sidesOf(me);
-    const onMyTeam = (u) => isOwner || (u.team === me.team && u.role === 'agent');
-    if (route === 'users' && method === 'GET') return json(Object.values(users).filter((u) => isOwner || u.team === me.team).map(publicUser).sort((a, b) => a.name.localeCompare(b.name)));
+    const onMyTeam = (u) => sameOrg(u) && (isOwner || (u.team === me.team && u.role === 'agent'));
+    if (route === 'users' && method === 'GET') return json(Object.values(users).filter((u) => sameOrg(u) && (isOwner || u.team === me.team)).map(publicUser).sort((a, b) => a.name.localeCompare(b.name)));
     const { data } = await readBody(req);
     const email = normEmail(data.email);
     // A lead can only give out sides they have themselves.
@@ -202,12 +220,14 @@ export async function handle(req, deps) {
       const sides = role === 'owner' ? [...SIDES] : sidesFor(data.sides);
       if (!sides) return json({ error: isOwner ? 'Pick Residential, Commercial, or both.' : 'Pick a side you have access to.' }, 400);
       const pw = tempPassword();
-      users[email] = { email, name: String(data.name || '').trim() || email, role, team, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString(), createdBy: me.email };
+      users[email] = { email, name: String(data.name || '').trim() || email, role, org: myOrg, team, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString(), createdBy: me.email };
       await saveUsers(users);
       return json({ user: publicUser(users[email]), tempPassword: pw }, 201);
     }
     const target = users[email];
     if (!target || !onMyTeam(target)) return json({ error: 'No login with that email on your team.' }, 404);
+    // Each company keeps at least one owner.
+    if (route === 'users/update' && target.role === 'owner' && data.role !== undefined && data.role !== 'owner' && !Object.values(users).some((u) => sameOrg(u) && u.role === 'owner' && u.email !== target.email)) return json({ error: 'A company needs at least one owner.' }, 400);
     if (route === 'users/reset' && method === 'POST') {
       const pw = tempPassword();
       Object.assign(target, await hashPassword(pw), { ver: target.ver + 1, mustChange: true });
@@ -240,7 +260,7 @@ export async function handle(req, deps) {
   /* ---- API keys (owner only) ---- */
   if (route.startsWith('apikeys')) {
     if (me.role !== 'owner') return json({ error: 'Only the owner can manage API keys.' }, 403);
-    const keys = (await store.get(KEYS_BLOB, { type: 'json', consistency: 'strong' })) || {};
+    const keys = (await ostore.get(KEYS_BLOB, { type: 'json', consistency: 'strong' })) || {};
     if (route === 'apikeys' && method === 'GET') return json(Object.values(keys).filter((k) => !k.revoked).map(publicKey).sort((a, b) => b.created.localeCompare(a.created)));
     const { data } = await readBody(req);
     if (route === 'apikeys' && method === 'POST') {
@@ -250,12 +270,19 @@ export async function handle(req, deps) {
       const k = newKey();
       const id = 'k' + randomBytes(5).toString('hex');
       keys[id] = { id, name, prefix: k.prefix, hash: k.hash, source: String(data.source || 'Website').slice(0, 60), side: data.side === 'com' ? 'com' : 'res', origins: [...new Set(origins)], created: new Date(now()).toISOString(), createdBy: me.email, uses: 0 };
-      await store.setJSON(KEYS_BLOB, keys);
+      await ostore.setJSON(KEYS_BLOB, keys);
       return json({ key: k.key, info: publicKey(keys[id]) }, 201);
     }
     const k = keys[String(data.id || '')];
     if (!k || k.revoked) return json({ error: 'No such key.' }, 404);
-    if (route === 'apikeys/revoke' && method === 'POST') { k.revoked = true; k.revokedAt = new Date(now()).toISOString(); await store.setJSON(KEYS_BLOB, keys); return json({ ok: true }); }
+    if (route === 'apikeys/revoke' && method === 'POST') { k.revoked = true; k.revokedAt = new Date(now()).toISOString(); await ostore.setJSON(KEYS_BLOB, keys); return json({ ok: true }); }
+  }
+
+  /* ---- platform (the main company's owners only; account facts, never company data) ---- */
+  if (route.startsWith('platform')) {
+    if (!isPlatformAdmin(me)) return json({ error: 'Not found.' }, 404);
+    const { data } = method === 'POST' ? await readBody(req) : { data: {} };
+    return handlePlatform(route, method, data, { store, me, json, now, hashPassword, tempPassword, saveUsers, loadUsers, dbFor: deps.dbFor || (() => null), storageFor: deps.storageFor || (() => null), mail: deps.mail, site: new URL(req.url).origin });
   }
 
   return json({ error: 'Not found.' }, 404);

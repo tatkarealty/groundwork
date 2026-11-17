@@ -1,12 +1,20 @@
 import { getStore } from '@netlify/blobs';
 import { handle } from '../lib/auth-core.mjs';
 import { STORE } from '../lib/session.mjs';
+import { makeDb } from '../lib/db.mjs';
+import { makeStorage } from '../lib/storage.mjs';
+import { makeMail } from '../lib/mail.mjs';
 
-export default async (req) =>
-  handle(req, {
+export default async (req) => {
+  const sb = { url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY') };
+  return handle(req, {
     store: getStore({ name: STORE, consistency: 'strong' }),
     secret: Netlify.env.get('GW_SESSION_SECRET'),
     ownerSeed: Netlify.env.get('GW_OWNER'),
+    mail: makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') }),
+    dbFor: (org) => makeDb({ ...sb, org }),
+    storageFor: (org) => makeStorage({ ...sb, org }),
   });
+};
 
 export const config = { path: '/api/auth/*' };

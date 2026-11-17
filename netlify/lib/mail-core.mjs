@@ -39,7 +39,7 @@ export const PROVIDERS = {
 };
 export const providerReady = (env, p) => PROVIDERS[p] && PROVIDERS[p].env.every((k) => env[k]);
 const creds = (env, p) => ({ id: env[PROVIDERS[p].env[0]], secret: env[PROVIDERS[p].env[1]] });
-export const redirectUri = (origin, p) => `${origin}/api/comm/callback/${p}`;
+export const redirectUri = (origin, p) => `${new URL(origin).origin}/api/comm/callback/${p}`;
 
 /* =================== small crypto helpers =================== */
 const mac = (secret, label, text) => createHmac('sha256', label + '|' + secret).update(text).digest('base64url');
@@ -385,7 +385,7 @@ const page = (title, body) => new Response(`<!doctype html><html lang="en"><head
 
 export async function handleTrack(req, { db, secret }) {
   const url = new URL(req.url);
-  const [kind, token0] = url.pathname.replace(/^\/api\/t\/?/, '').split('/');
+  const [kind, token0] = url.pathname.replace(/^(\/o\/[^/]+)?\/api\/t\/?/, '').split('/');
   if (kind === 'o') {
     const id = readTrack(secret, String(token0 || '').replace(/\.gif$/, ''));
     if (id) await bump(db, id, (d) => ({ ...d, opens: (d.opens || 0) + 1, firstOpen: d.firstOpen || nowIso(), lastOpen: nowIso() })).catch(() => {});

@@ -4,6 +4,7 @@ import { makeStorage } from '../lib/storage.mjs';
 import { makeMail } from '../lib/mail.mjs';
 import { handleSign } from '../lib/esign-core.mjs';
 import { SIGN_HEADERS } from '../lib/session.mjs';
+import { orgFromPath, orgSecret, baseFor } from '../lib/tenant.mjs';
 import page from '../lib/sign-page.gen.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SIGN_HEADERS, 'Content-Type': 'application/json' } });
@@ -14,7 +15,10 @@ const readBody = async (req) => {
 
 export default async (req) => {
   const url = new URL(req.url);
-  const parts = url.pathname.split('/').filter(Boolean); // sign, <token> | sign, api, <token>, <action>
+  // Other companies' links look like /o/<company>/sign/<token>.
+  const { org, path } = orgFromPath(url.pathname);
+  if (!org) return json({ error: 'Not found.' }, 404);
+  const parts = path.split('/').filter(Boolean); // sign, <token> | sign, api, <token>, <action>
   if (parts[1] !== 'api') {
     if (req.method !== 'GET') return json({ error: 'Not found.' }, 404);
     return new Response(page, { status: 200, headers: { ...SIGN_HEADERS, 'Content-Type': 'text/html; charset=utf-8' } });
@@ -23,13 +27,13 @@ export default async (req) => {
     const o = req.headers.get('origin');
     if (o && new URL(o).host !== url.host) return json({ error: 'Cross-site request blocked.' }, 403);
   }
-  const secret = Netlify.env.get('GW_SESSION_SECRET');
-  const env = { url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY') };
+  const secret = orgSecret(Netlify.env.get('GW_SESSION_SECRET'), org);
+  const env = { url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY'), org };
   const db = makeDb(env), storage = makeStorage(env);
   if (!db || !storage || !secret) return json({ error: 'Signing is temporarily unavailable.' }, 503);
   const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
   try {
-    return await handleSign(req, { db, storage, mail, json, readBody, secret, origin: url.origin }, parts[2], parts[3] || 'info');
+    return await handleSign(req, { db, storage, mail, json, readBody, secret, origin: baseFor(url.origin, org) }, parts[2], parts[3] || 'info');
   } catch (e) {
     if (e.status && e.status < 500) return json({ error: e.message }, e.status);
     console.error(e);
@@ -37,4 +41,4 @@ export default async (req) => {
   }
 };
 
-export const config = { path: '/sign/*' };
+export const config = { path: ['/sign/*', '/o/*/sign/*'] };

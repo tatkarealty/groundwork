@@ -72,7 +72,7 @@ export async function handleComm(req, ctx) {
   }
   if (req.method === 'GET' && route.startsWith('callback/')) {
     const p = route.split('/')[1];
-    const back = (q) => new Response(null, { status: 302, headers: { Location: `${origin}/#email-${q}`, 'Cache-Control': 'no-store' } });
+    const back = (q) => new Response(null, { status: 302, headers: { Location: `${new URL(origin).origin}/#email-${q}`, 'Cache-Control': 'no-store' } });
     const st = readState(secret, url.searchParams.get('state'));
     if (!st || st.p !== p || st.e !== me.email.toLowerCase()) return back('error');
     if (url.searchParams.get('error') || !url.searchParams.get('code')) return back('cancelled');
@@ -199,7 +199,7 @@ const twiml = () => new Response('<?xml version="1.0" encoding="UTF-8"?><Respons
 
 export async function handleTwilio(req, { db, token }) {
   const url = new URL(req.url);
-  const route = url.pathname.replace(/^\/api\/twilio\/?/, '');
+  const route = url.pathname.replace(/^(\/o\/[^/]+)?\/api\/twilio\/?/, '');
   if (req.method !== 'POST' || !token) return new Response('Not found', { status: 404 });
   const params = Object.fromEntries(new URLSearchParams(await req.text()));
   // Twilio signs the exact public URL it called; check that (and the forwarded host, behind proxies).

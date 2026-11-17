@@ -66,9 +66,10 @@ export function AccountMenu({ account }) {
       </button>
       {show && (
         <div className="menu right">
-          <div className="menu-head"><b>{account.name}</b><span>{account.email}</span><span className="pill xs" style={{ alignSelf: 'flex-start' }}>{{ owner: 'Owner', lead: 'Team lead' }[account.role] || 'Agent'}</span></div>
+          <div className="menu-head"><b>{account.name}</b><span>{account.email}</span>{account.company && <span>{account.company.name}</span>}<span className="pill xs" style={{ alignSelf: 'flex-start' }}>{{ owner: 'Owner', lead: 'Team lead' }[account.role] || 'Agent'}</span></div>
           <hr />
           <button onClick={() => { setShow(false); location.hash = 'email'; }} id="menu-email">Email settings</button>
+          {account.platform && <button id="menu-platform" onClick={() => { setShow(false); location.hash = 'platform'; }}>Platform</button>}
           <button id="menu-theme" onClick={() => { setShow(false); toggleTheme(); }}>{document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
           <button onClick={() => { setShow(false); open({ kind: 'password' }); }}>Change password</button>
           {(account.role === 'owner' || account.role === 'lead') && <button onClick={() => { setShow(false); location.hash = 'admin-logins'; }}>{account.role === 'lead' ? 'My team' : 'Users & teams'}</button>}

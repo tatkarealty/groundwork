@@ -1,6 +1,6 @@
 // Bundles the app into one self-contained HTML page (dist/index.html).
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'fs';
 const r = await build({ entryPoints: ['src/main.jsx'], bundle: true, minify: true, format: 'iife', write: false, jsx: 'transform', jsxFactory: 'React.createElement', jsxFragment: 'React.Fragment', target: 'es2019' });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const css = readFileSync('src/theme.css', 'utf8');
@@ -22,6 +22,9 @@ ${ICONS}
 `;
 mkdirSync('dist', { recursive: true });
 writeFileSync('dist/index.html', html);
+// Product pictures for the public home page.
+mkdirSync('dist/assets', { recursive: true });
+cpSync('src/assets/home', 'dist/assets/home', { recursive: true });
 console.log('built', (html.length / 1024).toFixed(1) + 'KB');
 
 // The public signing page (served by netlify/functions/sign.mjs).
