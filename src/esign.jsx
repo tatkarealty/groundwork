@@ -96,7 +96,7 @@ export function EnvelopeRow({ e, context }) {
           <span className={'env-st ' + x.status}>{SIGNER_STATUS[x.status]}{x.signedAt ? ' ' + stamp(x.signedAt) : x.viewedAt ? ' ' + stamp(x.lastViewAt || x.viewedAt) : ''}</span>
           {e.status === 'sent' && x.status !== 'signed' && (
             <span className="env-acts">
-              <button className="btn xs" disabled={busy === x.id} onClick={() => act(x.id, 'link', { envId: e.id, signerId: x.id }, 'Signing link copied')}><Icon name="copy" size={12} />Link</button>
+              {!e.emailed && <button className="btn xs" disabled={busy === x.id} onClick={() => act(x.id, 'link', { envId: e.id, signerId: x.id }, 'Signing link copied')}><Icon name="copy" size={12} />Link</button>}
               {e.emailed && x.status !== 'queued' && <button className="btn xs" disabled={busy === x.id + 'm'} onClick={() => act(x.id + 'm', 'remind', { envId: e.id, signerId: x.id }, 'Reminder sent')}><Icon name="mail" size={12} />Remind</button>}
             </span>
           )}

@@ -4,7 +4,7 @@
 // Signing links are HMAC tokens tied to one signer; rotating the signer's nonce kills old links.
 // Every step is stamped here on the server with time, IP and device, and the finished PDF
 // gets a Certificate of Completion plus a SHA-256 fingerprint stored with the envelope.
-import { createHmac, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { makeAccess } from './access.mjs';
 import { safeName } from './storage.mjs';
@@ -418,6 +418,11 @@ export async function handleEsign(req, ctx) {
       next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, events: [...e.events, ev(`Reminder emailed to ${s.email} by ${me.name || me.email}`)] }));
       return json({ envelope: publicEnvelope(next) });
     }
+    // With email set up, links only travel by email; you can open your own.
+    if (mail && s.email !== String(me.email).toLowerCase()) {
+      if (data.newLink && (await sendInvite(mail, next, s, link).catch(() => false))) next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, events: [...e.events, ev(`New signing link emailed to ${s.email}`)] }));
+      return json({ envelope: publicEnvelope(next), emailedOnly: true });
+    }
     return json({ url: link, envelope: publicEnvelope(next) });
   }
 
@@ -487,6 +492,47 @@ export async function handleSign(req, ctx, token, action) {
   if (!s0 || !sameMac(t.sig, mac(secret, env0.id, s0.id, s0.nonce))) return gone();
   const ip = clientIp(req), ua = device(req);
 
+  // Identity check: before seeing or signing the document, the signer types a 6-digit code we
+  // email to them. A forwarded link alone isn't enough to sign.
+  const needCode = !!mail;
+  const vmac = (exp) => createHmac('sha256', 'verify|' + secret).update(`${env0.id}|${s0.id}|${s0.nonce}|${exp}`).digest('base64url');
+  const verified = () => { if (!needCode) return true; const [exp, sig] = String(req.headers.get('x-sign-verify') || '').split('.'); return Number(exp) > Date.now() && !!sig && sameMac(sig, vmac(exp)); };
+  const mask = (e) => { const [u, d] = String(e).split('@'); return (u.length <= 2 ? u[0] + '*' : u[0] + '*'.repeat(Math.min(6, u.length - 2)) + u.at(-1)) + '@' + d; };
+
+  if (action === 'code' && req.method === 'POST') {
+    if (!needCode) return json({ ok: true });
+    if (env0.status !== 'sent' || s0.status === 'signed' || s0.status === 'declined' || s0.status === 'queued') throw new Fail(400, 'This request isn’t open for you to sign.');
+    if (s0.codeSentAt && Date.now() - new Date(s0.codeSentAt) < 30000) throw new Fail(429, 'A code was just sent. Check your email (and spam folder), or try again in 30 seconds.');
+    const code = String(randomInt(0, 1000000)).padStart(6, '0');
+    const c = { heading: 'Your signing code', lines: [`Use this code to open “${env0.name}”:`, code, 'It works for 10 minutes. If you didn’t ask for it, you can ignore this email.'], footer: `Sent by Groundwork e-sign for ${env0.createdBy.name || 'your agent'}.` };
+    if (!(await mail.send({ to: s0.email, subject: `${code} is your signing code`, html: emailHtml(c).replace(`>${code}<`, ` style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}<`), text: emailText(c) }).catch(() => false))) throw new Fail(502, 'The code email didn’t send. Try again in a minute.');
+    await mutate(db, 'envelopes', env0.id, 'signer', (e) => {
+      const s = e.signers.find((x) => x.id === s0.id);
+      Object.assign(s, { codeHash: sha256(secret + '|' + s.id + '|' + code), codeExp: new Date(Date.now() + 600000).toISOString(), codeTries: 0, codeSentAt: nowIso() });
+      e.events.push(ev(`Verification code emailed to ${s.email}`, { ip }));
+      return e;
+    });
+    return json({ ok: true, to: mask(s0.email) });
+  }
+  if (action === 'verify' && req.method === 'POST') {
+    const { data } = await readBody(req);
+    const code = String(data.code || '').replace(/\D/g, '');
+    let ok = false;
+    await mutate(db, 'envelopes', env0.id, 'signer', (e) => {
+      const s = e.signers.find((x) => x.id === s0.id);
+      if (!s.codeHash || new Date(s.codeExp) < new Date()) throw new Fail(400, 'That code expired. Send a new one.');
+      if ((s.codeTries || 0) >= 5) throw new Fail(429, 'Too many tries. Send a new code.');
+      ok = code.length === 6 && sameMac(sha256(secret + '|' + s.id + '|' + code), s.codeHash);
+      if (!ok) { s.codeTries = (s.codeTries || 0) + 1; return e; }
+      Object.assign(s, { codeHash: null, codeTries: 0, verifiedAt: nowIso(), verifyIp: ip });
+      e.events.push(ev(`${s.name} confirmed their identity with the code emailed to ${s.email}`, { ip }));
+      return e;
+    });
+    if (!ok) throw new Fail(400, 'That code isn’t right. Check the latest email and try again.');
+    const exp = String(Date.now() + 12 * 3600000);
+    return json({ ok: true, vt: exp + '.' + vmac(exp) });
+  }
+
   // Download the finished copy.
   if (action === 'download' && req.method === 'GET') {
     if (env0.status !== 'completed') return json({ error: 'Not everyone has signed yet.' }, 400);
@@ -512,6 +558,7 @@ export async function handleSign(req, ctx, token, action) {
     if (env.status === 'sent' && s.status === 'queued') return json({ ...base, waitingFor: env.signers.filter((x) => x.status !== 'signed' && (x.order || 1) === turnOf(env)).map((x) => x.name) });
     if (env.status === 'voided') return json({ ...base, voidReason: env.voidReason });
     if (env.status === 'declined' || env.status === 'completed' || s.status === 'signed') return json({ ...base, others: env.signers.filter((x) => x.id !== s.id).map((x) => ({ name: x.name, status: x.status })) });
+    if (!verified()) return json({ status: env.status, name: env.name, sender: env.createdBy, signer: { name: s.name, email: mask(s.email), status: s.status }, needsCode: true });
     return json({
       ...base, message: env.message, consented: !!s.consentAt,
       fields: env.fields.filter((f) => f.signerId === s.id).map(({ signerId, ...f }) => f),
@@ -522,6 +569,7 @@ export async function handleSign(req, ctx, token, action) {
   }
 
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
+  if (env0.status === 'sent' && ['sent', 'viewed'].includes(s0.status) && !verified()) throw new Fail(401, 'Confirm it’s you with the emailed code first.');
   const { data } = await readBody(req);
   const open = (e, s) => { if (e.status !== 'sent') throw new Fail(400, 'This request is no longer open for signing.'); if (s.status === 'signed' || s.status === 'declined') throw new Fail(400, 'You already finished this request.'); if (s.status === 'queued') throw new Fail(400, 'It isn’t your turn to sign yet. You’ll get an email when it is.'); };
 

@@ -197,6 +197,16 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
   };
   const removeSrc = (key) => setSrcs((xs) => xs.filter((x) => x.key !== key));
   const moveSrc = (key, d) => setSrcs((xs) => { const i = xs.findIndex((x) => x.key === key), j = i + d; if (j < 0 || j >= xs.length) return xs; const n = xs.slice(); [n[i], n[j]] = [n[j], n[i]]; return n; });
+  const [dragKey, setDragKey] = useState(null);
+  const [overKey, setOverKey] = useState(null);
+  const [overPos, setOverPos] = useState('before');
+  const dropDoc = (from0, to, pos) => setSrcs((xs) => {
+    if (from0 === to) return xs;
+    const moving = xs.find((x) => x.key === from0);
+    const rest = xs.filter((x) => x.key !== from0);
+    const j = rest.findIndex((x) => x.key === to) + (pos === 'after' ? 1 : 0);
+    return [...rest.slice(0, j), moving, ...rest.slice(j)];
+  });
   const setSrcFileTo = (key, ft) => setSrcs((xs) => xs.map((x) => (x.key === key ? { ...x, fileTo: ft } : x)));
 
   // Swap in a new PDF for one document and keep its fields. A transaction document gets it as a new version.
@@ -423,10 +433,10 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
             <div className="ep-done-ic"><Icon name="check" size={26} stroke={2.6} /></div>
             <h2>{result.emailed ? 'Your document has been sent' : 'Send each signer their link'}</h2>
             {result.replaced && <p className="dim">The earlier request was voided, so its links no longer work.</p>}
-            <p className="dim">{result.emailed ? (e.ordered ? 'The first signer was emailed. Each person after them gets an email when it’s their turn.' : 'Each signer got their own private link by email. You can also copy a link below and text it.') : 'Email isn’t set up yet, so copy each link and send it by text or email. Each link only works for that person.'}</p>
+            <p className="dim">{result.emailed ? (e.ordered ? 'The first signer was emailed. Each person after them gets an email when it’s their turn. Each one confirms it’s them with a code sent to their email before signing.' : 'Each signer got their own private link by email. Before signing, they confirm it’s them with a code sent to that email, so a forwarded link can’t be used by someone else.') : 'Email isn’t set up yet, so copy each link and send it by text or email. Each link only works for that person.'}</p>
             <div className="list">{e.signers.map((x) => { const l = result.links.find((k) => k.signerId === x.id); return (
-              <div className="li" key={x.id}>{e.ordered && <span className="order-n">{x.order}</span>}<div className="grow" style={{ minWidth: 0 }}><b>{x.name}</b> <span className="dim">· {x.role || 'Signer'} · {x.email}{x.status === 'queued' ? ' · waits their turn' : ''}</span><div className="ep-link dim ellipsis">{l.url}</div></div>
-                <button className="btn sm" onClick={async () => toast((await copy(l.url)) ? 'Link copied' : 'Copy failed — select the link and copy it')}><Icon name="copy" size={14} />Copy link</button></div>); })}</div>
+              <div className="li" key={x.id}>{e.ordered && <span className="order-n">{x.order}</span>}<div className="grow" style={{ minWidth: 0 }}><b>{x.name}</b> <span className="dim">· {x.role || 'Signer'} · {x.email}{x.status === 'queued' ? ' · waits their turn' : ''}</span>{!result.emailed && <div className="ep-link dim ellipsis">{l.url}</div>}</div>
+                {result.emailed ? <span className="pill xs good">{x.status === 'queued' ? 'Emails on their turn' : 'Emailed'}</span> : <button className="btn sm" onClick={async () => toast((await copy(l.url)) ? 'Link copied' : 'Copy failed — select the link and copy it')}><Icon name="copy" size={14} />Copy link</button>}</div>); })}</div>
             {(e.ccs || []).length > 0 && <p className="dim" style={{ fontSize: 12.5 }}>{e.ccs.map((c) => c.name || c.email).join(', ')} will get a copy when everyone signs.</p>}
           </div>
         </div>
@@ -466,7 +476,12 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
                 const first = pages?.find((p) => p.key === it.key);
                 const target = it.fileTo !== undefined ? it.fileTo : fileTo;
                 return (
-                  <div className="wz-doc panel" key={it.key} data-src={i}>
+                  <div className={'wz-doc panel' + (multi ? ' movable' : '') + (dragKey === it.key ? ' dragging' : '') + (overKey === it.key && dragKey !== it.key ? ' drop-' + overPos : '')} key={it.key} data-src={i}
+                    draggable={multi} onDragStart={(e) => { if (!multi) return; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('application/x-gw-doc', it.key); setDragKey(it.key); }}
+                    onDragEnd={() => { setDragKey(null); setOverKey(null); }}
+                    onDragOver={(e) => { if (!dragKey) return; e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setOverKey(it.key); setOverPos(e.clientY < b.top + b.height / 2 ? 'before' : 'after'); }}
+                    onDrop={(e) => { if (!dragKey) return; e.preventDefault(); dropDoc(dragKey, it.key, overPos); setDragKey(null); setOverKey(null); }}>
+                    {multi && <span className="drag-h" title="Drag to reorder" aria-hidden="true"><Icon name="menu" size={14} /></span>}
                     {multi && <span className="order-n">{i + 1}</span>}
                     <div className="wz-thumb">{first ? <PageCanvas pg={first.pg} /> : <span className="dim">{error ? '!' : '…'}</span>}</div>
                     <div className="grow" style={{ minWidth: 0 }}>

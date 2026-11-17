@@ -1276,3 +1276,9 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 .ep-dochead { display: flex; align-items: center; gap: 8px; font-weight: 700; margin: 10px 0 8px; font-size: 14px; }
 .rv-docs { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; }
 .sg-parts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.wz-doc.movable { cursor: grab; }
+.wz-doc.dragging { opacity: .4; }
+.wz-doc.drop-before { box-shadow: 0 -3px 0 0 var(--blue); }
+.wz-doc.drop-after { box-shadow: 0 3px 0 0 var(--blue); }
+.drag-h { color: var(--dim); display: grid; place-items: center; margin-right: -4px; }
+.wz-doc.movable:hover .drag-h { color: var(--fg); }

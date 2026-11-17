@@ -288,13 +288,14 @@ function EnvDetailInner({ e, back }) {
                   <div className="sg-steps">
                     <span className="on">Sent{x.status !== 'queued' ? '' : ' (waiting turn)'}</span>
                     <span className={x.viewedAt ? 'on' : ''}>Opened{x.viewedAt ? ' ' + stamp(x.viewedAt) : ''}</span>
+                    {(x.verifiedAt || e.emailed) && <span className={x.verifiedAt ? 'on' : ''} title="Typed the code we emailed them">Verified{x.verifiedAt ? ' ' + stamp(x.verifiedAt) : ''}</span>}
                     <span className={x.status === 'signed' ? 'on good' : x.status === 'declined' ? 'on bad' : ''}>{x.status === 'declined' ? 'Declined' : 'Signed'}{x.signedAt ? ' ' + stamp(x.signedAt) : ''}</span>
                   </div>
                 </div>
                 <span className={'env-st ' + x.status}>{SIGNER_STATUS[x.status]}</span>
                 {e.status === 'sent' && x.status !== 'signed' && (
                   <span className="env-acts">
-                    <button className="btn xs" disabled={busy === x.id} onClick={() => linkFor(x)} title="Copy their private signing link"><Icon name="copy" size={12} />Link</button>
+                    {!e.emailed && <button className="btn xs" disabled={busy === x.id} onClick={() => linkFor(x)} title="Copy their private signing link"><Icon name="copy" size={12} />Link</button>}
                     {e.emailed && x.status !== 'queued' && <button className="btn xs" disabled={busy === x.id + 'm'} onClick={() => run(x.id + 'm', 'remind', { envId: e.id, signerId: x.id }, 'Reminder sent')}><Icon name="mail" size={12} />Remind</button>}
                   </span>
                 )}

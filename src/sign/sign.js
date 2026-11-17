@@ -27,8 +27,13 @@ const CHECK = 'M5 12l5 5 9-10', X = 'M6 6l12 12M18 6 6 18', CLOCK = 'M12 21a9 9 
 const show = (...kids) => { app.replaceChildren(...kids); window.scrollTo(0, 0); };
 const setTop = (...kids) => topEnd.replaceChildren(...kids);
 
+// Proof the signer typed the emailed code, kept for this browser tab only.
+const VT_KEY = 'gw-vt:' + token;
+const getVt = () => { try { return sessionStorage.getItem(VT_KEY) || ''; } catch { return window.__vt || ''; } };
+const setVt = (v) => { try { sessionStorage.setItem(VT_KEY, v); } catch { window.__vt = v; } };
 async function api(path, body) {
-  const r = await fetch(API + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const headers = { 'X-Sign-Verify': getVt(), ...(body ? { 'Content-Type': 'application/json' } : {}) };
+  const r = await fetch(API + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Something went wrong. Check your connection and try again.');
   return d;
@@ -52,12 +57,43 @@ async function start() {
   if (info.status === 'declined') return message(X, 'This request was declined', ['Someone declined to sign, so this request is closed. The sender has been notified.']);
   if (info.status === 'completed') return message(CHECK, 'Everyone has signed', [`${info.name} is complete. Download your copy and keep it for your records.`], download());
   if (info.signer.status === 'signed') return message(CHECK, 'You’re done — thanks!', ['Your signature has been recorded. Once everyone signs, you’ll get an email with the completed copy, and you can download it from this same link.'], othersList(info.others));
+  if (info.needsCode) return codeView();
   if (info.waitingFor) return message(CLOCK, 'It’s not your turn yet', [`${info.waitingFor.join(' and ')} need${info.waitingFor.length === 1 ? 's' : ''} to sign first.`, 'We’ll email you as soon as it’s your turn. You can close this page.'], null, 'blue');
   return signView();
 }
 function othersList(others) {
   if (!others?.length) return null;
   return h('ul', { className: 'others' }, others.map((o) => h('li', {}, h('span', {}, o.name), h('span', { className: o.status === 'signed' ? 'ok' : 'muted' }, o.status === 'signed' ? 'Signed' : 'Waiting'))));
+}
+
+/* ---------- confirm it's you ---------- */
+function codeView() {
+  setTop();
+  const err = h('div');
+  const inp = h('input', { className: 'input code-in', id: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '••••••', 'aria-label': '6-digit code' });
+  const send = h('button', { className: 'btn primary lg', id: 'send-code' }, 'Email me a code');
+  const go = h('button', { className: 'btn primary lg', id: 'verify-code', disabled: true }, 'Continue');
+  const step2 = h('div', { hidden: true }, h('p', { className: 'muted', id: 'code-sent' }), inp, err, go, h('p', { className: 'small muted', style: { marginTop: '14px' } }, 'No email? Check spam, or ', h('button', { className: 'linkbtn', type: 'button', id: 'resend-code', onclick: () => sendCode() }, 'send a new code'), '.'));
+  const step1 = h('div', {}, h('p', { className: 'muted' }, `To keep this secure, we’ll email a 6-digit code to ${info.signer.email}. Only you can sign with it.`), err.cloneNode(), send);
+  const sendCode = async () => {
+    send.disabled = true; err.replaceChildren();
+    try { const r = await api('/code', {}); step1.hidden = true; step2.hidden = false; step2.querySelector('#code-sent').textContent = `We emailed a code to ${r.to || info.signer.email}. Enter it below.`; inp.focus(); }
+    catch (e) { (step1.hidden ? err : step1.lastChild.previousSibling).replaceChildren(h('div', { className: 'err' }, e.message)); }
+    send.disabled = false;
+  };
+  send.addEventListener('click', sendCode);
+  inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); go.disabled = inp.value.length !== 6; if (inp.value.length === 6) go.click(); });
+  go.addEventListener('click', async () => {
+    go.disabled = true; err.replaceChildren();
+    try { const r = await api('/verify', { code: inp.value }); setVt(r.vt); start(); }
+    catch (e) { err.replaceChildren(h('div', { className: 'err' }, e.message)); go.disabled = false; inp.select(); }
+  });
+  show(h('div', { className: 'wrap' }, h('div', { className: 'card center' },
+    h('div', { className: 'big-ic blue' }, svg(LOCK)),
+    h('h1', {}, 'Confirm it’s you'),
+    h('p', { className: 'muted' }, `${info.sender.name} sent you “${info.name}” to sign.`),
+    step1, step2),
+  h('div', { className: 'secure' }, svg(LOCK, 13, 2), ' Secured by Groundwork e-sign')));
 }
 
 /* ---------- decline ---------- */
