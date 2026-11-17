@@ -1413,3 +1413,4 @@ body { font-size: 14.5px; line-height: 1.5; }
 table.grid td.num { white-space: nowrap; }
 table.grid td { font-size: 14px; padding-inline: 11px; }
 table.grid th { padding-inline: 11px; }
+.top .theme-toggle { color: #c2cad2; } .top .theme-toggle:hover { color: #fff; background: rgba(255,255,255,.08); }

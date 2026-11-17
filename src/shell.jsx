@@ -16,7 +16,7 @@ import { Reporting } from './reports.jsx';
 import { EmailSettings, BlastModal } from './email.jsx';
 import { Admin } from './admin.jsx';
 import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
-import { AccountMenu, PasswordModal, useAccount } from './account.jsx';
+import { AccountMenu, ThemeToggle, PasswordModal, useAccount } from './account.jsx';
 
 const { useState, useEffect, useReducer, useMemo } = React;
 
@@ -111,6 +111,7 @@ export function App() {
         <div className="top-end">
           <SaveStatus sync={sync} />
           <Search />
+          <ThemeToggle />
           {space === 'crm' && <button className="btn primary" onClick={() => setModal({ kind: 'person' })} aria-label="Add person"><Icon name="plus" /><span className="add-label">Add Person</span></button>}
           {space === 'tx' && <button className="btn primary" id="top-new-tx" onClick={() => setModal({ kind: 'tx' })} aria-label="New transaction"><Icon name="plus" /><span className="add-label">New transaction</span></button>}
           {space === 'sign' && <button className="btn primary" id="top-new-sign" onClick={() => setModal({ kind: 'esign-new' })} aria-label="New signing request"><Icon name="plus" /><span className="add-label">New request</span></button>}
