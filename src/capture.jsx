@@ -77,12 +77,14 @@ function PageEditor({ page, onClose, onSaved }) {
   const [p, setP] = useState(page);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState(null);
   const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
   const setF = (k, v) => setP((x) => ({ ...x, form: { ...x.form, [k]: v } }));
   const role = account?.role || 'owner';
   const canPickAgent = role !== 'agent';
   const sides = account?.sides || ['res', 'com'];
-  const agent = s.users.find((u) => u.id === p.agentId) || s.users[0];
+  const agent0 = s.users.find((u) => u.id === p.agentId) || s.users[0];
+  const agent = phone === null ? agent0 : { ...agent0, phone };
   const bk = (s.bookings || []).find((b) => b.agentId === p.agentId && b.active);
   const base = baseUrl(account);
   const preview = useMemo(() => leadPageHtml(p, { agent, company: account?.company?.name || 'Your company', preview: true, bookingUrl: bk ? '#' : null }), [p, agent, bk]);
@@ -96,6 +98,7 @@ function PageEditor({ page, onClose, onSaved }) {
     setBusy(true);
     if ((s.leadpages || []).some((x) => x.slug === slug && x.id !== p.id) || !(await slugFree('leadpages', slug, p.id))) { setBusy(false); return setErr(`${base.replace(/^https?:\/\//, '')}/p/${slug} is taken. Try another link name.`); }
     const clean = { ...p, slug, links: (p.links || []).filter((l) => l.url), form: { ...p.form, questions: q.filter((x) => x.label && x.options.length) } };
+    if (phone !== null && phone.trim() !== (agent0?.phone || '')) dispatch({ type: 'user/update', id: agent0.id, patch: { phone: phone.trim() } });
     dispatch({ type: 'leadpage/save', page: clean });
     toast(isNew ? 'Page is live' : 'Page saved');
     onSaved(clean, isNew);
@@ -111,6 +114,7 @@ function PageEditor({ page, onClose, onSaved }) {
           <div className="cap-colors" role="radiogroup" aria-label="Color">{Object.entries(ACCENTS).map(([k, c]) => <button key={k} type="button" role="radio" aria-checked={p.accent === k} aria-label={k} className={p.accent === k ? 'on' : ''} style={{ background: c }} onClick={() => set('accent', k)} />)}</div>
 
           <h4>Buttons <span className="dim">(link-in-bio)</span></h4>
+          <Field label={`${agent0?.id === s.me ? 'Your' : agent0?.name + '’s'} cell, for Call and Text buttons`} full><input className="input" id="lp-phone" type="tel" placeholder="Leave blank to hide Call and Text" value={phone ?? agent0?.phone ?? ''} onChange={(e) => setPhone(e.target.value)} /></Field>
           {bk ? <label className="check-line"><input type="checkbox" checked={!!p.showBooking} onChange={(e) => set('showBooking', e.target.checked)} /> Show a “Book a time” button (your booking link)</label> : <p className="dim cap-hint">Turn on your booking link to add a “Book a time” button.</p>}
           {(p.links || []).map((l, i) => (
             <div className="cap-line" key={i}>
