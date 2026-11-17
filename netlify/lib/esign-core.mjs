@@ -139,7 +139,34 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
     const by = { name: 'Groundwork e-sign', email: null };
     const names = env.signers.map((s) => s.name).join(', ');
     let filed = null;
-    if (env.docId) {
+    const partFiles = [];
+    if (env.parts?.length) {
+      // Split the signed copy back into its documents; each gets the certificate pages at the end.
+      const signedPdf = await PDFDocument.load(out);
+      const total = signedPdf.getPageCount();
+      const cert = [...Array(total - env.pageCount).keys()].map((i) => env.pageCount + i);
+      for (const [i, p] of env.parts.entries()) {
+        const one = await PDFDocument.create();
+        const copied = await one.copyPages(signedPdf, [...[...Array(p.count).keys()].map((k) => p.start + k), ...cert]);
+        copied.forEach((pg) => one.addPage(pg));
+        const b = await one.save();
+        const pe = { ...env, name: p.name, fileName: p.fileName, completedAt, finalPath: `${p.txId && p.docId ? p.txId + '/' + p.docId : 'esign/' + env.id}/${rid('v')}-signed-${safeName(p.fileName).replace(/\.pdf$/i, '')}.pdf`, finalHash: sha256(b), finalSize: b.length };
+        await storage.put(pe.finalPath, b, 'application/pdf');
+        let f = null;
+        if (p.docId) {
+          f = await mutate(db, 'docs', p.docId, 'esign', (d) => ({
+            ...d,
+            versions: [...d.versions, { path: pe.finalPath, fileName: signedName(pe), size: b.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: pe.finalHash, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
+            status: 'submitted', submittedAt: completedAt, review: null,
+            history: [...d.history, { at: completedAt, by, action: 'signed', note: `by ${names}` }],
+          })).catch((e) => { console.error('filing part failed', e); return null; });
+        } else if (p.fileTo?.txId) f = await fileSigned(db, pe, p.fileTo.txId, p.fileTo.item || 'other').catch((e) => { console.error('filing part failed', e); return null; });
+        partFiles.push({ i, path: pe.finalPath, fileName: signedName(pe), size: b.length, sha256: pe.finalHash, txId: f?.txId || null, docId: f?.id || null });
+      }
+      const first = partFiles.find((x) => x.docId);
+      // Counts as filed only when every document landed in a transaction.
+      if (first && partFiles.every((x) => x.docId)) filed = { txId: first.txId, id: first.docId };
+    } else if (env.docId) {
       await mutate(db, 'docs', env.docId, 'esign', (d) => ({
         ...d,
         versions: [...d.versions, { path: finalPath, fileName: signedName(env), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
@@ -150,7 +177,7 @@ export async function maybeFinalize({ db, storage, mail, origin, secret }, envId
       // Signed from the Signatures tab: drop it into the checklist item picked when it was sent.
       filed = await fileSigned(db, { ...env, completedAt, finalPath, finalHash, finalSize: out.length }, env.fileTo.txId, env.fileTo.item || 'other').catch((e) => { console.error('filing failed', e); return null; });
     }
-    const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, finalSize: out.length, events, ...(filed ? { txId: filed.txId, docId: filed.id, filedAt: completedAt } : {}) }));
+    const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, finalSize: out.length, events, ...(partFiles.length ? { parts: e.parts.map((p, i) => ({ ...p, signed: partFiles[i] })) } : {}), ...(filed ? { txId: filed.txId, docId: filed.id, filedAt: completedAt } : {}) }));
     if (done.contactId) {
       const note = act0(done.contactId, `Signed by everyone: ${done.name}`);
       await db.upsert([{ kind: 'activities', id: note.id, data: note }], 'esign').catch(() => {});
@@ -190,6 +217,11 @@ export async function handleEsign(req, ctx) {
       return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store' } });
     }
     if (env.status !== 'completed') throw new Fail(400, 'Not signed yet.');
+    const part = url.searchParams.get('part');
+    if (part !== null && env.parts?.[Number(part)]?.signed) {
+      const p = env.parts[Number(part)].signed;
+      return new Response(null, { status: 302, headers: { Location: await storage.downloadUrl(p.path, p.fileName), 'Cache-Control': 'no-store' } });
+    }
     const signed = await storage.downloadUrl(env.finalPath, signedName(env));
     return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'no-store' } });
   }
@@ -209,8 +241,40 @@ export async function handleEsign(req, ctx) {
     // Where the PDF comes from: a transaction document, an uploaded draft, or an earlier request.
     let tx = data.txId ? find('transactions', String(data.txId)) : null;
     if (data.txId && (!tx || !access.allowedTx(tx.id))) throw new Fail(404, 'Transaction not found.');
+    const checkFileTo = (ftIn) => {
+      if (!ftIn?.txId) return null;
+      const ft = find('transactions', String(ftIn.txId));
+      if (!ft || !access.allowedTx(ft.id)) throw new Fail(404, 'Transaction not found.');
+      const item = String(ftIn.item || 'other');
+      if (item !== 'other' && !TX_TYPES[ft.type]?.items.some((i) => i.key === item)) throw new Fail(400, 'Pick a checklist item for that transaction.');
+      return { txId: ft.id, item };
+    };
+    // Several documents in one request: each part is a transaction document or an uploaded PDF.
+    let parts = null;
+    if (Array.isArray(data.parts) && data.parts.length > 1) {
+      if (data.parts.length > 20) throw new Fail(400, 'Up to 20 documents per request.');
+      parts = data.parts.map((p) => {
+        if (p.docId) {
+          const d = find('docs', String(p.docId));
+          if (!d || !access.allowedTx(d.txId)) throw new Fail(404, 'Document not found.');
+          const v = Number.isInteger(p.v) ? p.v : d.versions.length - 1;
+          const ver = d.versions[v];
+          if (!ver) throw new Fail(404, 'Document not found.');
+          if (ver.type !== 'application/pdf' && !/\.pdf$/i.test(ver.fileName)) throw new Fail(400, `${d.name} isn’t a PDF.`);
+          return { path: ver.path, fileName: ver.fileName, name: d.name, docId: d.id, txId: d.txId, version: v };
+        }
+        const path = String(p.draftPath || '');
+        if (!path.startsWith(draftDir(me.email)) || path.includes('..')) throw new Fail(400, 'Upload the PDF again.');
+        const fileName = str(p.fileName, 200) || path.split('/').pop().replace(/^d[0-9a-f]+-/, '');
+        return { path, fileName, name: fileName.replace(/\.pdf$/i, ''), fileTo: checkFileTo(p.fileTo || data.fileTo) };
+      });
+    } else if (data.fromEnv && find('envelopes', String(data.fromEnv))?.parts) {
+      parts = 'from'; // a corrected multi-document request reuses the combined original
+    }
     let doc = null, vi = null, src;
-    if (data.docId) {
+    if (parts && parts !== 'from') {
+      src = { path: null, fileName: (str(data.name, 140) || parts[0].name) + '.pdf', label: str(data.name, 140) || parts[0].name };
+    } else if (data.docId) {
       doc = find('docs', String(data.docId));
       if (!doc || !tx || doc.txId !== tx.id) throw new Fail(404, 'Document not found.');
       vi = Number.isInteger(data.v) ? data.v : doc.versions.length - 1;
@@ -226,19 +290,17 @@ export async function handleEsign(req, ctx) {
     } else if (data.fromEnv) {
       const prev = loadEnv(data.fromEnv);
       src = { path: prev.originalPath, fileName: prev.fileName, label: prev.name };
+      if (parts === 'from') parts = prev.parts.map((p) => ({ ...p }));
     } else throw new Fail(400, 'Pick a PDF to send.');
     const contact = data.contactId ? find('contacts', String(data.contactId)) : (tx?.contactId ? find('contacts', tx.contactId) : null);
     if (data.contactId && (!contact || !access.allowedContact(contact.id))) throw new Fail(404, 'Client not found.');
     // Where the signed copy goes when everyone's done (for PDFs that aren't already in a checklist).
     let fileTo = null;
-    if (!doc && data.fileTo?.txId) {
-      const ft = find('transactions', String(data.fileTo.txId));
-      if (!ft || !access.allowedTx(ft.id)) throw new Fail(404, 'Transaction not found.');
-      const item = String(data.fileTo.item || 'other');
-      if (item !== 'other' && !TX_TYPES[ft.type]?.items.some((i) => i.key === item)) throw new Fail(400, 'Pick a checklist item for that transaction.');
-      fileTo = { txId: ft.id, item };
-      tx = tx || ft;
+    if (!doc && !parts && data.fileTo?.txId) {
+      fileTo = checkFileTo(data.fileTo);
+      tx = tx || find('transactions', fileTo.txId);
     }
+    if (parts && !tx) { const t0 = parts.find((p) => p.txId || p.fileTo?.txId); if (t0) tx = find('transactions', t0.txId || t0.fileTo.txId); }
 
     // Signers
     const list = Array.isArray(data.signers) ? data.signers : [];
@@ -283,10 +345,28 @@ export async function handleEsign(req, ctx) {
       if (me.role !== 'owner' && old.createdBy.email !== me.email) throw new Fail(403, 'Only the sender or the broker can correct this request.');
     }
 
-    // Check the PDF itself.
-    const bytes = await storage.get(src.path);
-    let pdf;
-    try { pdf = await PDFDocument.load(bytes); } catch (e) { throw new Fail(400, /encrypt/i.test(e.message) ? 'This PDF is locked or password-protected. Open it, print it to a new PDF, upload that as a new version and try again.' : 'This PDF couldn’t be read. Try printing it to a new PDF and uploading that.'); }
+    // Check the PDF itself. Several documents are combined into one, in order.
+    const readPdf = async (path, label) => {
+      try { return await PDFDocument.load(await storage.get(path)); } catch (e) { throw new Fail(400, (label ? label + ': ' : '') + (/encrypt/i.test(e.message) ? 'This PDF is locked or password-protected. Open it, print it to a new PDF, upload that as a new version and try again.' : 'This PDF couldn’t be read. Try printing it to a new PDF and uploading that.')); }
+    };
+    const envId = rid('env');
+    let bytes, pdf;
+    if (parts && !src.path) {
+      pdf = await PDFDocument.create();
+      let at0 = 0;
+      for (const p of parts) {
+        const one = await readPdf(p.path, p.name);
+        const copied = await pdf.copyPages(one, one.getPageIndices());
+        copied.forEach((pg) => pdf.addPage(pg));
+        Object.assign(p, { start: at0, count: copied.length }); at0 += copied.length;
+      }
+      bytes = await pdf.save();
+      src.path = `esign/${envId}/original-${safeName(src.label)}.pdf`;
+      await storage.put(src.path, bytes, 'application/pdf');
+    } else {
+      bytes = await storage.get(src.path);
+      pdf = await readPdf(src.path);
+    }
     const pages = pdf.getPages();
     for (const f of fields) {
       if (f.page >= pages.length) throw new Fail(400, 'A field is on a page that doesn’t exist.');
@@ -295,11 +375,11 @@ export async function handleEsign(req, ctx) {
 
     const at = nowIso();
     const env = {
-      id: rid('env'), txId: doc ? tx.id : fileTo?.txId || tx?.id || null, docId: doc?.id || null, version: vi, contactId: contact?.id || null, fileTo,
+      id: envId, ...(parts ? { parts: parts.map(({ path, ...p }) => ({ ...p, sourcePath: path })) } : {}), txId: doc ? tx.id : fileTo?.txId || tx?.id || null, docId: doc?.id || null, version: vi, contactId: contact?.id || null, fileTo,
       name: str(data.name, 140) || src.label, fileName: src.fileName, message: str(data.message, 1000), subject: str(data.subject, 200) || null, ordered, ccs,
       status: 'sent', createdBy: by, createdAt: at, originalPath: src.path, originalHash: sha256(bytes), pageCount: pages.length,
       signers, fields, values: {}, emailed: !!mail,
-      events: [{ at, text: `Created by ${me.name || me.email} from "${src.fileName}"` }, { at, text: `Sent to ${signers.filter((s) => s.status === 'sent').map((s) => `${s.name} <${s.email}>`).join(', ')}` },
+      events: [{ at, text: parts ? `Created by ${me.name || me.email} from ${parts.length} documents: ${parts.map((p) => `"${p.fileName}"`).join(', ')}` : `Created by ${me.name || me.email} from "${src.fileName}"` }, { at, text: `Sent to ${signers.filter((s) => s.status === 'sent').map((s) => `${s.name} <${s.email}>`).join(', ')}` },
         ...(signers.some((s) => s.status === 'queued') ? [{ at, text: `Signing order on. Waiting their turn: ${signers.filter((s) => s.status === 'queued').map((s) => `${s.name} (${s.order})`).join(', ')}` }] : []),
         ...(ccs.length ? [{ at, text: `Copy of the signed document will go to ${ccs.map((c) => c.email).join(', ')}` }] : [])],
     };
@@ -309,13 +389,15 @@ export async function handleEsign(req, ctx) {
     }
     await db.upsert([{ kind: 'envelopes', id: env.id, data: env }], me.email);
     const nextDoc = doc ? await mutate(db, 'docs', doc.id, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] })) : null;
+    const partDocs = [];
+    if (parts && data.fromEnv === undefined) for (const p of parts.filter((x) => x.docId)) partDocs.push(await mutate(db, 'docs', p.docId, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] })).catch(() => null));
     let replaced = null;
     if (old) {
       replaced = await mutate(db, 'envelopes', old.id, me.email, (e) => (e.status === 'sent' ? { ...e, status: 'voided', voidedAt: nowIso(), voidReason: 'Replaced by a corrected request', replacedBy: env.id, events: [...e.events, ev(`Voided by ${me.name || me.email}: replaced by a corrected request (${env.id})`)] } : null));
       await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, replaces: old.id, events: [...e.events, ev(`Corrected version of ${old.id}`)] }));
       replaced = publicEnvelope(replaced);
     }
-    return json({ envelope: publicEnvelope({ ...env, ...(old ? { replaces: old.id } : {}) }), doc: nextDoc, links, emailed: !!mail, replaced });
+    return json({ envelope: publicEnvelope({ ...env, ...(old ? { replaces: old.id } : {}) }), doc: nextDoc, docs: partDocs.filter(Boolean), links, emailed: !!mail, replaced });
   }
 
   if (route === 'link' || route === 'remind') {
@@ -472,7 +554,12 @@ export async function handleSign(req, ctx, token, action) {
     return json({ ok: true });
   }
 
-  if (action === 'finish') {
+  // If finishing fails, note it on the request so the sender can see why someone got stuck.
+  if (action === 'finish') return finish().catch(async (e) => {
+    await mutate(db, 'envelopes', env0.id, 'signer', (x) => (x.status === 'sent' ? { ...x, events: [...x.events, ev(`${s0.name} tried to finish but couldn’t: ${e.status && e.status < 500 ? e.message : 'server error'}`, { ip })] } : null)).catch(() => {});
+    throw e;
+  });
+  async function finish() {
     if (!s0.consentAt) throw new Fail(400, 'Agree to sign electronically first.');
     open(env0, s0);
     const mine = env0.fields.filter((f) => f.signerId === s0.id);

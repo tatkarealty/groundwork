@@ -1265,3 +1265,14 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 .pi-opt .dim, .pi-opt .pi-sub { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-opt .pi-sub { color: var(--blue-hi); }
 .field > span.pi { font-size: inherit; color: inherit; }
+.wz-docs-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.wz-docs-list .wz-doc { margin-bottom: 0; }
+.wz-doc-tools { display: flex; flex-direction: column; }
+.wz-dest { font-size: 12.5px; margin-top: 4px; }
+.wz-addmore { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1.5px dashed var(--line-2); border-radius: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+.wz-addmore.over { border-color: var(--blue); background: var(--blue-wash); }
+.wz-pick.compact .dropzone.big { min-height: 150px; padding: 20px; }
+.wz-docbtn > svg:last-child { color: var(--blue-hi); }
+.ep-dochead { display: flex; align-items: center; gap: 8px; font-weight: 700; margin: 10px 0 8px; font-size: 14px; }
+.rv-docs { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; }
+.sg-parts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }

@@ -1,7 +1,7 @@
 // Sending a document for signature, step by step (like DocuSign):
 //   1. Documents  2. Recipients  3. Fields  4. Review & send
 import { useApp, relInfo } from './ctx.js';
-import { Icon } from './ui.jsx';
+import { Icon, Menu } from './ui.jsx';
 import { fullName } from './lib.js';
 import { FIELD_TYPES, SIGNER_COLORS, MAX_SIGNERS } from './esigndata.js';
 import { loadPdfJs, isPdf, esignApi, uploadDraft, PageCanvas, FileToPicker } from './esign.jsx';
@@ -35,17 +35,29 @@ let clip = null; // copied fields, kept while the app is open so they can be pas
 export function SendForSignature({ txId: txId0, docId: docId0, from, draft, contactId, fileTo: fileTo0, onClose }) {
   const { s, dispatch, toast, account } = useApp();
   const [step, setStep] = useState(from ? 'recipients' : 'docs');
-  const [src, setSrc] = useState(() => (from ? (from.docId && from.txId ? { kind: 'doc', txId: from.txId, docId: from.docId, v: Number.isInteger(from.version) ? from.version : null } : { kind: 'env', envId: from.id, fileName: from.fileName }) : docId0 ? { kind: 'doc', txId: txId0, docId: docId0, v: null } : draft ? { kind: 'draft', file: draft, path: null } : null));
-  const doc = src?.kind === 'doc' ? (s.docs || []).find((d) => d.id === src.docId) : null;
-  const vIndex = doc ? (src.v ?? doc.versions.length - 1) : 0;
-  const docTx = doc ? (s.transactions || []).find((t) => t.id === doc.txId) : null;
+  // The documents in this request, in order. Each is a transaction document, an uploaded PDF, or an earlier request's original.
+  const [srcs, setSrcs] = useState(() => {
+    const it = from ? (from.docId && from.txId && !from.parts ? { kind: 'doc', txId: from.txId, docId: from.docId, v: Number.isInteger(from.version) ? from.version : null } : { kind: 'env', envId: from.id, fileName: from.fileName })
+      : docId0 ? { kind: 'doc', txId: txId0, docId: docId0, v: null } : draft ? { kind: 'draft', file: draft, path: null } : null;
+    return it ? [{ ...it, key: cid('d'), rev: 0 }] : [];
+  });
+  const info = (it) => {
+    if (!it) return {};
+    const d = it.kind === 'doc' ? (s.docs || []).find((x) => x.id === it.docId) : null;
+    const v = d ? (it.v ?? d.versions.length - 1) : 0;
+    const fileName = it.kind === 'doc' ? d?.versions[v]?.fileName : it.kind === 'draft' ? it.file.name : it.fileName;
+    return { doc: d, vIndex: v, docTx: d ? (s.transactions || []).find((t) => t.id === d.txId) : null, fileName, label: d?.name || String(fileName || '').replace(/\.pdf$/i, '') };
+  };
+  const src = srcs[0] || null;
+  const { doc, vIndex, docTx } = info(src);
+  const multi = srcs.length > 1;
   const [client, setClient] = useState(contactId || from?.contactId || docTx?.contactId || (txId0 && (s.transactions || []).find((t) => t.id === txId0)?.contactId) || '');
   const [fileTo, setFileTo] = useState(() => fileTo0 || from?.fileTo || (txId0 && !docId0 ? { txId: txId0, item: 'other' } : null));
   const tx = docTx || (s.transactions || []).find((t) => t.id === (fileTo?.txId || from?.txId || txId0)) || null;
   const txType = tx?.type || 'buyer';
-  const srcName = src?.kind === 'doc' ? doc?.versions[vIndex]?.fileName : src?.kind === 'draft' ? src.file.name : src?.fileName;
+  const srcName = multi ? `${srcs.length} documents` : info(src).fileName;
   const contact = s.contacts.find((c) => c.id === client);
-  const pathP = useRef(null);
+  const uploads = useRef(new Map()); // document key -> upload promise
 
   // Who might sign: the client, their spouse/partner, other relationships, transaction parties, and you.
   const coSigners = (contact?.relationships || []).filter((r) => ['Spouse', 'Partner'].includes(r.type)).map((r) => relInfo(s, r)).filter((r) => r.email).map((r) => ({ name: r.name, email: r.email, role: CO_ROLE[txType] || 'Co-signer' }));
@@ -96,68 +108,116 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
     setRecips(first.length ? first.map((g, i) => ({ id: cid('r'), name: g.name, email: g.email, role: g.role, order: i + 1, action: 'sign' })) : [{ id: cid('r'), name: '', email: '', role: ROLE_FOR[txType] || '', order: 1, action: 'sign' }]);
   }, [step]);
 
-  // A picked PDF starts uploading right away.
+  // Picked PDFs start uploading right away.
   useEffect(() => {
-    if (src?.kind !== 'draft' || src.path) return;
-    const file = src.file;
-    pathP.current = uploadDraft(file).then((path) => { setSrc((x) => (x?.kind === 'draft' && x.file === file ? { ...x, path } : x)); return path; });
-    pathP.current.catch((e) => toast(e.message));
-  }, [src?.kind === 'draft' ? src.file : null]);
+    for (const it of srcs) {
+      if (it.kind !== 'draft' || it.path || uploads.current.has(it.key + ':' + it.rev)) continue;
+      const k = it.key, rev = it.rev;
+      const pr = uploadDraft(it.file).then((path) => { setSrcs((xs) => xs.map((x) => (x.key === k && x.rev === rev ? { ...x, path } : x))); return path; });
+      pr.catch((e) => toast(e.message));
+      uploads.current.set(k + ':' + rev, pr);
+    }
+  }, [srcs]);
+  const pathOf = async (it) => it.path || (await uploads.current.get(it.key + ':' + it.rev));
 
-  const srcKey = !src ? null : src.kind === 'draft' ? src.file : `${src.kind}:${src.docId || src.envId}:${vIndex}`;
+  // Load every document's pages, in order. Fields keep their place in their own document when
+  // documents are added, removed, moved or replaced.
+  const loaded = useRef(new Map()); // sig -> pages
+  const layout = useRef([]); // [{ key, start, count }]
+  const sigOf = (it) => `${it.key}:${it.rev}:${it.kind === 'doc' ? info(it).vIndex : ''}`;
+  const srcKey = srcs.map(sigOf).join('|');
   useEffect(() => {
-    if (!src) { setPages(null); return; }
+    if (!srcs.length) { setPages(null); layout.current = []; return; }
     let dead = false;
-    setPages(null); setError('');
+    setError('');
     (async () => {
       try {
         const lib = await loadPdfJs();
-        let bytes;
-        if (src.kind === 'draft') bytes = await src.file.arrayBuffer();
-        else {
-          const r = await fetch(src.kind === 'doc' ? `/api/docs/file?docId=${src.docId}&v=${vIndex}` : `/api/esign/file?envId=${src.envId}&which=original`, { credentials: 'same-origin' });
-          if (!r.ok) throw new Error('The document didn’t load.');
-          bytes = await r.arrayBuffer();
+        const out = [], next = [];
+        for (const it of srcs) {
+          const sig = sigOf(it);
+          let list = loaded.current.get(sig);
+          if (!list) {
+            let bytes;
+            if (it.kind === 'draft') bytes = await it.file.arrayBuffer();
+            else {
+              const r = await fetch(it.kind === 'doc' ? `/api/docs/file?docId=${it.docId}&v=${info(it).vIndex}` : `/api/esign/file?envId=${it.envId}&which=original`, { credentials: 'same-origin' });
+              if (!r.ok) throw new Error(`${info(it).label || 'A document'} didn’t load.`);
+              bytes = await r.arrayBuffer();
+            }
+            const pdf = await lib.getDocument({ data: bytes, isEvalSupported: false }).promise;
+            list = [];
+            for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const v = pg.getViewport({ scale: 1 }); list.push({ pg, w: v.width, h: v.height }); }
+            loaded.current.set(sig, list);
+          }
+          next.push({ key: it.key, start: out.length, count: list.length });
+          list.forEach((p, i) => out.push({ ...p, key: it.key, local: i, label: info(it).label }));
         }
-        const pdf = await lib.getDocument({ data: bytes, isEvalSupported: false }).promise;
-        const out = [];
-        for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const v = pg.getViewport({ scale: 1 }); out.push({ pg, w: v.width, h: v.height }); }
         if (dead) return;
+        const prev = layout.current;
+        layout.current = next;
         setPages(out);
-        // After replacing the document, keep every field that still has a page to sit on.
-        setFields((fs) => { const keep = fs.filter((f) => f.page < out.length); if (keep.length < fs.length) toast(`${fs.length - keep.length} field${fs.length - keep.length === 1 ? ' was' : 's were'} on pages the new document doesn’t have and ${fs.length - keep.length === 1 ? 'was' : 'were'} removed`); return keep; });
+        if (prev.length) {
+          setFields((fs) => {
+            let lost = 0;
+            const kept = fs.map((f) => {
+              const from0 = prev.find((l) => f.page >= l.start && f.page < l.start + l.count);
+              const to = from0 && next.find((l) => l.key === from0.key);
+              const local = from0 ? f.page - from0.start : -1;
+              if (!to || local >= to.count) { lost++; return null; }
+              return { ...f, page: to.start + local };
+            }).filter(Boolean);
+            if (lost) toast(`${lost} field${lost === 1 ? ' was' : 's were'} on pages that are gone and ${lost === 1 ? 'was' : 'were'} removed`);
+            return kept;
+          });
+        }
       } catch (e) { if (!dead) setError(e.message || 'The document didn’t load.'); }
     })();
     return () => { dead = true; };
   }, [srcKey]);
 
-  const pickFile = (f) => {
-    if (!f) return;
-    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { toast('Pick a PDF'); return; }
-    if (f.size > 50 * 1024 * 1024) { toast('PDFs up to 50 MB'); return; }
-    setSrc({ kind: 'draft', file: f, path: null });
-    if (!name || name === String(srcName || '').replace(/\.pdf$/i, '')) setName(f.name.replace(/\.pdf$/i, ''));
+  const addFiles = (list) => {
+    const ok = [];
+    for (const f of list) {
+      if (!f) continue;
+      if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { toast(`${f.name} isn’t a PDF`); continue; }
+      if (f.size > 50 * 1024 * 1024) { toast(`${f.name} is over 50 MB`); continue; }
+      ok.push({ kind: 'draft', file: f, path: null, key: cid('d'), rev: 0 });
+    }
+    if (!ok.length) return;
+    if (!srcs.length && !name) setName(ok.length === 1 ? ok[0].file.name.replace(/\.pdf$/i, '') : '');
+    setSrcs((xs) => [...xs, ...ok]);
   };
+  const pickFile = (f) => addFiles(Array.isArray(f) ? f : [f]);
   const pickDoc = (d) => {
-    setSrc({ kind: 'doc', txId: d.txId, docId: d.id, v: null }); setName(d.name);
+    if (srcs.some((x) => x.kind === 'doc' && x.docId === d.id)) { toast('That document is already added'); return; }
+    if (!srcs.length) setName(d.name);
+    setSrcs((xs) => [...xs, { kind: 'doc', txId: d.txId, docId: d.id, v: null, key: cid('d'), rev: 0 }]);
     const t = (s.transactions || []).find((x) => x.id === d.txId); if (t?.contactId && !client) setClient(t.contactId);
   };
+  const removeSrc = (key) => setSrcs((xs) => xs.filter((x) => x.key !== key));
+  const moveSrc = (key, d) => setSrcs((xs) => { const i = xs.findIndex((x) => x.key === key), j = i + d; if (j < 0 || j >= xs.length) return xs; const n = xs.slice(); [n[i], n[j]] = [n[j], n[i]]; return n; });
+  const setSrcFileTo = (key, ft) => setSrcs((xs) => xs.map((x) => (x.key === key ? { ...x, fileTo: ft } : x)));
 
-  // Swap in a new PDF and keep the fields where they are. A transaction document gets it as a new version.
-  const replaceDoc = async (file) => {
+  // Swap in a new PDF for one document and keep its fields. A transaction document gets it as a new version.
+  const [replaceKey, setReplaceKey] = useState(null);
+  const replaceDoc = async (file, key = replaceKey || src?.key) => {
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('Pick a PDF'); return; }
-    if (src.kind !== 'doc') { setSrc({ kind: 'draft', file, path: null }); toast('Document replaced — your fields stayed in place'); return; }
+    const it = srcs.find((x) => x.key === key);
+    if (!it) return;
+    if (it.kind !== 'doc') { setSrcs((xs) => xs.map((x) => (x.key === key ? { ...x, kind: 'draft', file, path: null, rev: x.rev + 1 } : x))); toast('Document replaced — its fields stayed in place'); return; }
+    const d = info(it).doc;
     setReplacing(true);
     try {
-      const post = async (path, body) => { const r = await fetch('/api/docs/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Upload failed. Try again.'); return d; };
-      const u = await post('upload', { txId: doc.txId, item: doc.item, docId: doc.id, fileName: file.name, size: file.size, type: 'application/pdf' });
+      const post = async (path, body) => { const r = await fetch('/api/docs/' + path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const dd = await r.json().catch(() => ({})); if (!r.ok) throw new Error(dd.error || 'Upload failed. Try again.'); return dd; };
+      const u = await post('upload', { txId: d.txId, item: d.item, docId: d.id, fileName: file.name, size: file.size, type: 'application/pdf' });
       const form = new FormData(); form.append('cacheControl', '3600'); form.append('', file);
       const put = await fetch(u.uploadUrl, { method: 'PUT', body: form, headers: { 'x-upsert': 'false' } });
       if (!put.ok) throw new Error('The file couldn’t be uploaded. Check your connection and try again.');
-      const { doc: next } = await post('commit', { txId: doc.txId, docId: doc.id, path: u.path, item: doc.item, fileName: file.name, size: file.size, type: 'application/pdf', name: doc.name });
-      dispatch({ type: 'doc/merge', doc: next });
-      setSrc((x) => ({ ...x, v: next.versions.length - 1 }));
-      toast('Document replaced — your fields stayed in place');
+      const { doc: nd } = await post('commit', { txId: d.txId, docId: d.id, path: u.path, item: d.item, fileName: file.name, size: file.size, type: 'application/pdf', name: d.name });
+      dispatch({ type: 'doc/merge', doc: nd });
+      setSrcs((xs) => xs.map((x) => (x.key === key ? { ...x, v: nd.versions.length - 1, rev: x.rev + 1 } : x)));
+      toast('Document replaced — its fields stayed in place');
     } catch (e) { toast(e.message); }
     setReplacing(false);
   };
@@ -306,7 +366,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
   const jumpTo = (i) => viewer.current?.querySelectorAll('.ep-pagewrap')[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   /* ---- what's missing at each step ---- */
-  const docProblems = !src ? ['Add a document'] : error ? [error] : [];
+  const docProblems = !srcs.length ? ['Add a document'] : error ? [error] : srcs.some((x) => x.kind === 'draft' && !x.path && !uploads.current.has(x.key + ':' + x.rev)) ? ['Still uploading…'] : [];
   const recipProblems = [];
   if (!signers.length) recipProblems.push('Add at least one person who needs to sign');
   recips.forEach((x, i) => {
@@ -327,8 +387,14 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
     if (stepProblems.review.length) { toast(stepProblems.review[0]); return; }
     setSending(true);
     try {
-      const source = src.kind === 'doc' ? { txId: doc.txId, docId: doc.id, v: vIndex }
-        : src.kind === 'draft' ? { draftPath: src.path || (await pathP.current), fileName: src.file.name, txId: fileTo?.txId || undefined, fileTo: fileTo?.txId ? fileTo : undefined }
+      let source;
+      if (multi) {
+        const parts = [];
+        for (const it of srcs) parts.push(it.kind === 'doc' ? { docId: it.docId, v: info(it).vIndex } : { draftPath: await pathOf(it), fileName: it.file.name, fileTo: it.fileTo !== undefined ? it.fileTo || undefined : fileTo?.txId ? fileTo : undefined });
+        if (srcs.some((x) => x.kind === 'env')) throw new Error('Remove the earlier document or send it on its own.');
+        source = { parts, txId: fileTo?.txId || undefined, fileTo: fileTo?.txId ? fileTo : undefined };
+      } else source = src.kind === 'doc' ? { txId: doc.txId, docId: doc.id, v: vIndex }
+        : src.kind === 'draft' ? { draftPath: await pathOf(src), fileName: src.file.name, txId: fileTo?.txId || undefined, fileTo: fileTo?.txId ? fileTo : undefined }
         : { fromEnv: src.envId, fileName: src.fileName, txId: fileTo?.txId || from?.txId || undefined, fileTo: fileTo?.txId ? fileTo : undefined };
       const d = await esignApi('create', {
         ...source, contactId: client || undefined, replaces: from?.id, name: name.trim(), subject: subject.trim() || undefined, message: message.trim(), ordered,
@@ -338,6 +404,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
       });
       dispatch({ type: 'env/merge', envelope: d.envelope });
       if (d.doc) dispatch({ type: 'doc/merge', doc: d.doc });
+      for (const x of d.docs || []) dispatch({ type: 'doc/merge', doc: x });
       if (d.replaced) dispatch({ type: 'env/merge', envelope: d.replaced });
       setResult(d);
       toast(d.emailed ? 'Sent' : 'Ready — copy each signing link');
@@ -374,7 +441,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
     <div className="ep-shell" role="dialog" aria-label={from ? 'Correct and resend' : 'Send for signature'}>
       <div className="ep-top">
         <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close without sending"><Icon name="x" /></button>
-        <span className="ep-title"><b>{from ? 'Correct and resend' : 'New signing request'}</b><span className="dim ellipsis">{srcName || ''}{src?.kind === 'draft' && !src.path ? ' · uploading…' : ''}</span></span>
+        <span className="ep-title"><b>{from ? 'Correct and resend' : 'New signing request'}</b><span className="dim ellipsis">{srcName || ''}{srcs.some((x) => x.kind === 'draft' && !x.path) ? ' · uploading…' : ''}</span></span>
         <ol className="stepper" aria-label="Steps">
           {STEPS.map(([k, label], i) => {
             const done = i < idx && !stepProblems[k].length;
@@ -392,23 +459,40 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
       {step === 'docs' && (
         <div className="ep-scroll"><div className="wz">
           <h2 className="wz-h">Add documents</h2>
-          {src ? (
-            <div className="wz-doc panel">
-              <div className="wz-thumb">{pages ? <PageCanvas pg={pages[0].pg} /> : <span className="dim">{error ? '!' : '…'}</span>}</div>
-              <div className="grow" style={{ minWidth: 0 }}>
-                <b className="ellipsis" style={{ display: 'block' }}>{srcName}</b>
-                <div className="dim">{pages ? `${pages.length} page${pages.length === 1 ? '' : 's'}` : error || 'Loading…'}{src.kind === 'draft' ? ' · ' + fmtSize(src.file.size) : ''}{doc && docTx ? ` · from ${docTx.name}` : ''}</div>
-                {error && <div className="banner" style={{ marginTop: 8 }}>{error}</div>}
-              </div>
-              {!from && <button className="btn sm ghost" onClick={() => { setSrc(null); setPages(null); }} id="wz-remove"><Icon name="trash" size={13} />Remove</button>}
+          {srcs.length > 0 && (
+            <div className="wz-docs-list">
+              {srcs.map((it, i) => {
+                const inf = info(it); const lay = layout.current.find((l) => l.key === it.key);
+                const first = pages?.find((p) => p.key === it.key);
+                const target = it.fileTo !== undefined ? it.fileTo : fileTo;
+                return (
+                  <div className="wz-doc panel" key={it.key} data-src={i}>
+                    {multi && <span className="order-n">{i + 1}</span>}
+                    <div className="wz-thumb">{first ? <PageCanvas pg={first.pg} /> : <span className="dim">{error ? '!' : '…'}</span>}</div>
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <b className="ellipsis" style={{ display: 'block' }}>{inf.doc ? inf.doc.name : inf.label}</b>
+                      <div className="dim ellipsis">{inf.fileName}{lay ? ` · ${lay.count} page${lay.count === 1 ? '' : 's'}` : ''}{it.kind === 'draft' ? ' · ' + fmtSize(it.file.size) + (it.path ? '' : ' · uploading…') : ''}</div>
+                      {multi && (inf.doc && inf.docTx
+                        ? <div className="dim wz-dest">Signed copy goes back into this checklist item</div>
+                        : it.kind === 'draft' && <div className="wz-dest">{it.editing
+                          ? <FileToPicker inline contactId={client} txId={target?.txId} item={target?.item} onPick={(t, k) => setSrcs((xs) => xs.map((x) => (x.key === it.key ? { ...x, fileTo: t ? { txId: t, item: k } : null, editing: false } : x)))} />
+                          : <span className="dim">Signed copy → {target?.txId ? `${(s.transactions || []).find((t) => t.id === target.txId)?.name || 'transaction'}` : 'Needs filing'} <button className="linkish" onClick={() => setSrcs((xs) => xs.map((x) => (x.key === it.key ? { ...x, editing: true } : x)))}>Change</button></span>}</div>)}
+                    </div>
+                    {multi && <span className="wz-doc-tools"><button className="icon-btn xs" aria-label="Move up" disabled={i === 0} onClick={() => moveSrc(it.key, -1)}><Icon name="up" size={13} /></button><button className="icon-btn xs" aria-label="Move down" disabled={i === srcs.length - 1} onClick={() => moveSrc(it.key, 1)}><Icon name="down" size={13} /></button></span>}
+                    {!(from && it.kind === 'env') && <button className="btn sm ghost" onClick={() => removeSrc(it.key)} id={i === 0 ? 'wz-remove' : undefined} aria-label={'Remove ' + (inf.label || 'document')}><Icon name="trash" size={13} />Remove</button>}
+                  </div>
+                );
+              })}
+              {error && <div className="banner">{error}</div>}
             </div>
-          ) : <DocPicker onFile={pickFile} onDoc={pickDoc} txId={txId0} />}
+          )}
+          {srcs.length > 0 && !(from && src?.kind === 'env') ? <DocPicker key="more" onFile={pickFile} onDoc={pickDoc} txId={txId0 || docTx?.id} compact /> : !srcs.length && <DocPicker key="first" onFile={pickFile} onDoc={pickDoc} txId={txId0} />}
           <div className="wz-grid">
             <label className="field"><span>Name of this request</span><input className="input" id="wz-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Purchase contract — 6110 N 19th Pl" /></label>
             <label className="field"><span>Client</span><select id="nsr-client" className="input" value={client} onChange={(e) => setClient(e.target.value)}><option value="">No client</option>{[...s.contacts].filter((c) => c.stage !== 'Trash').sort((a, b) => fullName(a).localeCompare(fullName(b))).map((c) => <option key={c.id} value={c.id}>{fullName(c)}</option>)}</select></label>
-            {src?.kind === 'doc' && docTx
-              ? <div className="field full"><span>When everyone signs</span><div className="dim">The signed copy goes back into <b>{doc.name}</b> in {docTx.name} and into the review queue.</div></div>
-              : <label className="field full"><span>When everyone signs, file it in</span><FileToPicker inline contactId={client} txId={fileTo?.txId} item={fileTo?.item} onPick={(t, i) => setFileTo(t ? { txId: t, item: i } : null)} /></label>}
+            {srcs.length && srcs.every((x) => x.kind === 'doc')
+              ? <div className="field full"><span>When everyone signs</span><div className="dim">{multi ? 'Each signed document goes back into its own checklist item' : <>The signed copy goes back into <b>{doc?.name}</b> in {docTx?.name}</>} and into the review queue.</div></div>
+              : <label className="field full"><span>{multi ? 'When everyone signs, file uploaded documents in' : 'When everyone signs, file it in'}</span><FileToPicker inline contactId={client} txId={fileTo?.txId} item={fileTo?.item} onPick={(t, i) => setFileTo(t ? { txId: t, item: i } : null)} /></label>}
           </div>
         </div></div>
       )}
@@ -477,11 +561,14 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
             <div className="ep-vbar">
               <span className="dim">{pages ? `${pages.length} page${pages.length === 1 ? '' : 's'} · ${fields.length} field${fields.length === 1 ? '' : 's'}` : ''}</span>
               <span className="grow" />
-              <button className="btn sm" id="esign-replace" disabled={replacing || !pages} onClick={() => fileRef.current?.click()} title="Upload a new PDF and keep the fields where they are"><Icon name="upload" size={13} />{replacing ? 'Replacing…' : 'Replace document'}</button>
+              {multi
+                ? <Menu className="btn sm" icon="upload" label={replacing ? 'Replacing…' : 'Replace a document'} title="Upload a new PDF for one document and keep its fields" items={srcs.filter((x) => x.kind !== 'env').map((x) => ({ label: info(x).label, onClick: () => { setReplaceKey(x.key); setTimeout(() => fileRef.current?.click(), 0); } }))} />
+                : <button className="btn sm" id="esign-replace" disabled={replacing || !pages} onClick={() => { setReplaceKey(src?.key); fileRef.current?.click(); }} title="Upload a new PDF and keep the fields where they are"><Icon name="upload" size={13} />{replacing ? 'Replacing…' : 'Replace document'}</button>}
               <input ref={fileRef} type="file" hidden accept=".pdf" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) replaceDoc(f); }} />
             </div>
             {error ? <div className="banner">{error}</div> : !pages ? <div className="empty big">Loading document…</div> : pages.map((pg, i) => (
               <div key={i} className="ep-pagewrap">
+                {multi && pg.local === 0 && <div className="ep-dochead"><span className="order-n">{srcs.findIndex((x) => x.key === pg.key) + 1}</span>{pg.label}</div>}
                 <div className="ep-page" data-page={i} style={{ aspectRatio: `${pg.w} / ${pg.h}` }} onClick={(e) => place(i, e)} onPointerMove={(e) => { const b = e.currentTarget.getBoundingClientRect(); lastPt.current = { page: i, fx: (e.clientX - b.left) / b.width, fy: (e.clientY - b.top) / b.height }; }} onPointerLeave={() => { lastPt.current = null; }}>
                   <PageCanvas pg={pg.pg} />
                   {fields.filter((f) => f.page === i).map((f) => {
@@ -495,7 +582,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
                     );
                   })}
                 </div>
-                <div className="dim ep-pnum">Page {i + 1} of {pages.length}</div>
+                <div className="dim ep-pnum">{multi ? `${pg.label} · page ${pg.local + 1} · ${i + 1} of ${pages.length} total` : `Page ${i + 1} of ${pages.length}`}</div>
               </div>
             ))}
           </div>
@@ -506,7 +593,7 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
                 <label className="field"><span>Recipient</span><select className="input sm" aria-label="Field signer" value={same ? f.signerId : ''} onChange={(e) => setFields(fields.map((x) => (sel.includes(x.id) ? { ...x, signerId: e.target.value } : x)))}>{!same && <option value="">Mixed</option>}{signers.map((x, i) => <option key={x.id} value={x.id}>{x.name || `Signer ${i + 1}`}</option>)}</select></label>
                 {selList.length === 1 && (f.type === 'text' || f.type === 'checkbox') && <label className="row" style={{ gap: 6, marginTop: 10 }}><input type="checkbox" checked={f.required} onChange={(e) => setFields(fields.map((x) => (x.id === f.id ? { ...x, required: e.target.checked } : x)))} />Required</label>}
                 {selList.length === 1 && FIELD_TYPES[f.type].auto && <div className="dim" style={{ fontSize: 12.5, marginTop: 8 }}>Filled in automatically when they sign.</div>}
-                {selList.length === 1 && <div className="dim" style={{ fontSize: 12.5, marginTop: 8 }}>Page {f.page + 1}</div>}
+                {selList.length === 1 && <div className="dim" style={{ fontSize: 12.5, marginTop: 8 }}>{multi && pages?.[f.page] ? `${pages[f.page].label} · page ${pages[f.page].local + 1}` : `Page ${f.page + 1}`}</div>}
                 <div className="ep-sel-acts">
                   <button className="btn sm" id="ep-copy" onClick={copySel}><Icon name="copy" size={13} />Copy</button>
                   <button className="btn sm" id="ep-dup" onClick={duplicate}><Icon name="plus" size={13} />Duplicate</button>
@@ -547,7 +634,8 @@ export function SendForSignature({ txId: txId0, docId: docId0, from, draft, cont
                   <div className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{name || srcName}</b><span className="dim">{srcName} · {pages?.length || '…'} page{pages?.length === 1 ? '' : 's'} · {fields.length} field{fields.length === 1 ? '' : 's'}</span></div>
                   <button className="linkish" onClick={() => setStep('docs')}>Edit</button>
                 </div>
-                <div className="dim rv-file">{src?.kind === 'doc' && docTx ? <>Signed copy goes into <b>{doc.name}</b> · {docTx.name}</> : fileTo?.txId ? <>Signed copy will be filed in <b>{(s.transactions || []).find((t) => t.id === fileTo.txId)?.name}</b></> : 'Signed copy will wait under Needs filing'}</div>
+                {multi && <div className="rv-docs">{srcs.map((x, i) => { const l = layout.current.find((y) => y.key === x.key); return <div key={x.key} className="dim"><span className="order-n">{i + 1}</span> {info(x).label}{l ? ` · ${l.count} page${l.count === 1 ? '' : 's'}` : ''}</div>; })}</div>}
+                <div className="dim rv-file">{multi ? 'Each document is signed in one go, then filed on its own as set in step 1' : src?.kind === 'doc' && docTx ? <>Signed copy goes into <b>{doc.name}</b> · {docTx.name}</> : fileTo?.txId ? <>Signed copy will be filed in <b>{(s.transactions || []).find((t) => t.id === fileTo.txId)?.name}</b></> : 'Signed copy will wait under Needs filing'}</div>
               </div>
               <div className="panel">
                 <div className="ep-h row" style={{ alignItems: 'center' }}><span className="grow">Recipients{ordered ? ' · in order' : ''}</span><button className="linkish" onClick={() => setStep('recipients')}>Edit</button></div>
@@ -596,29 +684,41 @@ function PeopleInput({ label, placeholder, type, value, onChange, onPick, direct
 }
 
 // Step 1 without a document yet: drop a PDF or pick one from a transaction file.
-function DocPicker({ onFile, onDoc, txId }) {
+function DocPicker({ onFile, onDoc, txId, compact }) {
   const { s } = useApp();
   const [drag, setDrag] = useState(false);
   const [srcTx, setSrcTx] = useState(txId || '');
+  const [open, setOpen] = useState(!compact);
   const ref = useRef(null);
   const txs = (s.transactions || []).filter((t) => t.status !== 'Cancelled');
   const docs = (s.docs || []).filter((d) => d.txId === srcTx && isPdf(d.versions.at(-1)) && !d.versions.at(-1)?.signed);
+  const input = <input ref={ref} id="nsr-file" type="file" accept=".pdf,application/pdf" multiple hidden onChange={(e) => { onFile([...(e.target.files || [])]); e.target.value = ''; }} />;
+  if (compact && !open) {
+    return (
+      <div className={'wz-addmore' + (drag ? ' over' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); onFile([...(e.dataTransfer.files || [])]); }}>
+        <Icon name="plus" size={15} /><span className="grow">Add another document <span className="dim">— drop PDFs here</span></span>
+        <button className="btn sm" onClick={() => ref.current?.click()} id="wz-add-file"><Icon name="upload" size={13} />Upload</button>
+        <button className="btn sm ghost" onClick={() => setOpen(true)} id="wz-add-tx">From a transaction</button>
+        {input}
+      </div>
+    );
+  }
   return (
-    <div className="wz-pick">
+    <div className={'wz-pick' + (compact ? ' compact' : '')}>
       <div className={'dropzone big' + (drag ? ' over' : '')} onClick={() => ref.current?.click()}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files?.[0]); }}>
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); onFile([...(e.dataTransfer.files || [])]); }}>
         <Icon name="upload" size={26} />
-        <b>Drop a PDF here</b>
+        <b>Drop PDFs here</b>
         <span className="dim">or</span>
         <span className="btn primary sm">Upload</span>
-        <span className="dim" style={{ fontSize: 12 }}>PDFs up to 50 MB</span>
-        <input ref={ref} id="nsr-file" type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+        <span className="dim" style={{ fontSize: 12 }}>Add one or several — up to 50 MB each</span>
+        {input}
       </div>
       <div className="wz-fromtx panel">
-        <div className="ep-h">Or use a transaction file</div>
+        <div className="ep-h row" style={{ alignItems: 'center' }}><span className="grow">Or use a transaction file</span>{compact && <button className="icon-btn xs" aria-label="Close" onClick={() => setOpen(false)}><Icon name="x" size={12} /></button>}</div>
         <select id="nsr-tx" className="input" value={srcTx} onChange={(e) => setSrcTx(e.target.value)}><option value="">Pick a transaction…</option>{txs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         {srcTx && (docs.length ? <div className="wz-docs">{docs.map((d) => (
-          <button key={d.id} className="wz-docbtn" data-doc={d.id} onClick={() => onDoc(d)}><Icon name="note" size={15} /><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{d.name}</b><span className="dim ellipsis" style={{ display: 'block' }}>{d.versions.at(-1).fileName}</span></span></button>
+          <button key={d.id} className="wz-docbtn" data-doc={d.id} onClick={() => onDoc(d)}><Icon name="note" size={15} /><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{d.name}</b><span className="dim ellipsis" style={{ display: 'block' }}>{d.versions.at(-1).fileName}</span></span><Icon name="plus" size={14} /></button>
         ))}</div> : <div className="dim" style={{ marginTop: 8 }}>No unsigned PDFs in this file.</div>)}
       </div>
     </div>

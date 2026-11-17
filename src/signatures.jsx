@@ -313,6 +313,15 @@ function EnvDetailInner({ e, back }) {
                 <div className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{e.fileName}</b><span className="dim">{e.pageCount ? `${e.pageCount} page${e.pageCount === 1 ? '' : 's'} · ` : ''}{e.fields.length} fields</span></div>
                 <a className="btn sm ghost" href={`/api/esign/file?envId=${e.id}&which=original`} target="_blank" rel="noopener">Original</a>
               </div>
+              {e.parts?.length > 1 && (
+                <div className="sg-parts">{e.parts.map((p, i) => (
+                  <div key={i} className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <span className="order-n">{i + 1}</span><span className="grow ellipsis">{p.name} <span className="dim">· {p.count} page{p.count === 1 ? '' : 's'}</span></span>
+                    {p.signed?.docId && <a className="dim" href={'#tx-' + p.signed.txId} title="Filed in the transaction"><Icon name="folder" size={12} /></a>}
+                    {p.signed && <a className="btn xs ghost" href={`/api/esign/file?envId=${e.id}&part=${i}`} target="_blank" rel="noopener">Signed</a>}
+                  </div>
+                ))}</div>
+              )}
               {e.status === 'completed' && (e.docId && tx
                 ? <a className="btn sm" href={'#tx-' + tx.id} style={{ marginTop: 10 }}><Icon name="folder" size={13} />Filed in {tx.name}</a>
                 : !filing && <button className="btn sm primary" style={{ marginTop: 10 }} onClick={() => setFiling(true)}><Icon name="folder" size={13} />File in a transaction</button>)}
