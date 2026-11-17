@@ -4,8 +4,14 @@
 import { disclosure } from '../esigndata.js';
 
 const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
-const token = location.pathname.split('/')[2] || '';
-const API = '/sign/api/' + token;
+// Links look like /sign/<token>, or /o/<company>/sign/<token> for other companies.
+const PATH = /^(\/o\/[^/]+)?\/sign\/([^/?#]+)/.exec(location.pathname) || [];
+const token = PATH[2] || '';
+const API = (PATH[1] || '') + '/sign/api/' + token;
+// Links in the signing email carry ?via=<key>: opening one proves the signer got our email,
+// so no code is needed. Texted or copied links don't have it, so those ask for the code.
+const VIA = new URLSearchParams(location.search).get('via') || '';
+if (VIA) { try { history.replaceState(null, '', location.pathname); } catch {} }
 const app = document.getElementById('app');
 const docLabel = document.getElementById('doc-name');
 const topEnd = document.getElementById('top-end');
@@ -50,6 +56,7 @@ const download = () => h('a', { className: 'btn primary lg', href: API + '/downl
 
 let info;
 async function start() {
+  if (VIA && !getVt()) { try { const r = await api('/email-link', { key: VIA }); if (r.vt) setVt(r.vt); } catch {} }
   try { info = await api(''); } catch (e) { return message(X, 'This link isn’t working', [e.message]); }
   docLabel.textContent = info.name;
   document.title = 'Sign: ' + info.name;

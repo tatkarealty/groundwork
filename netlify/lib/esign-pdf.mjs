@@ -119,7 +119,7 @@ export async function stampPdf({ bytes, env, images, completedAt, events }) {
       page.drawImage(sig, { x: M + 153, y: y - 36, width: sig.width * k, height: sig.height * k });
       y -= 44;
     }
-    kv('Identity check', s.verifiedAt ? `Signing link + one-time code emailed to the address above; code confirmed ${azTime(s.verifiedAt)}${s.verifyIp ? ' from IP ' + s.verifyIp : ''}` : 'Unique signing link sent to the email above');
+    kv('Identity check', s.verifiedAt ? (s.verifiedBy === 'email' ? `Opened from the signing link emailed to the address above, ${azTime(s.verifiedAt)}${s.verifyIp ? ' from IP ' + s.verifyIp : ''}` : `Signing link + one-time code emailed to the address above; code confirmed ${azTime(s.verifiedAt)}${s.verifyIp ? ' from IP ' + s.verifyIp : ''}`) : 'Unique signing link sent to the email above');
     kv('Opened', azTime(s.viewedAt));
     kv('Agreed to e-sign', azTime(s.consentAt));
     kv('Signed', azTime(s.signedAt));

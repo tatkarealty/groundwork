@@ -288,7 +288,7 @@ function EnvDetailInner({ e, back }) {
                   <div className="sg-steps">
                     <span className="on">Sent{x.status !== 'queued' ? '' : ' (waiting turn)'}</span>
                     <span className={x.viewedAt ? 'on' : ''}>Opened{x.viewedAt ? ' ' + stamp(x.viewedAt) : ''}</span>
-                    {(x.verifiedAt || e.emailed) && <span className={x.verifiedAt ? 'on' : ''} title="Typed the code we emailed them">Verified{x.verifiedAt ? ' ' + stamp(x.verifiedAt) : ''}</span>}
+                    {(x.verifiedAt || e.emailed) && <span className={x.verifiedAt ? 'on' : ''} title={x.verifiedBy === 'email' ? 'Opened the link from our email' : 'Typed the code we emailed them'}>Verified{x.verifiedAt ? ' ' + stamp(x.verifiedAt) : ''}</span>}
                     <span className={x.status === 'signed' ? 'on good' : x.status === 'declined' ? 'on bad' : ''}>{x.status === 'declined' ? 'Declined' : 'Signed'}{x.signedAt ? ' ' + stamp(x.signedAt) : ''}</span>
                   </div>
                 </div>

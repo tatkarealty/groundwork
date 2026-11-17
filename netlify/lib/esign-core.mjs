@@ -30,6 +30,9 @@ export function parseToken(t) {
 }
 const sameMac = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 export const signUrl = (origin, secret, env, s) => `${origin}/sign/${signerToken(secret, env, s)}`;
+// The link inside the signing email: same link plus a key that only our emails carry.
+const emailKey = (secret, envId, sid, nonce) => createHmac('sha256', 'emailed|' + secret).update(`${envId}|${sid}|${nonce}`).digest('base64url').slice(0, 32);
+export const emailSignUrl = (origin, secret, env, s) => `${signUrl(origin, secret, env, s)}?via=${emailKey(secret, env.id, s.id, s.nonce)}`;
 
 // What the browser may see about an envelope (no link secrets).
 export const publicEnvelope = (env) => ({ ...env, signers: env.signers.map(({ nonce, ...s }) => s) });
@@ -385,7 +388,7 @@ export async function handleEsign(req, ctx) {
     };
     const links = signers.map((s) => ({ signerId: s.id, url: signUrl(origin, secret, env, s) }));
     if (mail) {
-      for (const s of signers.filter((x) => x.status === 'sent')) if (await sendInvite(mail, env, s, links.find((l) => l.signerId === s.id).url).catch(() => false)) env.events.push(ev(`Signing link emailed to ${s.email}`));
+      for (const s of signers.filter((x) => x.status === 'sent')) if (await sendInvite(mail, env, s, emailSignUrl(origin, secret, env, s)).catch(() => false)) env.events.push(ev(`Signing link emailed to ${s.email}`));
     }
     await db.upsert([{ kind: 'envelopes', id: env.id, data: env }], me.email);
     const nextDoc = doc ? await mutate(db, 'docs', doc.id, me.email, (d) => ({ ...d, history: [...d.history, { at, by, action: 'sent for signature', note: signers.map((s) => s.name).join(', ') }] })) : null;
@@ -414,13 +417,13 @@ export async function handleEsign(req, ctx) {
     const link = signUrl(origin, secret, next, s);
     if (route === 'remind') {
       if (!mail) throw new Fail(400, 'Email isn’t set up yet. Copy the link and send it yourself.');
-      if (!(await sendInvite(mail, next, s, link))) throw new Fail(502, 'The email didn’t send. Copy the link instead.');
+      if (!(await sendInvite(mail, next, s, emailSignUrl(origin, secret, next, s)))) throw new Fail(502, 'The email didn’t send. Copy the link instead.');
       next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, events: [...e.events, ev(`Reminder emailed to ${s.email} by ${me.name || me.email}`)] }));
       return json({ envelope: publicEnvelope(next) });
     }
     // With email set up, links only travel by email; you can open your own.
     if (mail && s.email !== String(me.email).toLowerCase()) {
-      if (data.newLink && (await sendInvite(mail, next, s, link).catch(() => false))) next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, events: [...e.events, ev(`New signing link emailed to ${s.email}`)] }));
+      if (data.newLink && (await sendInvite(mail, next, s, emailSignUrl(origin, secret, next, s)).catch(() => false))) next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, events: [...e.events, ev(`New signing link emailed to ${s.email}`)] }));
       return json({ envelope: publicEnvelope(next), emailedOnly: true });
     }
     return json({ url: link, envelope: publicEnvelope(next) });
@@ -492,8 +495,8 @@ export async function handleSign(req, ctx, token, action) {
   if (!s0 || !sameMac(t.sig, mac(secret, env0.id, s0.id, s0.nonce))) return gone();
   const ip = clientIp(req), ua = device(req);
 
-  // Identity check: before seeing or signing the document, the signer types a 6-digit code we
-  // email to them. A forwarded link alone isn't enough to sign.
+  // Identity check: a signer who opens the link from our email is confirmed by that email.
+  // Any other way in (a texted or copied link) needs the 6-digit code we email them.
   const needCode = !!mail;
   const vmac = (exp) => createHmac('sha256', 'verify|' + secret).update(`${env0.id}|${s0.id}|${s0.nonce}|${exp}`).digest('base64url');
   const verified = () => { if (!needCode) return true; const [exp, sig] = String(req.headers.get('x-sign-verify') || '').split('.'); return Number(exp) > Date.now() && !!sig && sameMac(sig, vmac(exp)); };
@@ -514,6 +517,19 @@ export async function handleSign(req, ctx, token, action) {
     });
     return json({ ok: true, to: mask(s0.email) });
   }
+  if (action === 'email-link' && req.method === 'POST') {
+    if (!needCode) return json({ ok: true });
+    const { data } = await readBody(req);
+    if (!sameMac(String(data.key || '').slice(0, 32).padEnd(32, '-'), emailKey(secret, env0.id, s0.id, s0.nonce))) throw new Fail(400, 'Use the code instead.');
+    if (env0.status !== 'sent' || !['sent', 'viewed'].includes(s0.status)) return json({ ok: true });
+    await mutate(db, 'envelopes', env0.id, 'signer', (e) => {
+      const s = e.signers.find((x) => x.id === s0.id);
+      if (!s.verifiedAt) { Object.assign(s, { verifiedAt: nowIso(), verifyIp: ip, verifiedBy: 'email' }); e.events.push(ev(`${s.name} opened the signing link emailed to ${s.email}`, { ip })); }
+      return e;
+    });
+    const exp = String(Date.now() + 12 * 3600000);
+    return json({ ok: true, vt: exp + '.' + vmac(exp) });
+  }
   if (action === 'verify' && req.method === 'POST') {
     const { data } = await readBody(req);
     const code = String(data.code || '').replace(/\D/g, '');
@@ -524,7 +540,7 @@ export async function handleSign(req, ctx, token, action) {
       if ((s.codeTries || 0) >= 5) throw new Fail(429, 'Too many tries. Send a new code.');
       ok = code.length === 6 && sameMac(sha256(secret + '|' + s.id + '|' + code), s.codeHash);
       if (!ok) { s.codeTries = (s.codeTries || 0) + 1; return e; }
-      Object.assign(s, { codeHash: null, codeTries: 0, verifiedAt: nowIso(), verifyIp: ip });
+      Object.assign(s, { codeHash: null, codeTries: 0, verifiedAt: nowIso(), verifyIp: ip, verifiedBy: 'code' });
       e.events.push(ev(`${s.name} confirmed their identity with the code emailed to ${s.email}`, { ip }));
       return e;
     });
@@ -642,7 +658,7 @@ export async function handleSign(req, ctx, token, action) {
     // Email whoever is up next in the signing order.
     if (mail && released.length) {
       const sent = [];
-      for (const s of env.signers.filter((x) => released.includes(x.id))) if (await sendInvite(mail, env, s, signUrl(origin, secret, env, s)).catch(() => false)) sent.push(s.email);
+      for (const s of env.signers.filter((x) => released.includes(x.id))) if (await sendInvite(mail, env, s, emailSignUrl(origin, secret, env, s)).catch(() => false)) sent.push(s.email);
       if (sent.length) await mutate(db, 'envelopes', env.id, 'esign', (e) => ({ ...e, events: [...e.events, ev(`Signing link emailed to ${sent.join(', ')}`)] })).catch(() => {});
     }
     let status = env.status;
