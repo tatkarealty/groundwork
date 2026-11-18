@@ -1297,7 +1297,7 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 :root { --page: var(--bg); --nav-black: #0b0d10; }
 :root:not([data-theme="dark"]) {
   color-scheme: light;
-  --bg: #eef0f3;
+  --bg: #e5e5e5;
   --panel: #ffffff;
   --raised: #f6f7f9;
   --hover: #eef1f5;
@@ -1351,7 +1351,7 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 /* …but anything that drops out of them is a light popover again. */
 :root:not([data-theme="dark"]) :is(.top, .ep-top) :is(.menu, .app-menu, .pi-list, .modal) {
   color-scheme: light;
-  --bg: #eef0f3;
+  --bg: #e5e5e5;
   --panel: #ffffff;
   --raised: #f6f7f9;
   --hover: #eef1f5;
@@ -1380,7 +1380,7 @@ a.mb-btn:hover { border-color: var(--blue); text-decoration: none; }
 }
 :root:not([data-theme="dark"]) .top { background: #0b0d10; box-shadow: none; }
 :root:not([data-theme="dark"]) .ep-top { background: #0b0d10; border-bottom: 0; }
-:root:not([data-theme="dark"]) .topnav a.on::after { border-bottom-color: #eef0f3; }
+:root:not([data-theme="dark"]) .topnav a.on::after { border-bottom-color: #e5e5e5; }
 :root:not([data-theme="dark"]) .search .input { background: #fff; }
 
 /* Light surfaces: soft depth instead of heavy borders */
