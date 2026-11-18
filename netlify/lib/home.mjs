@@ -63,7 +63,7 @@ const FAQ = [
   ['Can it connect to my website or other tools?', 'Yes. Send website leads in with an API key, and send new leads, bookings, transactions and finished signings out to Zapier or any tool that accepts webhooks.'],
 ];
 
-export function homePage() {
+export function homePage({ billing = false } = {}) {
   return `<!doctype html>
 <html lang="en"><head><script>document.documentElement.classList.add('js')</script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Groundwork — CRM, transactions and e-signing for real estate</title>
@@ -275,6 +275,33 @@ fieldset.f{border:0;padding:0;margin:0}
 .done h3{font-family:'Archivo',sans-serif;font-stretch:118%;font-size:28px;margin:0 0 8px}
 .done p{color:var(--muted);margin:0}
 
+
+/* sign-up dialog */
+dialog.su{border:0;border-radius:18px;padding:0;width:min(520px,100% - 24px);max-height:calc(100% - 24px);background:var(--card);color:var(--ink);box-shadow:0 40px 100px rgba(0,0,0,.45)}
+dialog.su::backdrop{background:rgba(5,8,12,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+@media (prefers-reduced-motion:no-preference){dialog.su[open]{animation:pop .35s cubic-bezier(.2,.7,.2,1)}dialog.su[open]::backdrop{animation:fade .3s}}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}}
+.su form{padding:26px 26px 24px;display:grid;gap:14px}
+.su-head{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.su h2{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:28px;line-height:1.05;margin:0}
+.su .x{background:none;border:0;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 6px;border-radius:8px}
+.su .x:hover{background:#eef0f2}
+.su .sub{margin:-6px 0 2px;color:var(--muted)}
+.su-plans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.su-plans label{border:1.5px solid #c3cad2;border-radius:12px;padding:10px 12px;cursor:pointer;display:block;font-size:14px;line-height:1.3}
+.su-plans label b{display:block;font-size:15px}
+.su-plans label span{color:var(--muted)}
+.su-plans input{position:absolute;opacity:0;pointer-events:none}
+.su-plans label:has(input:checked){border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);background:#f2fafe}
+.su-plans label:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.su .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.su .agree{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;color:var(--muted)}
+.su .agree input{margin-top:3px;accent-color:var(--blue);width:18px;height:18px;flex:none}
+.su .go{width:100%;padding:14px}
+.su .note{font-size:13px;color:var(--muted);text-align:center;margin:-4px 0 0}
+@media (max-width:560px){.su-plans,.su .two{grid-template-columns:1fr}.su form{padding:22px 18px}}
+
 /* footer */
 footer{background:var(--black);color:#9aa4ae;padding:56px 0 34px;font-size:14.5px}
 footer .cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}
@@ -361,8 +388,8 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
     <div>
       <h1 class="disp">Every deal, from first call to closed file.</h1>
       <p class="lede">Groundwork is one place for real estate agents, teams and brokerages to work leads, run transactions and get documents signed — instead of paying for four tools and stitching them together.</p>
-      <div class="ctas"><a class="btn blue" href="#request">Request a demo</a><a class="btn ghost-w" href="#pricing">See pricing</a></div>
-      <p class="fine">Plans from $59/month. Built by a working broker.</p>
+      <div class="ctas">${billing ? '<a class="btn blue" href="#pricing">Start your free trial</a><a class="btn ghost-w" href="#request">Request a demo</a>' : '<a class="btn blue" href="#request">Request a demo</a><a class="btn ghost-w" href="#pricing">See pricing</a>'}</div>
+      <p class="fine">${billing ? '14 days free, then from $59/month. Cancel anytime.' : 'Plans from $59/month. Built by a working broker.'}</p>
     </div>
     <div class="stack" aria-hidden="true">
       <div class="base"><img src="/assets/home/crm.jpg" alt="" width="2040" height="1230"></div>
@@ -424,7 +451,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 
 <section class="pricing" id="pricing"><div class="wrap">
   <h2 class="disp sec">One price for all three.</h2>
-  <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
+  <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.${billing ? ' Every plan starts with 14 days free.' : ''}</p>
   <div class="plans">
   ${PLANS.map(planCol).join('\n  ')}
   </div>
@@ -485,9 +512,27 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
     <div><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
     <div><h4>Get started</h4><a href="#request" data-kind="demo">Request a demo</a><a href="#request" data-kind="signup">Get an account</a><a href="/login">Sign in</a></div>
   </div>
-  <div class="legal">© ${new Date().getFullYear()} Groundwork</div>
+  <div class="legal">© ${new Date().getFullYear()} Groundwork · <a href="/terms" style="display:inline;color:inherit">Terms</a> · <a href="/privacy" style="display:inline;color:inherit">Privacy</a></div>
 </div></footer>
 
+${billing ? `<dialog class="su" id="signup" aria-labelledby="su-title">
+  <form id="su-form" novalidate>
+    <div class="su-head"><h2 id="su-title">Start your free trial</h2><button type="button" class="x" id="su-close" aria-label="Close">×</button></div>
+    <p class="sub">14 days free. You won’t be charged until the trial ends, and you can cancel anytime.</p>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="sr" style="position:absolute;left:-9999px">Plan</legend>
+      <div class="su-plans">${PLANS.map((p) => `<label><input type="radio" name="plan" value="${p.id}"${p.id === 'team' ? ' checked' : ''}><b>${p.name}</b><span>$${p.price}/mo · ${p.users === 1 ? '1 user' : 'up to ' + p.users}</span></label>`).join('')}</div>
+    </fieldset>
+    <div class="two"><div class="f"><label for="su-name">Your name</label><input id="su-name" name="name" autocomplete="name" required></div>
+    <div class="f"><label for="su-email">Email</label><input id="su-email" name="email" type="email" autocomplete="email" required></div></div>
+    <div class="two"><div class="f"><label for="su-company">Company or team name</label><input id="su-company" name="company" autocomplete="organization" required></div>
+    <div class="f"><label for="su-phone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="su-phone" name="phone" type="tel" autocomplete="tel"></div></div>
+    <div class="hp" aria-hidden="true"><label for="su-site">Leave this empty</label><input id="su-site" name="company_site" tabindex="-1" autocomplete="off"></div>
+    <label class="agree"><input type="checkbox" name="agree" id="su-agree"> <span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
+    <div class="msg err" id="su-err" role="alert" hidden></div>
+    <button class="btn blue go" type="submit" id="su-go">Continue to secure checkout</button>
+    <p class="note">You’ll enter your card on Stripe’s secure page. Already have an account? <a href="/login">Sign in</a></p>
+  </form>
+</dialog>` : ''}
 <script>
 (function(){
   var f=document.getElementById('req-form'),err=document.getElementById('req-err'),btn=document.getElementById('req-send');
@@ -544,6 +589,37 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   }
   var drift=[].slice.call(document.querySelectorAll('.step-v .shot, .step-v .phone'));
   if(matchMedia('(min-width: 861px)').matches)addEventListener('scroll',function(){requestAnimationFrame(function(){drift.forEach(function(el,i){var r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;var c=(r.top+r.height/2-innerHeight/2)/innerHeight;el.style.translate='0 '+(c*(el.classList.contains('phone')?-36:-14)).toFixed(1)+'px';});});},{passive:true});
+})();
+</script>
+<script>
+(function(){
+  var BILLING=${billing ? 'true' : 'false'};
+  var d=document.getElementById('signup');
+  if(!BILLING||!d||!d.showModal)return;
+  var f=document.getElementById('su-form'),err=document.getElementById('su-err'),go=document.getElementById('su-go');
+  function open(plan){if(plan){var r=f.querySelector('input[name=plan][value="'+plan+'"]');if(r)r.checked=true;}err.hidden=true;d.showModal();setTimeout(function(){f.name.focus();},50);}
+  // Plan "Get started" buttons and "Start your free trial" open the sign-up window.
+  document.querySelectorAll('.plan [data-plan]').forEach(function(a){a.textContent='Start free trial';a.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();open(a.dataset.plan);},true);});
+  document.querySelectorAll('a[href="#pricing"].btn.blue').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();open('team');});});
+  document.getElementById('su-close').onclick=function(){d.close();};
+  d.addEventListener('click',function(e){if(e.target===d)d.close();});
+  // Coming back from a cancelled checkout: reopen with that plan.
+  var q=new URLSearchParams(location.search).get('plan');if(q)open(q);
+  f.addEventListener('submit',function(e){
+    e.preventDefault();err.hidden=true;
+    var data={};new FormData(f).forEach(function(v,k){data[k]=v;});data.agree=document.getElementById('su-agree').checked;
+    var bad=!data.name.trim()?['Add your name.',f.name]:!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(data.email.trim())?['Add a valid email.',f.email]:!data.company.trim()?['Add your company or team name.',f.company]:!data.agree?['Check the box to agree to the Terms of Service.',document.getElementById('su-agree')]:null;
+    if(bad){err.textContent=bad[0];err.hidden=false;bad[1].focus();return;}
+    go.disabled=true;go.textContent='Opening secure checkout…';
+    fetch('/api/billing/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
+      .then(function(x){
+        if(x.ok&&x.j.url){location.href=x.j.url;return;}
+        if(x.j.code==='off'){d.close();location.hash='request';return;}
+        throw new Error(x.j.error||'That didn’t go through. Try again.');
+      })
+      .catch(function(e2){err.textContent=e2.message;err.hidden=false;go.disabled=false;go.textContent='Continue to secure checkout';});
+  });
 })();
 </script>
 </body></html>`;

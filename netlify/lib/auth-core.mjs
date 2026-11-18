@@ -7,6 +7,10 @@ import { KEYS_BLOB, newKey, normOrigin, publicKey } from './apikeys.mjs';
 import { MAIN, orgOf, orgStatus, scopeStore, isPlatformAdmin } from './tenant.mjs';
 import { submitRequest, handlePlatform } from './platform-core.mjs';
 import { HOOKS_BLOB, EVENTS, checkUrl, newHook, publicHook, deliver } from './hooks.mjs';
+import { makeSetupToken, useSetupToken, RESET_HOURS } from './setup-link.mjs';
+import { emailHtml, emailText } from './mail.mjs';
+import { loadOrgs } from './tenant.mjs';
+import { planById } from '../../src/plans.js';
 
 const scrypt = promisify(_scrypt);
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -128,6 +132,44 @@ export async function handle(req, deps) {
     return submitRequest(data, { store, now, ip: req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for'), mail: deps.mail, notify, json });
   }
 
+  /* ---- public: set a password from a one-time emailed link ---- */
+  if (route === 'setup' && method === 'POST') {
+    const { data } = await readBody(req);
+    const t = String(data.t || '');
+    const back = (code) => redirect('/setup?t=' + encodeURIComponent(t) + '&error=' + code);
+    const next = String(data.next || ''), confirm = String(data.confirm || '');
+    if (next.length < MIN_PW) return back('short');
+    if (next !== confirm) return back('match');
+    const tok = await useSetupToken(store, t, now);
+    if (!tok) return redirect('/setup?error=expired');
+    const users = await loadUsers();
+    const u = users[tok.email];
+    if (!u) return redirect('/setup?error=expired');
+    Object.assign(u, await hashPassword(next), { ver: u.ver + 1, mustChange: false, lastLogin: new Date(now()).toISOString() });
+    await saveUsers(users);
+    await store.delete('fail/' + u.email).catch(() => {});
+    return redirect('/', sessionCookie(await signSession({ e: u.email, v: u.ver }, secret, now())));
+  }
+
+  /* ---- public: forgot password → emails a one-hour link. Same answer whether or not the email exists. ---- */
+  if (route === 'forgot' && method === 'POST') {
+    const { data } = await readBody(req);
+    const email = normEmail(data.email).slice(0, 200);
+    const done = redirect('/forgot?sent=1');
+    const users = await loadUsers();
+    const u = users[email];
+    if (!u || !deps.mail) return done;
+    const rlKey = 'rlforgot/' + email, hour = Math.floor(now() / 3600e3);
+    const rl = (await store.get(rlKey, { type: 'json' })) || {};
+    const n = rl.hour === hour ? rl.n + 1 : 1;
+    await store.setJSON(rlKey, { hour, n });
+    if (n > 3) return done;
+    const token = await makeSetupToken(store, email, { now, ms: RESET_HOURS * 3600e3, purpose: 'reset' });
+    const c = { heading: 'Reset your Groundwork password', lines: [`Hi ${String(u.name || '').split(' ')[0] || 'there'}, use the button below to pick a new password. The link works once and expires in 1 hour.`, 'If you didn’t ask for this, ignore this email. Your password won’t change.'], button: 'Pick a new password', url: new URL(req.url).origin + '/setup?t=' + token, footer: 'Groundwork' };
+    await deps.mail.send({ to: email, subject: 'Reset your Groundwork password', html: emailHtml(c), text: emailText(c) }).catch(() => {});
+    return done;
+  }
+
   /* everything below needs a signed-in user */
   const me = await currentUser(req, secret, loadUsers);
   if (!me) return json({ error: 'Not signed in.' }, 401);
@@ -215,6 +257,10 @@ export async function handle(req, deps) {
     if (route === 'users' && method === 'POST') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Enter a valid email.' }, 400);
       if (users[email]) return json({ error: 'That email already has a login.' }, 409);
+      // Self-serve companies: a plan with no extra-user price (Solo) stops at its login count.
+      const bill = myOrg === MAIN ? null : (await loadOrgs(store))[myOrg];
+      const pl = bill?.billing ? planById(bill.plan) : null;
+      if (pl && !pl.extra && Object.values(users).filter(sameOrg).length >= pl.users) return json({ error: `The ${pl.name} plan includes ${pl.users} login${pl.users === 1 ? '' : 's'}. Switch to the Team plan in Admin → Billing to add people.`, code: 'plan_limit' }, 402);
       const role = isOwner ? cleanRole(data.role) : 'agent';
       const team = isOwner ? (data.team && teams[data.team] ? data.team : null) : me.team;
       if (role === 'lead' && !team) return json({ error: 'Put a team lead on a team.' }, 400);
@@ -223,6 +269,7 @@ export async function handle(req, deps) {
       const pw = tempPassword();
       users[email] = { email, name: String(data.name || '').trim() || email, role, org: myOrg, team, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString(), createdBy: me.email };
       await saveUsers(users);
+      await deps.onSeats?.(myOrg).catch((e) => console.error('seat sync', myOrg, e.message));
       return json({ user: publicUser(users[email]), tempPassword: pw }, 201);
     }
     const target = users[email];
@@ -254,6 +301,7 @@ export async function handle(req, deps) {
       if (email === me.email) return json({ error: 'You can’t remove your own login.' }, 400);
       delete users[email];
       await saveUsers(users);
+      await deps.onSeats?.(myOrg).catch((e) => console.error('seat sync', myOrg, e.message));
       return json({ ok: true });
     }
   }
@@ -309,7 +357,7 @@ export async function handle(req, deps) {
   if (route.startsWith('platform')) {
     if (!isPlatformAdmin(me)) return json({ error: 'Not found.' }, 404);
     const { data } = method === 'POST' ? await readBody(req) : { data: {} };
-    return handlePlatform(route, method, data, { store, me, json, now, hashPassword, tempPassword, saveUsers, loadUsers, dbFor: deps.dbFor || (() => null), storageFor: deps.storageFor || (() => null), mail: deps.mail, site: new URL(req.url).origin });
+    return handlePlatform(route, method, data, { store, me, json, now, hashPassword, tempPassword, saveUsers, loadUsers, dbFor: deps.dbFor || (() => null), storageFor: deps.storageFor || (() => null), mail: deps.mail, stripe: deps.stripe || null, site: new URL(req.url).origin });
   }
 
   return json({ error: 'Not found.' }, 404);

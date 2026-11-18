@@ -7,6 +7,7 @@ import { emailHtml, emailText } from './mail.mjs';
 import { emptyState } from '../../src/seed.js';
 import { toRecords } from '../../src/records.js';
 import { planById } from '../../src/plans.js';
+import { billingView } from './billing.mjs';
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -55,6 +56,23 @@ export function starterRecords(company, owner) {
   return toRecords({ ...s, users: [u1], plans: swap(s.plans), templates: swap(s.templates) });
 }
 
+// Makes a company and its owner login. Used by the Platform page and by self-serve sign-up.
+// Data goes in first, so the owner never lands in an empty, half-made workspace.
+export async function createCompany({ store, dbFor, loadUsers, saveUsers, hashPassword, now, name, ownerName, email, plan, createdBy, requestId = null, extra = {}, password }) {
+  const iso = new Date(now()).toISOString();
+  const id = 'o' + randomBytes(5).toString('hex');
+  const o = { id, name, status: 'active', plan: planById(plan) ? plan : null, created: iso, createdBy, requestId, ...extra };
+  const db = dbFor(id);
+  if (db) await db.upsert(starterRecords(name, { name: ownerName, email }), 'platform');
+  const orgs = await loadOrgs(store);
+  orgs[id] = o;
+  await store.setJSON(ORGS_BLOB, orgs);
+  const fresh = await loadUsers();
+  fresh[email] = { email, name: ownerName, role: 'owner', org: id, team: null, sides: ['res', 'com'], ...(await hashPassword(password)), ver: 1, mustChange: true, created: iso, createdBy };
+  await saveUsers(fresh);
+  return { o, owner: fresh[email] };
+}
+
 export async function handlePlatform(route, method, data, deps) {
   const { store, me, json, now, hashPassword, tempPassword, saveUsers, loadUsers, dbFor, storageFor, mail, site } = deps;
   const users = await loadUsers();
@@ -63,7 +81,7 @@ export async function handlePlatform(route, method, data, deps) {
   const ownerOf = (id) => Object.values(users).find((u) => orgOf(u) === id && u.role === 'owner');
   const view = (o) => {
     const ow = ownerOf(o.id);
-    return { id: o.id, name: o.name, status: o.status, plan: o.plan || null, created: o.created, users: Object.values(users).filter((u) => orgOf(u) === o.id).length, owner: ow ? { name: ow.name, email: ow.email, lastLogin: ow.lastLogin || null, pending: !!ow.mustChange && !ow.lastLogin } : null, requestId: o.requestId || null };
+    return { id: o.id, name: o.name, status: o.status, plan: o.plan || null, created: o.created, users: Object.values(users).filter((u) => orgOf(u) === o.id).length, owner: ow ? { name: ow.name, email: ow.email, lastLogin: ow.lastLogin || null, pending: !!ow.mustChange && !ow.lastLogin } : null, requestId: o.requestId || null, billing: billingView(o, Object.values(users).filter((u) => orgOf(u) === o.id).length), pausedFor: o.pausedFor || null };
   };
   const invite = async (o, ow, pw) => {
     if (!mail) return false;
@@ -96,20 +114,12 @@ export async function handlePlatform(route, method, data, deps) {
     if (!EMAIL.test(email)) return json({ error: 'Add the owner’s email.' }, 400);
     if (users[email]) return json({ error: 'That email already has a Groundwork login. Use a different email for the owner.' }, 409);
     if (name.toLowerCase() === MAIN_NAME.toLowerCase() || Object.values(orgs).some((o) => o.status !== 'deleted' && o.name.toLowerCase() === name.toLowerCase())) return json({ error: 'There’s already a company with that name.' }, 409);
-    const id = 'o' + randomBytes(5).toString('hex');
-    const o = { id, name, status: 'active', plan: planById(data.plan) ? data.plan : null, created: iso(), createdBy: me.email, requestId: str(data.requestId, 40) || null };
-    // Data first, so the owner never lands in an empty, half-made workspace.
-    const db = dbFor(id);
-    if (db) await db.upsert(starterRecords(name, { name: ownerName, email }), 'platform');
-    orgs[id] = o;
-    await store.setJSON(ORGS_BLOB, orgs);
     const pw = tempPassword();
-    const fresh = await loadUsers();
-    fresh[email] = { email, name: ownerName, role: 'owner', org: id, team: null, sides: ['res', 'com'], ...(await hashPassword(pw)), ver: 1, mustChange: true, created: iso(), createdBy: me.email };
-    await saveUsers(fresh);
+    const { o, owner } = await createCompany({ store, dbFor, loadUsers, saveUsers, hashPassword, now, name, ownerName, email, plan: data.plan, createdBy: me.email, requestId: str(data.requestId, 40) || null, password: pw });
+    const id = o.id;
     if (o.requestId) { const all = await loadRequests(store); if (all[o.requestId]) { all[o.requestId].status = 'approved'; all[o.requestId].companyId = id; await store.setJSON(REQUESTS_BLOB, all); } }
-    const emailed = data.sendEmail !== false ? await invite(o, fresh[email], pw) : false;
-    users[email] = fresh[email];
+    const emailed = data.sendEmail !== false ? await invite(o, owner, pw) : false;
+    users[email] = owner;
     return json({ company: view(o), tempPassword: pw, emailed }, 201);
   }
 
@@ -144,6 +154,12 @@ export async function handlePlatform(route, method, data, deps) {
 
   if (route === 'platform/companies/delete') {
     if (str(data.confirm, 80).toLowerCase() !== o.name.toLowerCase()) return json({ error: 'Type the company name exactly to delete it.' }, 400);
+    // Stop their Stripe subscription first, so a deleted company is never charged again.
+    if (o.billing?.subscription && !['canceled', 'incomplete_expired'].includes(o.billing.status)) {
+      if (!deps.stripe) return json({ error: 'This company pays through Stripe, but Stripe isn’t connected. Cancel the subscription in Stripe first.' }, 400);
+      try { await deps.stripe.call('DELETE', 'subscriptions/' + o.billing.subscription); }
+      catch (e) { if (e.status !== 404) return json({ error: 'Couldn’t cancel their Stripe subscription: ' + e.message }, 502); }
+    }
     const db = dbFor(o.id), files = storageFor(o.id);
     if (db) await db.removeAll();
     let filesRemoved = 0;

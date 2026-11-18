@@ -4,11 +4,16 @@ import { STORE } from '../lib/session.mjs';
 import { makeDb } from '../lib/db.mjs';
 import { makeStorage } from '../lib/storage.mjs';
 import { makeMail } from '../lib/mail.mjs';
+import { makeStripe, syncSeats } from '../lib/billing.mjs';
 
 export default async (req) => {
+  const stripe = makeStripe(Netlify.env.get('STRIPE_SECRET_KEY'));
+  const store = getStore({ name: STORE, consistency: 'strong' });
   const sb = { url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY') };
   return handle(req, {
-    store: getStore({ name: STORE, consistency: 'strong' }),
+    store,
+    stripe,
+    onSeats: (org) => syncSeats({ store, stripe, org }),
     secret: Netlify.env.get('GW_SESSION_SECRET'),
     ownerSeed: Netlify.env.get('GW_OWNER'),
     mail: makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') }),

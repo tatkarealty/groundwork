@@ -65,7 +65,7 @@ export function loginPage(error) {
     <button type="submit">Sign in</button>
   </form>
 </div>
-<div class="foot" style="margin-top:14px">Forgot your password? Ask your broker to reset it.</div>`);
+<div class="foot" style="margin-top:14px"><a href="/forgot" style="color:inherit">Forgot your password?</a></div>`);
 }
 
 const PW_ERRORS = {
@@ -97,9 +97,51 @@ export function setPasswordPage(user, error) {
 </div>`);
 }
 
-export function blockedPage(user, why) {
+export function blockedPage(user, why, { billing = false } = {}) {
+  // Paused because a payment failed: the owner can fix the card right here.
+  if (why === 'suspended' && billing) {
+    const owner = user.role === 'owner';
+    return shell('Account paused', `<div class="card"><h1>Your account is paused for billing</h1><p class="sub">${owner ? 'We couldn’t collect your Groundwork payment, so your account is paused. Your data is safe. Update your card and it turns back on within a minute.' : 'Your company’s Groundwork payment didn’t go through, so the account is paused. Your data is safe. Ask your company’s owner to update the card.'}</p>
+  ${owner ? `<div class="err" id="bill-err" role="alert" hidden></div><button type="button" id="bill">Update payment</button>
+  <script>document.getElementById('bill').onclick=function(){var b=this,e=document.getElementById('bill-err');b.disabled=true;b.textContent='Opening…';fetch('/api/billing/portal',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json()}).then(function(j){if(j.url)location.href=j.url;else throw new Error(j.error||'Try again.')}).catch(function(x){e.textContent=x.message;e.hidden=false;b.disabled=false;b.textContent='Update payment'})}</script>` : ''}
+  <form method="post" action="/api/auth/logout"><button class="link" type="submit">Sign out</button></form></div>`);
+  }
   return shell('Account paused', `<div class="card"><h1>${why === 'suspended' ? 'This account is paused' : 'This account is closed'}</h1><p class="sub">${why === 'suspended' ? 'Your company’s Groundwork account is paused right now. Your data is safe — contact your broker or Groundwork support to turn it back on.' : 'This company’s Groundwork account no longer exists.'}</p>
   <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form></div>`);
+}
+
+const SETUP_ERRORS = { short: 'Your password needs at least 10 characters.', match: 'The two passwords don’t match.', expired: 'That link has expired or was already used. Ask for a new one below.' };
+
+// Pick a password from a one-time emailed link (welcome or reset).
+export function setupPage(token, error, valid) {
+  const msg = SETUP_ERRORS[error];
+  if (!valid) return shell('Link expired', `<div class="card"><h1>This link has expired</h1><p class="sub">Password links work once and expire. Enter your email and we’ll send a fresh one.</p>
+  <form method="post" action="/api/auth/forgot"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required autofocus><button type="submit">Send a new link</button></form></div>`);
+  return shell('Pick a password', `<div class="card"><h1>Pick a password</h1><p class="sub">Signing in as ${esc(valid.email)}.</p>
+  ${msg ? `<div class="err" role="alert">${esc(msg)}</div>` : ''}
+  <form method="post" action="/api/auth/setup">
+    <input type="hidden" name="t" value="${esc(token)}">
+    <input type="hidden" name="username" value="${esc(valid.email)}" autocomplete="username">
+    <label for="next">New password</label>
+    <input id="next" name="next" type="password" autocomplete="new-password" minlength="10" required autofocus>
+    <div class="hint">At least 10 characters. A short phrase works well.</div>
+    <label for="confirm">Confirm password</label>
+    <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="10" required>
+    <button type="submit">Save and sign in</button>
+  </form></div>`);
+}
+
+export function forgotPage(sent) {
+  if (sent) return shell('Check your email', `<div class="card"><h1>Check your email</h1><p class="sub">If that email has a Groundwork login, we’ve sent a link to pick a new password. It works once and expires in 1 hour.</p><a href="/login" style="color:var(--blue-hi)">Back to sign in</a></div>`);
+  return shell('Forgot password', `<div class="card"><h1>Forgot your password?</h1><p class="sub">Enter your sign-in email and we’ll send you a link to pick a new one.</p>
+  <form method="post" action="/api/auth/forgot"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required autofocus><button type="submit">Send link</button></form>
+  <a class="link" href="/login" style="text-align:center;text-decoration:none">Back to sign in</a></div>`);
+}
+
+// Where Stripe sends people after checkout. The company is created by Stripe's webhook a few seconds later.
+export function welcomePage() {
+  return shell('You’re in', `<div class="card"><h1>You’re all set</h1><p class="sub">Thanks for starting your Groundwork trial. We’re setting up your company now and emailing you a link to pick your password. It usually arrives within a minute.</p>
+  <p class="sub" style="margin-bottom:0">Don’t see it? Check spam, or <a href="/forgot" style="color:var(--blue-hi)">send the link again</a>.</p></div>`);
 }
 
 export function unavailablePage() {

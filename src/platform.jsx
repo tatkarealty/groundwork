@@ -32,7 +32,7 @@ export function Platform() {
 
   return (
     <div className="plat">
-      <div className="list-title"><h1>Platform</h1><span className="dim">{companies.length} {companies.length === 1 ? 'company' : 'companies'}{(() => { const t = companies.filter((c) => !c.main && c.status === 'active' && c.plan).reduce((a, c) => a + monthly(c.plan, c.users).price, 0); return t ? ` · $${t.toLocaleString()}/month on active plans` : ''; })()}</span>
+      <div className="list-title"><h1>Platform</h1><span className="dim">{companies.length} {companies.length === 1 ? 'company' : 'companies'}{(() => { const paying = companies.filter((c) => !c.main && c.status === 'active' && c.plan && (!c.billing || ['active', 'past_due'].includes(c.billing.status))); const t = paying.reduce((a, c) => a + monthly(c.plan, c.users).price, 0); const trials = companies.filter((c) => c.billing?.status === 'trialing').length; return (t ? ` · $${t.toLocaleString()}/month paying` : '') + (trials ? ` · ${trials} on free trial` : ''); })()}</span>
         <span className="grow" /><button className="btn primary" id="plat-new" onClick={() => setCreate({})}><Icon name="plus" />New company</button></div>
       <p className="plat-note"><Icon name="lock" size={14} />Each company’s leads, files, email and signings stay inside that company. This page shows account details only.</p>
 
@@ -65,10 +65,10 @@ export function Platform() {
               <td><b>{c.name}</b>{c.main && <div className="sub-line">Your company</div>}</td>
               <td>{c.owner ? <>{c.owner.name}<div className="sub-line">{c.owner.email}{c.owner.pending ? ' · hasn’t signed in yet' : c.owner.lastLogin ? ' · last in ' + ago(c.owner.lastLogin).toLowerCase() : ''}</div></> : '—'}</td>
               <td className="num">{c.users}</td>
-              <td>{c.main ? <span className="dim">—</span> : <select className="input sm plat-plan" aria-label={'Plan for ' + c.name} value={c.plan || ''} onChange={(e) => act('platform/companies/plan', { id: c.id, plan: e.target.value || null }, c.name + ' plan updated')}>
+              <td>{c.main ? <span className="dim">—</span> : c.billing ? <>{planById(c.plan)?.name || c.plan}<div className="sub-line">Billed by card</div></> : <select className="input sm plat-plan" aria-label={'Plan for ' + c.name} value={c.plan || ''} onChange={(e) => act('platform/companies/plan', { id: c.id, plan: e.target.value || null }, c.name + ' plan updated')}>
                 <option value="">No plan</option>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</td>
               <td className="num">{(() => { const m = !c.main && c.plan && monthly(c.plan, c.users); if (!m) return <span className="dim">—</span>; return <>${m.price.toLocaleString()}{m.over > 0 && !m.overLimit && <div className="sub-line">incl. {m.over} extra × ${planById(c.plan).extra}</div>}{m.overLimit && <div className="sub-line warn-text">{c.users} users on Solo</div>}</>; })()}</td>
-              <td>{c.status === 'active' ? <span className="pill xs tone-good">Active</span> : <span className="pill xs tone-warn">Paused</span>}</td>
+              <td>{c.pausedFor === 'billing' ? <span className="pill xs tone-warn">Paused · unpaid</span> : c.status !== 'active' ? <span className="pill xs tone-warn">Paused</span> : c.billing?.status === 'trialing' ? <><span className="pill xs">Free trial</span><div className="sub-line">ends {when(c.billing.trialEnd)}</div></> : c.billing?.status === 'past_due' ? <span className="pill xs tone-warn">Payment failed</span> : <span className="pill xs tone-good">Active</span>}{c.billing?.cancelAt && <div className="sub-line">cancels {when(c.billing.cancelAt)}</div>}</td>
               <td>{c.main ? '—' : when(c.created)}</td>
               <td className="plat-row-acts">{!c.main && <>
                 {c.owner?.pending && <button className="btn sm" onClick={async () => { const r = await act('platform/companies/invite', { id: c.id }); if (r) setMade({ company: c, tempPassword: r.tempPassword, emailed: r.emailed }); }}>Resend invite</button>}
