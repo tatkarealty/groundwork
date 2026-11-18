@@ -186,18 +186,34 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .grid12 h3{font-size:16.5px;margin:12px 0 6px}
 .grid12 p{margin:0;color:#9aa4ae;font-size:14.5px}
 
-/* what's next */
-.next{padding:96px 0 20px}
-.road{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;position:relative}
-.road::before{content:"";position:absolute;left:0;right:0;top:15px;border-top:2px dashed #b9c1ca}
-.road li{position:relative;padding-top:44px}
-.road li::before{content:"";position:absolute;top:6px;left:0;width:20px;height:20px;border-radius:50%;background:var(--paper);border:3px solid var(--blue);box-shadow:0 0 0 5px var(--paper)}
-.road .card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:22px 22px 24px;height:100%}
-.road .soon{display:inline-block;font-size:12.5px;font-weight:700;color:var(--blue-ink);background:#e6f5fc;border-radius:999px;padding:3px 10px;margin-bottom:12px}
+/* what's next: a slider */
+.next{padding:96px 0 20px;overflow:hidden}
+.next-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
+.road-nav{display:flex;gap:10px}
+.road-nav button{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--ink);background:transparent;color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:background-color .2s,color .2s,opacity .2s}
+.road-nav button:hover:not(:disabled){background:var(--ink);color:#fff}
+.road-nav button:disabled{opacity:.3;cursor:default}
+.road{list-style:none;margin:40px 0 0;padding:6px 0 18px;display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;position:relative;outline:none;cursor:grab;-webkit-overflow-scrolling:touch}
+.road::-webkit-scrollbar{display:none}
+.road.drag{cursor:grabbing;scroll-snap-type:none;scroll-behavior:auto}
+.road:focus-visible{outline:2px solid var(--blue);outline-offset:4px;border-radius:8px}
+.road li{flex:0 0 calc((100% - 36px) / 3);scroll-snap-align:start;position:relative;padding-top:40px;user-select:none}
+.road li::before{content:"";position:absolute;top:6px;left:0;width:20px;height:20px;border-radius:50%;background:var(--paper);border:3px solid var(--blue);z-index:1}
+.road li::after{content:"";position:absolute;top:15px;left:20px;right:-18px;border-top:2px dashed #b9c1ca}
+.road li:last-child::after{right:0}
+.road .card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:22px 22px 24px;height:100%;transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s}
+.road li:hover .card{transform:translateY(-4px);box-shadow:0 18px 40px -18px rgba(16,24,40,.35)}
+.road .ic{width:42px;height:42px;border-radius:12px;background:#e6f5fc;color:var(--blue-ink);display:grid;place-items:center;margin-bottom:14px}
+.road .soon{display:inline-block;font-size:12.5px;font-weight:700;color:var(--blue-ink);background:#e6f5fc;border-radius:999px;padding:3px 10px;margin-bottom:10px}
+.road .soon.add{background:#f1ecfb;color:#5b3fa8}
 .road h3{font-size:19px;margin:0 0 8px;line-height:1.3}
 .road p{margin:0;color:var(--muted);font-size:15.5px}
-.next .fineprint{margin-top:18px}
-@media (max-width:860px){.road{grid-template-columns:1fr;gap:14px;padding-left:34px}.road::before{left:9px;right:auto;top:0;bottom:0;border-top:0;border-left:2px dashed #b9c1ca}.road li{padding-top:0}.road li::before{left:-34px;top:22px}}
+.road-bar{height:4px;border-radius:4px;background:#d3d8dd;margin-top:6px;overflow:hidden}
+.road-bar span{display:block;height:100%;width:30%;background:var(--blue);border-radius:4px;transition:transform .2s,width .2s}
+.next .fineprint{margin-top:16px}
+@media (max-width:980px){.road li{flex-basis:calc((100% - 18px) / 2)}}
+@media (max-width:620px){.road li{flex-basis:84%}.road-nav button{width:42px;height:42px}}
+@media (prefers-reduced-motion:reduce){.road{scroll-behavior:auto}.road .card{transition:none}}
 
 /* cost comparison */
 .cost{padding:96px 0 30px}
@@ -506,14 +522,19 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 </div></section>
 
 <section class="next" id="next"><div class="wrap">
-  <h2 class="disp sec">What’s coming next.</h2>
-  <p class="lead-in">Groundwork keeps growing. Here’s what we’re building now.</p>
-  <ol class="road">
-    <li><div class="card"><span class="soon">Coming soon</span><h3>A full commercial CRM</h3><p>A fully built-out commercial side, with access to both residential and commercial from one login. An optional add-on from $${COMMERCIAL.price.solo}/month.</p></div></li>
-    <li><div class="card"><span class="soon">Coming soon</span><h3>An open API for everything</h3><p>Connect your other tools to your leads, deals, transactions and signings — not just new leads.</p></div></li>
-    <li><div class="card"><span class="soon">Coming soon</span><h3>Automatic filing to SkySlope and more</h3><p>Documents you file in Groundwork go straight into SkySlope and the other transaction management systems brokerages use.</p></div></li>
+  <div class="next-head"><div><h2 class="disp sec">What’s coming next.</h2>
+  <p class="lead-in">Groundwork keeps growing. Here’s what we’re building now.</p></div>
+  <div class="road-nav"><button type="button" id="road-prev" aria-label="Previous" aria-controls="road"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" id="road-next" aria-label="Next" aria-controls="road"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div></div>
+  <ol class="road" id="road" tabindex="0" aria-label="Coming soon to Groundwork — scroll sideways for more">
+    <li><div class="card"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5"/></svg></span><span class="soon">Coming soon</span><h3>MLS integration</h3><p>Type an MLS number and the listing fills itself in — address, price, beds, baths, photos and status — on the deal and the transaction.</p></div></li>
+    <li><div class="card"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21zM10 8h4M10 12h4M10 16h2"/></svg></span><span class="soon">Coming soon</span><h3>Tax records and property data</h3><p>Owner names, parcel number, assessed value, lot size and sale history on every address, without leaving Groundwork.</p></div></li>
+    <li><div class="card"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h4"/></svg></span><span class="soon">Coming soon</span><h3>Fillable contracts and forms</h3><p>Purchase contracts, addendums and disclosures that fill from the deal, then go straight out for signature and land in the file.</p></div></li>
+    <li><div class="card"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3zM12 12v5M9.5 14.5L12 17l2.5-2.5"/></svg></span><span class="soon">Coming soon</span><h3>Automatic filing to SkySlope and more</h3><p>Documents you file in Groundwork go straight into SkySlope and the other transaction management systems brokerages use.</p></div></li>
+    <li><div class="card"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"/></svg></span><span class="soon">Coming soon</span><h3>An open API for everything</h3><p>Connect your other tools to your leads, deals, transactions and signings — not just new leads.</p></div></li>
+    <li><div class="card"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V7l8-4 8 4v14M9 21v-6h6v6M8 10h.01M12 10h.01M16 10h.01"/></svg></span><span class="soon add">Add-on · coming soon</span><h3>A full commercial CRM</h3><p>A fully built-out commercial side, with residential and commercial from one login. An optional add-on from $${COMMERCIAL.price.solo}/month.</p></div></li>
   </ol>
-  <p class="fineprint">Planned features can change. Connections to other companies’ software depend on their approval.</p>
+  <div class="road-bar" aria-hidden="true"><span id="road-bar"></span></div>
+  <p class="fineprint">Planned features can change. MLS data and connections to other companies’ software depend on their approval.</p>
 </div></section>
 
 <section class="cost"><div class="wrap">
@@ -789,9 +810,25 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
     navObs=new IntersectionObserver(function(es){es.forEach(function(e){var a=links[e.target.id];if(a)a.classList.toggle('on',e.isIntersecting);});},{rootMargin:'-45% 0px -50% 0px'});
     ['how','features','pricing'].forEach(function(id){var el=document.getElementById(id);if(el)navObs.observe(el);});
   }
+
+  // "What's coming next" slider: arrows, drag with the mouse, progress bar.
+  var road=document.getElementById('road'),prev=document.getElementById('road-prev'),next=document.getElementById('road-next'),rbar=document.getElementById('road-bar');
+  if(road){
+    var step=function(){var li=road.querySelector('li');return li?li.getBoundingClientRect().width+18:300;};
+    var sync=function(){var max=road.scrollWidth-road.clientWidth;prev.disabled=road.scrollLeft<=4;next.disabled=road.scrollLeft>=max-4;rbar.style.width=(road.clientWidth/road.scrollWidth*100)+'%';rbar.style.transform='translateX('+(max>0?road.scrollLeft/max*(road.scrollWidth/road.clientWidth-1)*100:0)+'%)';};
+    prev.onclick=function(){road.scrollBy({left:-step(),behavior:reduce?'auto':'smooth'});};
+    next.onclick=function(){road.scrollBy({left:step(),behavior:reduce?'auto':'smooth'});};
+    road.addEventListener('scroll',function(){requestAnimationFrame(sync);},{passive:true});addEventListener('resize',sync);sync();
+    road.addEventListener('keydown',function(e){if(e.key==='ArrowRight'){e.preventDefault();next.onclick();}if(e.key==='ArrowLeft'){e.preventDefault();prev.onclick();}});
+    var down=null,moved=false;
+    road.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse')return;down={x:e.clientX,l:road.scrollLeft};moved=false;road.classList.add('drag');});
+    addEventListener('pointermove',function(e){if(!down)return;var dx=e.clientX-down.x;if(Math.abs(dx)>3)moved=true;road.scrollLeft=down.l-dx;});
+    addEventListener('pointerup',function(){if(!down)return;down=null;road.classList.remove('drag');var i=Math.round(road.scrollLeft/step());road.scrollTo({left:i*step(),behavior:reduce?'auto':'smooth'});});
+    road.addEventListener('click',function(e){if(moved){e.preventDefault();e.stopPropagation();moved=false;}},true);
+  }
   if(reduce||!('IntersectionObserver' in window))return;
   // Reveal sections as they scroll in; siblings in a group come in one after another.
-  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.start-side h2,.start-side > p,.trust,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.how-steps li',.08],['.lot',.07],['.road li',.12]];
+  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.start-side h2,.start-side > p,.trust,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.how-steps li',.08],['.lot',.07],['.road li',.08]];
   var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target);if(e.target.dataset.count)count(e.target);}});},{rootMargin:'0px 0px -8% 0px',threshold:.08});
   groups.forEach(function(g){var seen=new Map();document.querySelectorAll(g[0]).forEach(function(el){var k=el.parentNode,n=seen.get(k)||0;seen.set(k,n+1);el.classList.add('rv');el.style.setProperty('--d',(n*g[1]).toFixed(2)+'s');obs.observe(el);});});
   document.querySelectorAll('.step-v,.vs,.mono,.wiz,.demo-card').forEach(function(el){el.classList.add('rv','zoom');el.style.setProperty('--d','.12s');obs.observe(el);});
