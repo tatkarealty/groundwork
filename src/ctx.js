@@ -18,7 +18,6 @@ const commMoreThan = (c, hours) => hoursSince(c.lastComm) > hours;
 const createdWithin = (c, days) => hoursSince(c.created) < days * 24;
 const stageIn = (c, list) => list.includes(c.stage);
 const EARLY = ['Lead', 'Reaching Out', 'Connected'];
-const IMPORTANT_TAGS = ['important', 'important smart list', 'zillow smart list'];
 
 // Last time the person did something themselves (new inquiry, a reply).
 const activityCache = new WeakMap();
@@ -81,47 +80,72 @@ export function allDeals(s, { commercial = false } = {}) {
 }
 export const gciOf = (d) => (d.price || 0) * (d.commissionPct || 0) / 100;
 
+// The standard tags. Smart lists run off these, so the same few words mean the same thing
+// on every lead. Any other tag still works for your own lists and filters.
+export const TAGS = [
+  { tag: 'Hot', hint: 'Ready to act now — on your daily call list' },
+  { tag: 'Pre-approved', hint: 'Has a lender letter' },
+  { tag: 'First-time buyer', hint: '' },
+  { tag: 'Investor', hint: '' },
+  { tag: 'Relocating', hint: 'Moving from out of the area' },
+  { tag: 'Sphere', hint: 'Friends, family and people you know' },
+  { tag: 'Referral partner', hint: 'Lenders, agents and vendors who send business' },
+  { tag: 'Past client', hint: 'Closed with you before' },
+];
+const HOT = ['hot', 'important', 'important smart list', 'zillow smart list'];
+const hasTag = (c, names) => (c.tags || []).some((t) => names.includes(String(t).toLowerCase()));
+const DAY = 24;
+
+// Smart lists. "Call today" is the order to work each morning; "Keep in touch" is the
+// longer cadence. Each list only shows people who are due — talk to them and they drop off
+// until they're due again.
 export const SMART = [
-  { id: 'all', label: 'All People', icon: '', test: (c) => live(c) },
-  { id: 'important', group: 'smart', icon: '‼️', label: 'Hot right now',
-    desc: 'People tagged “Important” who are engaging today. Work this list first thing every day.',
-    test: (c, s) => c.tags.some((t) => IMPORTANT_TAGS.includes(t.toLowerCase())) && (hoursSince(c.lastComm) < 24 || hoursSince(lastActivity(s, c.id)) < 24 || !c.lastComm) },
-  { id: 'qualify', group: 'smart', icon: '⚖️', label: 'New — not reached yet',
-    desc: 'Leads from the last 10 days you haven’t had a real conversation with. Keep reaching out, and fill in their timeframe once you talk.',
-    test: (c) => createdWithin(c, 11) && commMoreThan(c, 18) && stageIn(c, EARLY) },
-  { id: 'revived', group: 'smart', icon: '👥', label: 'Back and active',
-    desc: 'Older leads who did something in the past week (an inquiry, a reply, a form) but haven’t heard from you lately. Good moment to reconnect.',
-    test: (c, s) => hoursSince(lastActivity(s, c.id)) < 7 * 24 && !createdWithin(c, 10) && commMoreThan(c, 7 * 24) && stageIn(c, [...EARLY, 'Nurture']) },
-  { id: 'met', group: 'smart', icon: '📅', label: 'Met or appointment set',
-    desc: 'People you’ve met or booked who haven’t heard from you in 6+ days. A weekly check-in keeps them warm.',
-    test: (c) => stageIn(c, ['Met', 'Appointment Set']) && commMoreThan(c, 6 * 24) },
-  { id: 'potential', group: 'smart', icon: '👀', label: 'Early leads to call',
-    desc: 'Leads under 30 days old still in the first stages, not contacted in 5+ days. Call them.',
-    test: (c) => stageIn(c, EARLY) && commMoreThan(c, 5 * 24) && createdWithin(c, 31) },
-  { id: 'clients', group: 'smart', icon: '💼', label: 'Active clients',
-    desc: 'Clients touring, writing offers or listed with you, not contacted in 5+ days. Touch base at least weekly.',
-    test: (c) => commMoreThan(c, 5 * 24) && stageIn(c, ['Touring Homes', 'Writing Offers', 'Listing Agreement', 'Active Listing']) },
-  { id: 'contract', group: 'smart', icon: '✍️', label: 'Under contract',
-    desc: 'Everyone in escrow. Keep their transaction checklist moving.',
-    test: (c) => c.stage === 'Under Contract' },
-  { id: 'nurture-now', group: 'smart', icon: '🌿', label: 'Nurture · moving soon',
+  { id: 'all', label: 'All people', test: (c) => live(c) },
+
+  { id: 'hot', group: 'today', label: 'Hot leads', cadence: 'Daily',
+    desc: 'Tagged Hot and not contacted today. Call these first.',
+    test: (c) => working(c) && hasTag(c, HOT) && commMoreThan(c, DAY) },
+  { id: 'new', group: 'today', label: 'New leads', cadence: 'Until reached',
+    desc: 'Came in within 10 days and you haven’t had a real conversation yet. Keep reaching out until you connect.',
+    test: (c) => createdWithin(c, 10) && commMoreThan(c, 18) && stageIn(c, ['Lead', 'Reaching Out']) },
+  { id: 'back', group: 'today', label: 'Came back', cadence: 'This week',
+    desc: 'Older leads who inquired or replied in the past week but haven’t heard from you lately.',
+    test: (c, s) => hoursSince(lastActivity(s, c.id)) < 7 * DAY && !createdWithin(c, 10) && commMoreThan(c, 7 * DAY) && stageIn(c, [...EARLY, 'Nurture']) },
+  { id: 'appts', group: 'today', label: 'Appointments & met', cadence: 'Weekly',
+    desc: 'People you’ve met or booked who haven’t heard from you in 6+ days.',
+    test: (c) => stageIn(c, ['Met', 'Appointment Set']) && commMoreThan(c, 6 * DAY) },
+  { id: 'clients', group: 'today', label: 'Active clients', cadence: 'Every 5 days',
+    desc: 'Touring, writing offers or listed with you, and not contacted in 5+ days.',
+    test: (c) => stageIn(c, ['Touring Homes', 'Writing Offers', 'Listing Agreement', 'Active Listing']) && commMoreThan(c, 5 * DAY) },
+  { id: 'escrow', group: 'today', label: 'In escrow', cadence: 'Twice a week',
+    desc: 'Under contract and not updated in 3+ days. Clients in escrow should hear from you twice a week.',
+    test: (c) => c.stage === 'Under Contract' && commMoreThan(c, 3 * DAY) },
+
+  { id: 'warming', group: 'touch', label: 'Still warming up', cadence: 'Every 5 days',
+    desc: 'Leads 10–30 days old still in the first stages, not contacted in 5+ days.',
+    test: (c) => stageIn(c, EARLY) && !createdWithin(c, 10) && createdWithin(c, 31) && commMoreThan(c, 5 * DAY) },
+  { id: 'soon', group: 'touch', label: 'Moving in 0–3 months', cadence: 'Weekly',
     desc: 'Nurture contacts planning to move within 3 months, not contacted in a week.',
-    test: (c) => c.timeframe === '0-3 Months' && c.stage === 'Nurture' && commMoreThan(c, 7 * 24) },
-  { id: 'nurture-3-12', group: 'smart', icon: '🌱', label: 'Nurture · 3–12 months',
-    desc: 'Nurture contacts with a timeframe set, not contacted in about a month.',
-    test: (c) => !!c.timeframe && c.stage === 'Nurture' && commMoreThan(c, 28 * 24) },
-  { id: 'nurture-12', group: 'smart', icon: '🍃', label: 'Nurture · 12+ months or unsure',
-    desc: 'Nurture contacts far out or without a timeframe, not contacted in about a month.',
-    test: (c) => !['0-3 Months', '3-6 Months', '6-12 Months'].includes(c.timeframe) && c.stage === 'Nurture' && commMoreThan(c, 28 * 24) },
-  { id: 'nurture-past', group: 'smart', icon: '🍀', label: 'Timeframe has passed',
+    test: (c) => c.stage === 'Nurture' && c.timeframe === '0-3 Months' && commMoreThan(c, 7 * DAY) },
+  { id: 'mid', group: 'touch', label: 'Moving in 3–12 months', cadence: 'Monthly',
+    desc: 'Nurture contacts planning to move in 3–12 months, not contacted in a month.',
+    test: (c) => c.stage === 'Nurture' && ['3-6 Months', '6-12 Months'].includes(c.timeframe) && commMoreThan(c, 30 * DAY) },
+  { id: 'later', group: 'touch', label: 'Someday or unsure', cadence: 'Every 2 months',
+    desc: 'Nurture contacts a year or more out, or without a timeframe, not contacted in 2 months.',
+    test: (c) => c.stage === 'Nurture' && !['0-3 Months', '3-6 Months', '6-12 Months'].includes(c.timeframe) && commMoreThan(c, 60 * DAY) },
+  { id: 'passed', group: 'touch', label: 'Timeframe passed', cadence: 'Now',
     desc: 'Their move date came and went. Check in and update it.',
-    test: (c) => live(c) && timeframePastDays(c) > 7 && commMoreThan(c, 28 * 24) },
-  { id: 'past', group: 'smart', icon: '⏳', label: 'Past clients to check on',
-    desc: 'Closed clients you haven’t talked to in 90+ days. A quarterly hello keeps referrals coming.',
-    test: (c) => c.stage === 'Closed' && commMoreThan(c, 90 * 24) },
-  { id: 'mine', group: 'more', icon: '', label: 'Assigned to me', test: (c, s) => live(c) && c.agentId === s.me },
-  { id: 'notask', group: 'more', icon: '', label: 'No next task', test: (c, s) => working(c) && !s.tasks.some((t) => !t.done && t.contactId === c.id) },
-  { id: 'trash', group: 'more', icon: '', label: 'Trash', test: (c) => c.stage === 'Trash' },
+    test: (c) => working(c) && timeframePastDays(c) > 7 && commMoreThan(c, 28 * DAY) },
+  { id: 'past', group: 'touch', label: 'Past clients', cadence: 'Quarterly',
+    desc: 'Closed with you (or tagged Past client) and not contacted in 90+ days. A quarterly hello keeps referrals coming.',
+    test: (c) => live(c) && (c.stage === 'Closed' || hasTag(c, ['past client'])) && commMoreThan(c, 90 * DAY) },
+  { id: 'sphere', group: 'touch', label: 'Sphere & partners', cadence: 'Every 2 months',
+    desc: 'Tagged Sphere or Referral partner and not contacted in 60+ days.',
+    test: (c) => live(c) && hasTag(c, ['sphere', 'referral partner']) && commMoreThan(c, 60 * DAY) },
+
+  { id: 'mine', group: 'more', label: 'Assigned to me', test: (c, s) => live(c) && c.agentId === s.me },
+  { id: 'notask', group: 'more', label: 'No next task', test: (c, s) => working(c) && !s.tasks.some((t) => !t.done && t.contactId === c.id) },
+  { id: 'trash', group: 'more', label: 'Trash', test: (c) => c.stage === 'Trash' },
 ];
 
 export const EMPTY_FILTERS = { stage: '', source: '', agentId: '', tag: '', last: '' };

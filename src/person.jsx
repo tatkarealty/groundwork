@@ -1,4 +1,4 @@
-import { useApp, go, openTasks, userName, dueTone, lastActivity, relInfo, allDeals } from './ctx.js';
+import { useApp, go, TAGS, openTasks, userName, dueTone, lastActivity, relInfo, allDeals } from './ctx.js';
 import { Icon, Side, Menu, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { STAGES, STAGE_TONE, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, stamp, time, moneyFull, fill, dayDiff } from './lib.js';
 import { act } from './store.js';
@@ -415,14 +415,23 @@ function Relationships({ c }) {
 function Tags({ c }) {
   const { s, dispatch } = useApp();
   const [v, setV] = useState('');
-  const all = [...new Set(s.contacts.flatMap((x) => x.tags))].filter((t) => !c.tags.includes(t));
-  const add = () => { const t = v.trim(); if (t && !c.tags.includes(t)) dispatch({ type: 'contact/update', id: c.id, patch: { tags: [...c.tags, t] } }); setV(''); };
+  const [open, setOpen] = useState(false);
+  const has = (t) => c.tags.some((x) => x.toLowerCase() === t.toLowerCase());
+  const all = [...new Set([...TAGS.map((t) => t.tag), ...s.contacts.flatMap((x) => x.tags)])].filter((t) => !has(t));
+  const put = (t) => { t = t.trim(); if (t && !has(t)) dispatch({ type: 'contact/update', id: c.id, patch: { tags: [...c.tags, t] } }); setV(''); };
+  const add = () => put(v);
+  const std = TAGS.filter((t) => !has(t.tag));
   return (
-    <div className="chips">
-      {c.tags.map((t) => <span className="tag" key={t}>{t}<button aria-label={'Remove ' + t} onClick={() => dispatch({ type: 'contact/update', id: c.id, patch: { tags: c.tags.filter((x) => x !== t) } })}><Icon name="x" size={10} /></button></span>)}
-      <input id="tag-add" className="tag-input" placeholder="Add tag" list="tag-opts" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+    <div className="chips tag-box">
+      {c.tags.map((t) => <span className={'tag' + (t.toLowerCase() === 'hot' ? ' hot' : '')} key={t}>{t}<button aria-label={'Remove ' + t} onClick={() => dispatch({ type: 'contact/update', id: c.id, patch: { tags: c.tags.filter((x) => x !== t) } })}><Icon name="x" size={10} /></button></span>)}
+      <input id="tag-add" className="tag-input" placeholder="Add tag" list="tag-opts" value={v} onChange={(e) => setV(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { setV(''); e.target.blur(); } }} />
       {v.trim() && <ConfirmButtons onSave={add} onCancel={() => setV('')} />}
       <datalist id="tag-opts">{all.map((t) => <option key={t} value={t} />)}</datalist>
+      {open && !v.trim() && std.length > 0 && (
+        <div className="tag-suggest" role="listbox" aria-label="Standard tags">
+          {std.map((t) => <button key={t.tag} type="button" role="option" className="tag-opt" onMouseDown={(e) => { e.preventDefault(); put(t.tag); }} title={t.hint}>+ {t.tag}</button>)}
+        </div>
+      )}
     </div>
   );
 }

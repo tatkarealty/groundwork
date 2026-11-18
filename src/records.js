@@ -2,6 +2,7 @@
 // One-time upgrade of older stage names to Groundwork's own.
 const STAGE_MAP = { Prospect: 'Connected', 'Hot Prospect': 'Appointment Set', 'Active Client': 'Touring Homes', Pending: 'Under Contract', 'Past Client': 'Closed', Sphere: 'Nurture', 'Attempted Contact': 'Reaching Out', 'Spoke with Customer': 'Connected', 'Met with Customer': 'Met', 'Showing Homes': 'Touring Homes', 'Submitting Offers': 'Writing Offers' };
 const TF_MAP = { ASAP: '0-3 Months', '0–3 months': '0-3 Months', '3–6 months': '3-6 Months', '6–12 months': '6-12 Months', '12+ months': '12+ Months', 'Just looking': 'No Plans' };
+const TAG_MAP = { important: 'Hot', 'important smart list': 'Hot', 'zillow smart list': 'Hot', 'past client': 'Past client' };
 const DEAL_MAP = {
   buyers: { 'Buyer Consult': 'Buyer Contract', Showing: 'Buyer Contract', 'Offer Submitted': 'Offer', 'Under Contract': 'Pending' },
   sellers: { 'Listing Appointment': 'Listed', 'Pre-Listing': 'Listed', 'Active Listing': 'Listed', 'Under Contract': 'Pending' },
@@ -10,9 +11,12 @@ export function migrateState(s) {
   let changed = false;
   const contacts = (s.contacts || []).map((c) => {
     const stage = STAGE_MAP[c.stage], tf = TF_MAP[c.timeframe];
-    if (!stage && !tf) return c;
+    // Older "important" tags (from Follow Up Boss) become the standard Hot tag.
+    const oldTags = (c.tags || []).filter((t) => TAG_MAP[String(t).toLowerCase()] && TAG_MAP[String(t).toLowerCase()] !== t);
+    if (!stage && !tf && !oldTags.length) return c;
     changed = true;
-    return { ...c, ...(stage ? { stage } : {}), ...(tf ? { timeframe: tf, timeframeAt: c.timeframeAt || c.created } : {}) };
+    const tags = oldTags.length ? [...new Set((c.tags || []).map((t) => TAG_MAP[String(t).toLowerCase()] || t))] : c.tags;
+    return { ...c, tags, ...(stage ? { stage } : {}), ...(tf ? { timeframe: tf, timeframeAt: c.timeframeAt || c.created } : {}) };
   });
   const deals = (s.deals || []).map((d) => {
     const stage = DEAL_MAP[d.pipeline]?.[d.stage];

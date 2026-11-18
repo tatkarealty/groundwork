@@ -1,4 +1,4 @@
-import { useApp, go, SMART, EMPTY_FILTERS, passes, listTest, openTasks, userName, dueTone } from './ctx.js';
+import { useApp, go, SMART, TAGS, EMPTY_FILTERS, passes, listTest, openTasks, userName, dueTone } from './ctx.js';
 import { Icon, Avatar, StagePill, Side, Modal, Menu, ConfirmSelect } from './ui.jsx';
 import { STAGES, SOURCES, CALL_OUTCOMES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, due, daysSince, priceRange, uid, iso, at, stamp } from './lib.js';
 import { act } from './store.js';
@@ -27,7 +27,7 @@ export function People() {
   const filtering = Object.values(f).some(Boolean);
   const base = listTest(s, listId);
   const rows = useMemo(() => s.contacts.filter((c) => base(c) && (!filtering || passes(c, listId === 'trash' ? { ...f, stage: 'Trash' } : f, s))).sort(SORTS[sort]), [s, listId, f, sort]);
-  const allTags = [...new Set(s.contacts.flatMap((c) => c.tags))].sort();
+  const allTags = [...new Set([...TAGS.map((t) => t.tag), ...s.contacts.flatMap((c) => c.tags)])].sort((a, b) => a.localeCompare(b));
   const curName = SMART.find((l) => l.id === listId)?.label || s.lists.find((l) => l.id === listId)?.name;
   const pickList = (id) => { setListId(id); setF(EMPTY_FILTERS); setSel([]); };
   const setFilter = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setSel([]); };
@@ -51,8 +51,8 @@ export function People() {
   const Item = ({ l }) => {
     const n = l.id === 'all' ? null : count(l.test);
     return (
-      <button className={'sl' + (listId === l.id ? ' on' : '')} onClick={() => pickList(l.id)} title={l.desc}>
-        <span className="sl-ic" aria-hidden="true">{l.icon || ''}</span><span className="grow ellipsis">{l.label}</span>{n ? <span className="sl-n">{n}</span> : null}
+      <button className={'sl' + (listId === l.id ? ' on' : '') + (l.group === 'today' && n ? ' due' : '')} id={'sl-' + l.id} onClick={() => pickList(l.id)} title={l.desc}>
+        <span className="grow ellipsis">{l.label}</span>{n ? <span className="sl-n">{n}</span> : null}
       </button>
     );
   };
@@ -61,23 +61,25 @@ export function People() {
       <aside className="people-side" aria-label="Smart lists">
         <div className="side-h"><Icon name="people" size={16} /><b>People</b></div>
         <Item l={SMART[0]} />
-        <div className="side-label">Smart Lists</div>
-        {SMART.filter((l) => l.group === 'smart').map((l) => <Item key={l.id} l={l} />)}
+        <div className="side-label">Call today</div>
+        {SMART.filter((l) => l.group === 'today').map((l) => <Item key={l.id} l={l} />)}
+        <div className="side-label">Keep in touch</div>
+        {SMART.filter((l) => l.group === 'touch').map((l) => <Item key={l.id} l={l} />)}
         {s.lists.length > 0 && <div className="side-label">My Lists</div>}
         {s.lists.map((l) => (
           <div key={l.id} className="custom-list">
-            <button className={'sl' + (listId === l.id ? ' on' : '')} onClick={() => pickList(l.id)}><span className="sl-ic" /><span className="grow ellipsis">{l.name}</span><span className="sl-n">{s.contacts.filter((c) => passes(c, l.filters, s)).length}</span></button>
+            <button className={'sl' + (listId === l.id ? ' on' : '')} onClick={() => pickList(l.id)}><span className="grow ellipsis">{l.name}</span><span className="sl-n">{s.contacts.filter((c) => passes(c, l.filters, s)).length}</span></button>
             <button className="icon-btn xs" aria-label={'Delete list ' + l.name} onClick={() => { dispatch({ type: 'list/delete', id: l.id }); if (listId === l.id) pickList('all'); }}><Icon name="x" size={12} /></button>
           </div>
         ))}
-        <div className="side-label">More</div>
+        <div className="side-label">Views</div>
         {SMART.filter((l) => l.group === 'more').map((l) => <Item key={l.id} l={l} />)}
       </aside>
 
       <section className="people-main">
         <div className="list-title">
-          <h1><span aria-hidden="true">{cur?.icon || ''}</span> {curName}</h1>
-          {cur?.desc && <p className="list-desc">{cur.desc}</p>}
+          <h1>{curName || 'All people'}</h1>
+          {cur?.desc && <p className="list-desc">{cur.cadence && <span className="cadence">{cur.cadence}</span>}{cur.desc}</p>}
         </div>
 
         <div className="people-tools">
