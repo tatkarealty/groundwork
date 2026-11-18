@@ -95,6 +95,8 @@ export function Logins() {
   const [teams, setTeams] = useState([]);
   const [err, setErr] = useState('');
   const mySides = account?.sides || ['res', 'com'];
+  // Commercial is an add-on: when the company doesn't have it, everything here is residential.
+  const comOn = mySides.includes('com');
   const BLANK = { name: '', email: '', role: 'agent', team: isLead ? account.team : '', sides: [mySides[0] || 'res'] };
   const [f, setF] = useState(BLANK);
   const [issued, setIssued] = useState(null);
@@ -178,7 +180,8 @@ export function Logins() {
                     <div className="sees">
                       <span className="dim">Sees</span>
                       {u.role === 'owner'
-                        ? <><span className="side-tag on">Residential</span><span className="side-tag on">Commercial</span><span className="dim">· owners see everything</span></>
+                        ? <><span className="side-tag on">Residential</span>{comOn && <span className="side-tag on">Commercial</span>}<span className="dim">· owners see everything</span></>
+                        : !comOn ? <span className="side-tag on">Residential</span>
                         : editable ? <SidePicker value={u.sides} allowed={isOwner ? null : mySides} onChange={(sides) => run(() => api('users/update', { email: u.email, sides }), 'Access updated')} />
                         : <>{u.sides.map((x) => <span key={x} className="side-tag on">{x === 'res' ? 'Residential' : 'Commercial'}</span>)}</>}
                       {u.role !== 'owner' && <span className="dim">· {u.role === 'lead' ? 'their whole team’s people' : 'only their own people'}</span>}
@@ -200,8 +203,8 @@ export function Logins() {
           {isOwner && f.role !== 'owner' && <select id="lg-team" className="input auto" value={f.team} onChange={(e) => setF({ ...f, team: e.target.value })}>{f.role !== 'lead' && <option value="">No team</option>}{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
           <div className="sees full-row">
             <span className="muted">Access</span>
-            {f.role === 'owner' ? <span className="dim">Owners see residential and commercial.</span> : <SidePicker value={f.sides} allowed={isOwner ? null : mySides} onChange={(sides) => setF({ ...f, sides })} />}
-            <span className="dim">{f.role === 'owner' ? '' : (f.sides.length === 2 ? 'Residential and commercial' : f.sides[0] === 'com' ? 'Commercial only' : 'Residential only') + (f.role === 'lead' ? ', for everyone on ' + (teamName(f.team) || 'their team') : ', their own people') + '.'}</span>
+            {f.role === 'owner' ? <span className="dim">{comOn ? 'Owners see residential and commercial.' : 'Owners see everything.'}</span> : !comOn ? <span className="side-tag on">Residential</span> : <SidePicker value={f.sides} allowed={isOwner ? null : mySides} onChange={(sides) => setF({ ...f, sides })} />}
+            <span className="dim">{f.role === 'owner' || !comOn ? '' : (f.sides.length === 2 ? 'Residential and commercial' : f.sides[0] === 'com' ? 'Commercial only' : 'Residential only') + (f.role === 'lead' ? ', for everyone on ' + (teamName(f.team) || 'their team') : ', their own people') + '.'}</span>
           </div>
           <button className="btn primary" type="submit" disabled={!f.name.trim() || !f.email.trim()}><Icon name="plus" />{isLead ? 'Add agent' : 'Create login'}</button>
         </form>
