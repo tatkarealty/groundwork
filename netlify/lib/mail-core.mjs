@@ -3,7 +3,7 @@
 //    through that mailbox (it shows in their Sent folder) and replies from leads sync back in.
 //  - Without a connected mailbox, email goes out through Resend from their own address (if the
 //    domain is verified there) or "Name via Groundwork".
-//  - Opens and clicks are tracked; scheduled emails, email blasts and automated action-plan emails
+//  - Opens are tracked; link clicks only on blasts and plan emails (one-to-one emails keep real links); scheduled emails, email blasts and automated action-plan emails
 //    wait in an outbox that a scheduled function works through every few minutes.
 import { createHmac, createHash, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
 import { reducer, act } from '../../src/store.js';
@@ -136,7 +136,9 @@ export function readUnsub(secret, token) {
 }
 
 // Puts together the final text + HTML: body, signature, optional unsubscribe footer, tracking.
-export function compose({ body, signature, track, origin, secret, trackId, unsubscribe, footerAddress }) {
+// clicks: reroute links through Groundwork to count clicks. Only for blasts and plan emails —
+// one-to-one emails keep their real links so they look like normal mail to spam filters.
+export function compose({ body, signature, track, clicks = true, origin, secret, trackId, unsubscribe, footerAddress }) {
   const sigText = signature ? '\n\n' + signature : '';
   const footText = unsubscribe ? `\n\n—\n${footerAddress ? footerAddress + '\n' : ''}Don’t want these emails? Unsubscribe: ${unsubscribe}` : '';
   const text = body + sigText + footText;
@@ -144,7 +146,7 @@ export function compose({ body, signature, track, origin, secret, trackId, unsub
   if (unsubscribe) html += `<div style="margin-top:28px;font-size:11.5px;color:#8a929b">${footerAddress ? esc(footerAddress) + '<br>' : ''}Don’t want these emails? <a href="${esc(unsubscribe)}" style="color:#8a929b">Unsubscribe</a></div>`;
   if (track && trackId) {
     const t = trackToken(secret, trackId);
-    html = html.replace(/<a href="([^"]+)">/g, (m, u) => {
+    if (clicks) html = html.replace(/<a href="([^"]+)">/g, (m, u) => {
       const url = u.replace(/&amp;/g, '&');
       if (url === unsubscribe) return m;
       return `<a href="${origin}/api/t/c/${t}?u=${encodeURIComponent(url)}&s=${clickSig(secret, trackId, url)}">`;
@@ -300,7 +302,7 @@ export async function deliver(ctx, { me, contact, to, subject, body, attachments
   const trackId = rid('m', 8);
   const settings = s.mailSettings || {};
   const unsubscribe = marketing ? `${origin}/api/t/u/${unsubToken(secret, contact.id, to)}` : null;
-  const { text, html } = compose({ body, signature: meUser.signature || '', track, origin, secret, trackId, unsubscribe, footerAddress: settings.footerAddress || '' });
+  const { text, html } = compose({ body, signature: meUser.signature || '', track, clicks: !!marketing, origin, secret, trackId, unsubscribe, footerAddress: settings.footerAddress || '' });
   const files = attachments.length ? await loadAttachments(storage, attachments) : [];
   const sent = await sendAs(ctx, me, { to, subject, text, html, bcc, attachments: files, gwId: trackId });
   return act(contact.id, 'email', body, { dir: 'out', subject, by: meUser.id || null, to, sent: true, via: sent.via, trackId: track ? trackId : null, attachments: attachments.map((a) => ({ name: a.name, size: a.size })), ...(blastId ? { blastId } : {}), ...(runId ? { runId } : {}), ...(taskId ? { taskId } : {}) });

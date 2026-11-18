@@ -64,7 +64,7 @@ export function EmailSettings({ arg }) {
         <div className="pad col" style={{ gap: 10 }}>
           <textarea id="em-signature" className="input" style={{ minHeight: 110 }} value={sig} onChange={(e) => setSig(e.target.value)} placeholder={`${account.name}\nTatka Realty\n(602) 555-0100`} maxLength={1500} />
           <div className="row" style={{ gap: 10 }}>
-            <label className="row" style={{ gap: 8 }}><input type="checkbox" id="em-track" checked={me?.trackEmail !== false} onChange={(e) => me && dispatch({ type: 'user/update', id: me.id, patch: { trackEmail: e.target.checked } })} />Track when people open emails and click links</label>
+            <label className="row" style={{ gap: 8 }}><input type="checkbox" id="em-track" checked={me?.trackEmail !== false} onChange={(e) => me && dispatch({ type: 'user/update', id: me.id, patch: { trackEmail: e.target.checked } })} />Track when people open emails, and link clicks on blasts and plan emails</label>
             <span className="grow" />
             <button className="btn primary" id="em-sig-save" disabled={!me || sig === (me?.signature || '')} onClick={() => { dispatch({ type: 'user/update', id: me.id, patch: { signature: sig.trim() } }); toast('Signature saved'); }}>Save signature</button>
           </div>

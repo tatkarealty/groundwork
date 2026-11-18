@@ -560,7 +560,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <p class="included-h">Every plan includes</p>
   <ul class="included">
     <li>Lead CRM with smart lists, tasks and action plans</li>
-    <li>Email from your own Outlook or Gmail, with opens and clicks</li>
+    <li>Email from your own Outlook or Gmail, with open tracking</li>
     <li>Lead pages, QR codes and booking links</li>
     <li>Transaction checklists with broker review</li>
     <li>E-signing with signing order and identity checks</li>
