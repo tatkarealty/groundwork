@@ -5,11 +5,12 @@ import { randomBytes } from 'node:crypto';
 import { makeAccess } from './access.mjs';
 import { ALLOWED_TYPES, MAX_BYTES, safeName } from './storage.mjs';
 import { TX_TYPES } from '../../src/txdata.js';
+import { reviewRoutes } from './review-core.mjs';
 
 const id = (p) => p + randomBytes(6).toString('hex');
 const nowIso = () => new Date().toISOString();
 
-export async function handleDocs(req, { me, db, storage, json, readBody, authUsers = {} }) {
+export async function handleDocs(req, { me, db, storage, json, readBody, authUsers = {}, mail = null, secret = '', base = '', company = '' }) {
   const url = new URL(req.url);
   const route = url.pathname.replace(/^\/api\/docs\/?/, '').replace(/\/$/, '');
   if (!storage) return json({ error: 'Document storage isn’t connected.' }, 503);
@@ -37,6 +38,12 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
   }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const { data } = await readBody(req);
+
+  /* ---- outside broker review (emailed link) ---- */
+  if (['send-review', 'review-resend', 'review-cancel'].includes(route)) {
+    const out = await reviewRoutes(route, data, { me, db, find, access, json, mail, secret, base, company, rows });
+    if (out) return out;
+  }
 
   /* ---- step 1: get a one-time upload link ---- */
   if (route === 'upload') {

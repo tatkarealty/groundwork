@@ -2,6 +2,7 @@ import { useApp, go, contactOf, userName, canReview, reviewQueue, relInfo } from
 import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateInput, num, phoneFmt, fromInputs } from './lib.js';
 import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
+import { SendReviewModal, OutsideReviews } from './outside-review.jsx';
 import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft, RETENTION_YEARS } from './txdata.js';
 
 const { useState, useRef } = React;
@@ -308,12 +309,14 @@ export function TxPage({ tx }) {
   const c = contactOf(s, tx.contactId);
   const save = (patch, log) => dispatch({ type: 'tx/save', tx: { ...tx, ...patch }, log, by: account?.name || null });
   const [delOpen, setDelOpen] = useState(false);
+  const [sendRev, setSendRev] = useState(false);
   const envs = (s.envelopes || []).filter((e) => e.txId === tx.id);
   const locked = docs.some((d) => ['approved', 'rejected'].includes(d.status) || d.versions.some((v) => v.signed)) || envs.some((e) => e.status === 'completed');
   const meId = s.me;
   const canPurge = live && account && (account.role === 'owner' || (!locked && (account.role === 'lead' || tx.agentId === meId)));
   return (
     <div className="tx-page">
+      {sendRev && <SendReviewModal tx={tx} docs={docs} onClose={() => setSendRev(false)} />}
       {delOpen && <DeleteTxModal tx={tx} docs={docs} envs={envs} locked={locked} onClose={() => setDelOpen(false)} />}
       <div className="tx-head panel">
         <div className="grow" style={{ minWidth: 0 }}>
@@ -338,7 +341,7 @@ export function TxPage({ tx }) {
         <div className="col">
           {!live && <div className="banner">Document uploads work on the live site at groundhq.app.</div>}
           <div className="panel">
-            <div className="scard-h"><Icon name="tasks" size={15} /><span className="grow">Checklist</span>{p.complete ? <span className="pill xs good">File complete</span> : <span className="dim" style={{ fontWeight: 400, fontSize: 13 }}>{p.done} of {p.total} done · {p.waiting} waiting · {p.fix} need changes</span>}</div>
+            <div className="scard-h"><Icon name="tasks" size={15} /><span className="grow">Checklist</span>{p.complete ? <span className="pill xs good">File complete</span> : <span className="dim" style={{ fontWeight: 400, fontSize: 13 }}>{p.done} of {p.total} done · {p.waiting} waiting · {p.fix} need changes</span>}{live && docs.some((d) => d.versions?.length) && <button className="btn xs" id="send-review" style={{ marginLeft: 8 }} onClick={() => setSendRev(true)} title="Email documents to a broker who isn’t on Groundwork"><Icon name="mail" size={12} />Send for review</button>}</div>
             <div className="checklist">{type?.items.map((it) => <ChecklistRow key={it.key} tx={tx} item={it} doc={docs.find((d) => d.item === it.key)} live={live} save={save} />)}</div>
           </div>
           <div className="panel">
@@ -351,6 +354,7 @@ export function TxPage({ tx }) {
           <div className="retention dim"><Icon name="lock" size={13} />A wrong file can be deleted while it's still waiting on review, and a whole transaction opened by mistake can be deleted from the top of the page. Real transaction records must be kept {RETENTION_YEARS} years after the transaction ends (Arizona).</div>
         </div>
         <div className="col">
+          <OutsideReviews tx={tx} docs={docs} />
           <Signatures tx={tx} />
           <TxDetails tx={tx} save={save} />
           <KeyDates tx={tx} save={save} />
@@ -458,7 +462,7 @@ function ChecklistRow({ tx, item, doc, live, save }) {
           </div>
         )}
         {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
-        {doc?.review && <div className={'review-note ' + doc.review.decision}><b>{doc.review.decision === 'approved' ? 'Approved' : 'Needs changes'}</b> by {doc.review.by?.name || doc.review.by?.email} · {stamp(doc.review.at)}{doc.review.note && <div>{doc.review.note}</div>}</div>}
+        {doc?.review && <div className={'review-note ' + doc.review.decision}><b>{doc.review.decision === 'approved' ? 'Approved' : 'Needs changes'}</b> by {doc.review.by?.name || doc.review.by?.email}{doc.review.by?.outside ? ' (outside review)' : ''} · {stamp(doc.review.at)}{doc.review.note && <div>{doc.review.note}</div>}</div>}
         {reviewing === 'rejected' && (
           <div className="col" style={{ gap: 6, marginTop: 8 }}>
             <textarea id={'note-' + item.key} className="input" placeholder="What needs to change? The agent gets this as a task." value={note} onChange={(e) => setNote(e.target.value)} autoFocus />

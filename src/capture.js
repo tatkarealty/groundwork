@@ -107,6 +107,8 @@ textarea{min-height:90px;resize:vertical}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:420px){.row2{grid-template-columns:1fr}h1{font-size:23px}}`;
 const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+export const pageShell = (title, accent, body, script = '') => shell(title, accent, body, script);
+export const escHtml = esc;
 const shell = (title, accent, body, script = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"><style>${BASE_CSS(accent)}</style></head><body>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
 const whoBlock = (agent, company) => `<div class="who"><div class="av" aria-hidden="true">${esc(initials(agent?.name))}</div><div><b>${esc(agent?.name || '')}</b><span>${esc(company || '')}</span></div></div>`;

@@ -7,6 +7,7 @@ import { mailContext } from '../lib/mail-env.mjs';
 import { getMailbox } from '../lib/mail-core.mjs';
 import { hasCalendar, busyTimes, addEvent, removeEvent } from '../lib/calendar.mjs';
 import { handleLeadPage, handleBooking } from '../lib/capture-core.mjs';
+import { handleReviewLink } from '../lib/review-core.mjs';
 import { messagePageHtml } from '../../src/capture.js';
 import { hooksFor } from '../lib/hooks.mjs';
 
@@ -45,6 +46,12 @@ export default async (req) => {
   try {
     if (parts[0] === 'p') return withHeaders(await handleLeadPage(req, parts.slice(1), ctx));
     if (parts[0] === 'b') return withHeaders(await handleBooking(req, parts.slice(1), ctx));
+    if (parts[0] === 'r') {
+      // Review pages hold approve buttons, so they can't be framed by other sites.
+      const res = withHeaders(await handleReviewLink(req, parts.slice(1), { ...ctx, storage: mc.storage }));
+      res.headers.set('Content-Security-Policy', HEADERS['Content-Security-Policy'].replace('frame-ancestors *', "frame-ancestors 'none'"));
+      return res;
+    }
     return notFound();
   } catch (e) {
     console.error(e);
@@ -60,4 +67,4 @@ function withFrom(mc, company) {
   return { send: (m) => mc.mail.send({ ...m, from: `${String(company).replace(/[<>"]/g, '')} <${addr}>` }) };
 }
 
-export const config = { path: ['/p/*', '/b/*', '/o/*/p/*', '/o/*/b/*'] };
+export const config = { path: ['/p/*', '/b/*', '/r/*', '/o/*/p/*', '/o/*/b/*', '/o/*/r/*'] };

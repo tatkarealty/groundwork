@@ -43,6 +43,7 @@ export function makeAccess(user, rows, authUsers = {}) {
       case 'transactions': return txVisible(d);
       case 'docs': return allowedTx(d.txId);
       // Signing requests follow their transaction, else their client, else whoever sent them.
+      case 'reviewreqs': return !!d.txId && allowedTx(d.txId);
       case 'envelopes': return (d.txId && allowedTx(d.txId)) || (d.contactId && allowedContact(d.contactId)) || covered.has(low(d.createdBy?.email));
       // Scheduled emails follow their person; blasts and their stats follow the sender.
       case 'outbox': return d.contactId ? allowedContact(d.contactId) : covered.has(low(d.by?.email));

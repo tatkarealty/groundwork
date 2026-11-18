@@ -157,5 +157,5 @@ export function makeSeed() {
 }
 
 export function emptyState() {
-  return { version: 2, sample: false, me: 'u1', users: [USERS[0]], contacts: [], deals: [], tasks: [], appts: [], activities: [], plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW.map((r) => ({ ...r, agentId: 'u1' })), lists: [], transactions: [], docs: [], envelopes: [], optouts: [], outbox: [], blasts: [], emailstats: [], emailoptouts: [], leadpages: [], bookings: [] };
+  return { version: 2, sample: false, me: 'u1', users: [USERS[0]], contacts: [], deals: [], tasks: [], appts: [], activities: [], plans: PLANS, templates: TEMPLATES, leadFlow: LEADFLOW.map((r) => ({ ...r, agentId: 'u1' })), lists: [], transactions: [], docs: [], envelopes: [], optouts: [], outbox: [], blasts: [], emailstats: [], emailoptouts: [], leadpages: [], bookings: [], reviewreqs: [] };
 }

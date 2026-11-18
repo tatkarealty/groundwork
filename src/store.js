@@ -123,6 +123,10 @@ export function reducer(s, a) {
       const list = s.envelopes || [];
       return { ...s, envelopes: list.some((e) => e.id === a.envelope.id) ? list.map((e) => (e.id === a.envelope.id ? a.envelope : e)) : [...list, a.envelope] };
     }
+    case 'rr/merge': {
+      const list = s.reviewreqs || [];
+      return { ...s, reviewreqs: list.some((e) => e.id === a.req.id) ? list.map((e) => (e.id === a.req.id ? a.req : e)) : [...list, a.req] };
+    }
     case 'tx/purge': {
       // Drop what the server already deleted (transaction file, its documents, signing requests, date tasks).
       const k = new Set(a.removed.map((x) => x.kind + ':' + x.id));

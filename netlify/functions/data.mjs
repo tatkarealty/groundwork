@@ -43,7 +43,7 @@ export default async (req, context) => {
       // Documents are written only by /api/docs (server-stamped history), and transaction
       // records are never deleted — Arizona brokers must keep them for 5 years.
       // Signing requests (envelopes) are written only by /api/esign and /sign.
-      const serverOnly = ['docs', 'envelopes', 'optouts', 'outbox', 'blasts', 'emailstats', 'emailoptouts'];
+      const serverOnly = ['docs', 'envelopes', 'optouts', 'outbox', 'blasts', 'emailstats', 'emailoptouts', 'reviewreqs'];
       let upserts = clean(body.upserts, true).filter((x) => !serverOnly.includes(x.kind));
       let deletes = clean(body.deletes, false).filter((x) => !serverOnly.includes(x.kind) && x.kind !== 'transactions');
       let skipped = 0;
