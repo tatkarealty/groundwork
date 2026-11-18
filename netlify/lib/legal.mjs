@@ -84,7 +84,7 @@ export const termsPage = () => shell('Terms of Service', `
 
 export const privacyPage = () => shell('Privacy Policy', `
 <h1>Privacy Policy</h1><p class="upd">Last updated ${UPDATED}</p>
-<div class="box">This explains what ${ENTITY} collects, why, and who it’s shared with. In short: your company’s data is yours, it’s walled off from every other company, and we don’t sell it.</div>
+<div class="box">This explains what ${ENTITY} collects, why, and who it’s shared with. In short: your company’s data is yours, it’s kept separate from every other company, and we don’t sell it.</div>
 
 <h2>What we collect</h2>
 <ul><li><b>Account details:</b> names, emails and phone numbers of the people who sign up and the logins they create.</li>
@@ -109,7 +109,7 @@ export const privacyPage = () => shell('Privacy Policy', `
 <p>We may also share information if the law requires it, or as part of a sale or merger of the business, in which case this policy continues to apply.</p>
 
 <h2>Security</h2>
-<p>Each company’s data is kept in its own walled-off workspace. Connections are encrypted, passwords are stored only as secure hashes, and access is limited to the logins your company creates.</p>
+<p>Each company’s data is kept in its own private workspace. Connections are encrypted, passwords are stored only as secure hashes, and access is limited to the logins your company creates.</p>
 
 <h2>How long we keep it</h2>
 <p>For as long as your account is open. After it closes, we delete your company’s data within 60 days, unless the law requires us to keep something longer. Backups age out on their own schedule.</p>

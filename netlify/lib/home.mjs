@@ -12,7 +12,7 @@ const planCol = (p) => `<div class="plan${p.id === 'team' ? ' pop' : ''}" id="pl
     <p class="price"><b class="disp">$${p.price}</b><span>/month</span></p>
     <p class="seats">${p.users === 1 ? '1 user' : `Up to ${p.users} users`}${p.extra ? `, then $${p.extra}/month per additional user` : ''}</p>
     <p class="blurb">${p.blurb}</p>
-    <a class="btn ${p.id === 'team' ? 'blue' : 'line'}" href="#request" data-kind="signup" data-plan="${p.id}" data-size="${SIZE[p.id]}">Get started</a>
+    <a class="btn ${p.id === 'team' ? 'blue' : 'line'}" href="#request" data-kind="signup" data-plan="${p.id}" data-size="${SIZE[p.id]}">Start free trial</a>
   </div>`;
 
 const LOGO = (s = 28) => `<svg width="${s}" height="${s}" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="3" width="24" height="5" rx="1.5" fill="#0099d7"/><rect x="4" y="10.5" width="18" height="5" rx="1.5" fill="#f4f6f8"/><rect x="7" y="18" width="12" height="5" rx="1.5" fill="#f4f6f8" opacity="0.45"/></svg>`;
@@ -37,7 +37,7 @@ const FEATURES = [
   ['pen', 'Built-in e-signing', 'Signing order, identity checks, several documents in one request and a completion certificate.'],
   ['people', 'Teams & permissions', 'Owners, team leads and agents each see what they should, by team and by side.'],
   ['bolt', 'Webhooks & lead API', 'Send website leads in, and new leads, bookings and signings out to Zapier.'],
-  ['lock', 'Your own private workspace', 'Every company is walled off: logins, leads, files and signing links.'],
+  ['lock', 'Your own private workspace', 'Each company gets its own private space: logins, leads, files and signing links.'],
 ];
 
 const STEPS = [
@@ -55,7 +55,7 @@ const stepHtml = ([title, text, imgs, kind, alt], i) => `<div class="step${i % 2
   </div>`;
 
 const FAQ = [
-  ['Can anyone else see my leads?', 'No. Every company on Groundwork has its own walled-off workspace — its own logins, leads, files, email connections and signing links. Other companies can’t see your data.'],
+  ['Can anyone else see my leads?', 'No. Every company on Groundwork has its own private workspace — its own logins, leads, files, email connections and signing links. Other companies can’t see your data.'],
   ['Can I bring my contacts from another CRM?', 'Yes. Export your contacts as a CSV from your current CRM and import them under Admin → Import / Export.'],
   ['My broker isn’t on Groundwork. Can they still review my files?', 'Yes. Send the documents for outside review and your broker gets an email link to approve or send back each one, with no account needed. Their decisions show up on your transaction.'],
   ['How do e-signatures work?', 'Each signer gets a link and confirms who they are before signing. Every signed document comes with a completion certificate showing who signed, when, and how they were verified.'],
@@ -101,6 +101,10 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .hero{background:var(--black);color:#fff;padding:72px 0 0;overflow:hidden;position:relative}
 .hero .top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:center}
 .hero h1{font-size:clamp(44px,5.4vw,78px);margin:0}
+.hero .tag{display:inline-flex;align-items:center;gap:10px;margin:0 0 22px;padding:7px 16px 7px 12px;border-radius:999px;border:1px solid #2e353c;background:#0b0d10;color:#e6ebf0;font-weight:600;font-size:15px}
+.hero .tdot{width:9px;height:9px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 4px rgba(0,153,215,.22)}
+.trial-note{display:inline-block;background:var(--card);border:1px solid var(--rule);border-left:4px solid var(--blue);border-radius:10px;padding:12px 18px;margin:-20px 0 40px;color:var(--muted)}
+.trial-note b{color:var(--ink)}
 .hero .lede{font-size:clamp(17px,1.6vw,20px);color:#c9d1d9;max-width:32em;margin:24px 0 30px}
 .hero .ctas{display:flex;gap:12px;flex-wrap:wrap}
 .hero .fine{color:#8b95a0;font-size:14px;margin:18px 0 0}
@@ -220,7 +224,7 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .included li{padding-left:26px;position:relative}
 .included li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;height:7px;border-left:2px solid var(--blue);border-bottom:2px solid var(--blue);transform:rotate(-45deg)}
 
-/* walled off */
+/* privacy */
 .walls{background:var(--card);border-block:1px solid var(--rule);margin-top:72px;padding:80px 0}
 .walls .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
 .walls h2{font-size:clamp(30px,3.6vw,46px);margin:0 0 16px}
@@ -386,10 +390,11 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 <section class="hero"><div class="wrap">
   <div class="top">
     <div>
+      <p class="tag"><span class="tdot" aria-hidden="true"></span>The all-in-one system for real estate</p>
       <h1 class="disp">Every deal, from first call to closed file.</h1>
-      <p class="lede">Groundwork is one place for real estate agents, teams and brokerages to work leads, run transactions and get documents signed — instead of paying for four tools and stitching them together.</p>
-      <div class="ctas">${billing ? '<a class="btn blue" href="#pricing">Start your free trial</a><a class="btn ghost-w" href="#request">Request a demo</a>' : '<a class="btn blue" href="#request">Request a demo</a><a class="btn ghost-w" href="#pricing">See pricing</a>'}</div>
-      <p class="fine">${billing ? '14 days free, then from $59/month. Cancel anytime.' : 'Plans from $59/month. Built by a working broker.'}</p>
+      <p class="lede">Your CRM, transaction files and e-signing in one system, built for agents, teams and brokerages — instead of paying for four tools and stitching them together.</p>
+      <div class="ctas">${billing ? '<a class="btn blue" href="#pricing">Start your free trial</a>' : '<a class="btn blue" href="#request" data-kind="signup">Start your free trial</a>'}<a class="btn ghost-w" href="#request" data-kind="demo">Request a demo</a></div>
+      <p class="fine">Free for 14 days, then from $59/month. Cancel anytime.</p>
     </div>
     <div class="stack" aria-hidden="true">
       <div class="base"><img src="/assets/home/crm.jpg" alt="" width="2040" height="1230"></div>
@@ -405,7 +410,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   </div>
 </div></section>
 
-<div class="marquee" aria-hidden="true"><div class="track">${Array(2).fill(['Smart lists', 'Lead pages', 'QR codes', 'Booking links', 'Email from Outlook & Gmail', 'Action plans', 'Transaction checklists', 'Broker review', 'E-signing', 'Webhooks', 'Teams & permissions']).flat().map((t) => `<span>${t}</span>`).join('')}</div></div>
+<div class="marquee" aria-hidden="true"><div class="track">${Array(2).fill(['14-day free trial', 'Smart lists', 'Lead pages', 'QR codes', 'Booking links', 'Email from Outlook & Gmail', 'Action plans', 'Transaction checklists', 'Broker review', 'E-signing', 'Webhooks', 'Teams & permissions']).flat().map((t) => `<span>${t}</span>`).join('')}</div></div>
 
 <section class="pain"><div class="wrap">
   <div><h2 class="disp sec">Sound familiar?</h2><p class="lead-in">Most agents run their business across a CRM, a transaction system, an e-sign account and a booking app — and pay for every one.</p></div>
@@ -451,7 +456,8 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 
 <section class="pricing" id="pricing"><div class="wrap">
   <h2 class="disp sec">One price for all three.</h2>
-  <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.${billing ? ' Every plan starts with 14 days free.' : ''}</p>
+  <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
+  <p class="trial-note"><b>Every plan starts with a 14-day free trial.</b> Use everything with your own leads and deals before you pay a cent.</p>
   <div class="plans">
   ${PLANS.map(planCol).join('\n  ')}
   </div>
@@ -467,8 +473,8 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 </div></section>
 
 <section class="walls"><div class="wrap">
-  <div><h2 class="disp">Your company, walled off.</h2>
-  <p>Every company on Groundwork gets its own workspace: its own logins, leads, files, email connections and signing links. Nobody outside your company can see your data.</p>
+  <div><h2 class="disp">Your data stays yours.</h2>
+  <p>Every company on Groundwork gets its own private workspace: its own logins, leads, files, email connections and signing links. Nobody outside your company can see your data.</p>
   <p>Inside it, you decide who sees what, by team and by residential or commercial side.</p></div>
   <div class="lots" aria-hidden="true"><div class="lot you">Your company</div><div class="lot"></div><div class="lot"></div><div class="lot"></div><div class="lot"></div></div>
 </div></section>
@@ -486,7 +492,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 
 <section class="req" id="request"><div class="wrap">
   <div class="side"><h2 class="disp">See it with your own deals.</h2>
-  <p>Tell us a little about your business. We’ll set up a walkthrough, or get your company’s account ready if you’re set to start.</p></div>
+  <p>Tell us a little about your business. We’ll set up a walkthrough, or get your company’s account ready — every plan starts with a 14-day free trial.</p></div>
   <form class="card" id="req-form" novalidate>
     <fieldset class="f full"><legend>I’d like</legend>
       <div class="choice"><label><input type="radio" name="kind" value="demo" checked> A demo</label><label><input type="radio" name="kind" value="signup"> An account</label></div>

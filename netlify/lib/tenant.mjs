@@ -1,4 +1,4 @@
-// Companies (tenants). Every company gets its own walled-off workspace: its own rows in
+// Companies (tenants). Every company gets its own private workspace: its own rows in
 // gw_records (org column), its own files (storage prefix), its own blobs (key prefix),
 // and its own signing secret, so a link or token made for one company never works in another.
 //
