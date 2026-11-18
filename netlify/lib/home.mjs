@@ -1,11 +1,12 @@
-// The public home page at groundhq.app for signed-out visitors: what Groundwork is, and
-// a form to request a demo or an account. Requests land on the Platform page.
+// The public home page at groundhq.app for signed-out visitors: what Groundwork is, how it
+// works, what it costs, and a form to request a demo or an account (requests land on Platform).
 import ICONS from './icons.gen.mjs';
 import { PLANS } from '../../src/plans.js';
 
 const MARKS = { solo: 48, team: 72, brokerage: 96 };
 const SIZE = { solo: '1', team: '6-20', brokerage: '21-50' };
-const planCol = (p) => `<div class="plan" id="plan-${p.id}">
+const planCol = (p) => `<div class="plan${p.id === 'team' ? ' pop' : ''}" id="plan-${p.id}">
+    ${p.id === 'team' ? '<span class="badge">Built for teams</span>' : ''}
     <span class="mark" style="width:${MARKS[p.id]}px;background:${p.id === 'team' ? 'var(--blue)' : p.id === 'brokerage' ? 'var(--ink)' : '#8a939c'}"></span>
     <h3>${p.name}</h3>
     <p class="price"><b class="disp">$${p.price}</b><span>/month</span></p>
@@ -15,101 +16,244 @@ const planCol = (p) => `<div class="plan" id="plan-${p.id}">
   </div>`;
 
 const LOGO = (s = 28) => `<svg width="${s}" height="${s}" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="3" width="24" height="5" rx="1.5" fill="#0099d7"/><rect x="4" y="10.5" width="18" height="5" rx="1.5" fill="#f4f6f8"/><rect x="7" y="18" width="12" height="5" rx="1.5" fill="#f4f6f8" opacity="0.45"/></svg>`;
+// Line icons for the feature grid (24px, stroke).
+const I = {
+  inbox: 'M4 13h4l2 3h4l2-3h4M5 5h14l1 8v6H4v-6z', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
+  plan: 'M5 4v16M5 5h11l-2 4 2 4H5', link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', cal: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
+  folder: 'M3 6h6l2 2h10v11H3z', check: 'M5 12l4 4 10-10', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',
+  people: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 6', bolt: 'M13 3L5 14h6l-1 7 8-11h-6z',
+};
+const icon = (k) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k]}"/></svg>`;
+
+const FEATURES = [
+  ['inbox', 'Leads land in one inbox', 'Website, Zillow, open houses and your own pages, tagged by source and assigned by your rules.'],
+  ['list', 'Smart lists', 'A “Call today” list that only shows who’s due, plus keep-in-touch lists on the right cadence.'],
+  ['mail', 'Email from your own inbox', 'Connect Outlook or Gmail. Opens, clicks and replies show on the lead.'],
+  ['plan', 'Action plans', 'Calls, texts and emails scheduled by day. Automatic emails go out on their own.'],
+  ['link', 'Lead pages & QR codes', 'Link-in-bio pages and open-house sign-ins that drop leads straight into your CRM.'],
+  ['cal', 'Booking links', 'Clients pick a time. It lands on your calendar with a confirmation for both of you.'],
+  ['folder', 'Transaction files', 'The right checklist for each side, key dates that become tasks, and records kept for audits.'],
+  ['check', 'Broker review', 'Approve or send back each document in-house, or email a review link to an outside broker.'],
+  ['pen', 'Built-in e-signing', 'Signing order, identity checks, several documents in one request and a completion certificate.'],
+  ['people', 'Teams & permissions', 'Owners, team leads and agents each see what they should, by team and by side.'],
+  ['bolt', 'Webhooks & lead API', 'Send website leads in, and new leads, bookings and signings out to Zapier.'],
+  ['lock', 'Your own private workspace', 'Every company is walled off: logins, leads, files and signing links.'],
+];
+
+const STEPS = [
+  ['Leads come to you', 'Share a lead page in your bio and a booking link in your emails. Whoever fills one out lands in People with their source, your follow-up plan started and a task on your list.', ['phone-lead.jpg', 'phone-book.jpg'], 'phones', ''],
+  ['Know exactly who to call', 'Smart lists sort your database every morning: hot leads, new leads, people who came back, clients who need an update. Reach out, and they drop off until they’re due again.', ['smart.jpg'], 'wide', 'Smart lists showing new leads to call'],
+  ['Work every lead from one page', 'Notes, calls, texts and emails on one timeline, with tasks, appointments and deals beside them. Templates fill in names and details for you.', ['lead.jpg'], 'wide', 'A lead page with history, details and tasks'],
+  ['Open the file and get it reviewed', 'Start a transaction from the deal and get the checklist for that side. Upload documents and your broker approves or sends them back — even a broker who isn’t on Groundwork.', ['tx.jpg', 'phone-review.jpg'], 'combo', 'A transaction checklist'],
+  ['Send it, sign it, file it', 'Drag signature, initials and date fields onto the page, set the signing order and send. Signed copies drop back into the transaction file.', ['sign.jpg'], 'wide', 'Placing signature fields for a tenant and a landlord'],
+];
+const stepHtml = ([title, text, imgs, kind, alt], i) => `<div class="step${i % 2 ? ' flip' : ''}">
+    <div class="step-t"><span class="num disp" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><h3 class="disp">${title}</h3><p>${text}</p></div>
+    <div class="step-v ${kind}">${kind === 'phones' ? imgs.map((f, j) => `<div class="phone p${j}"><img src="/assets/home/${f}" alt="${j ? 'Booking page' : 'Lead page'} on a phone" width="780" height="1560" loading="lazy"></div>`).join('')
+      : kind === 'combo' ? `<div class="shot"><img src="/assets/home/${imgs[0]}" alt="${alt}" width="1440" height="900" loading="lazy"></div><div class="phone over"><img src="/assets/home/${imgs[1]}" alt="A broker reviewing documents on a phone" width="780" height="1560" loading="lazy"></div>`
+      : `<div class="shot"><img src="/assets/home/${imgs[0]}" alt="${alt}" width="${imgs[0] === 'sign.jpg' ? 2160 : 2040}" height="${imgs[0] === 'sign.jpg' ? 1350 : 1230}" loading="lazy"></div>`}</div>
+  </div>`;
+
+const FAQ = [
+  ['Can anyone else see my leads?', 'No. Every company on Groundwork has its own walled-off workspace — its own logins, leads, files, email connections and signing links. Other companies can’t see your data.'],
+  ['Can I bring my contacts from another CRM?', 'Yes. Export your contacts as a CSV from your current CRM and import them under Admin → Import / Export.'],
+  ['My broker isn’t on Groundwork. Can they still review my files?', 'Yes. Send the documents for outside review and your broker gets an email link to approve or send back each one, with no account needed. Their decisions show up on your transaction.'],
+  ['How do e-signatures work?', 'Each signer gets a link and confirms who they are before signing. Every signed document comes with a completion certificate showing who signed, when, and how they were verified.'],
+  ['Does it work on my phone?', 'Yes. Groundwork runs in your phone’s browser — nothing to install — and the pages your clients see (lead pages, booking links and signing) are built for phones first.'],
+  ['Can it connect to my website or other tools?', 'Yes. Send website leads in with an API key, and send new leads, bookings, transactions and finished signings out to Zapier or any tool that accepts webhooks.'],
+];
 
 export function homePage() {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Groundwork — CRM, transactions and e-signing for real estate</title>
-<meta name="description" content="Groundwork is one platform for real estate agents, teams and brokerages: lead CRM with email and texting, transaction files with broker review, and built-in e-signing.">
+<meta name="description" content="Groundwork is one platform for real estate agents, teams and brokerages: lead CRM with email, smart lists and booking links, transaction files with broker review, and built-in e-signing.">
 ${ICONS}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Figtree:wght@400;500;600;700&display=swap">
 <style>
-:root{--black:#000;--paper:#eef0f3;--card:#fff;--ink:#151a20;--muted:#4e5966;--rule:#d6dbe1;--blue:#0099d7;--blue-ink:#0072a8;--slate:#2a3139}
+:root{--black:#000;--paper:#e5e5e5;--card:#fff;--ink:#151a20;--muted:#4e5966;--rule:#d0d4d9;--blue:#0099d7;--blue-ink:#0072a8}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
-body{margin:0;background:var(--paper);color:var(--ink);font:16.5px/1.6 'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--paper);color:var(--ink);font:16.5px/1.6 'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:var(--blue-ink)}
+img{max-width:100%}
 :focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .wrap{width:min(1180px,100% - 32px);margin:0 auto}
 .disp{font-family:'Archivo','Arial Narrow',system-ui,sans-serif;font-stretch:118%;font-weight:800;letter-spacing:-.01em;line-height:1.02}
-
-/* top bar: black, like the app */
-.bar{background:var(--black);color:#fff;position:sticky;top:0;z-index:5}
-.bar .wrap{display:flex;align-items:center;gap:14px;height:64px}
-.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:19px}
-.bar nav{margin-left:auto;display:flex;align-items:center;gap:6px}
-.bar nav a{color:#c9d1d9;text-decoration:none;font-weight:500;padding:8px 12px;border-radius:999px}
-.bar nav a:hover{color:#fff}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;padding:13px 24px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn.blue{background:var(--blue);color:#fff}.btn.blue:hover{background:#0088c7}
 .btn.line{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.btn.line:hover{background:var(--ink);color:#fff}
-.bar .btn{padding:9px 18px;gap:0}
+.btn.ghost-w{color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7)}.btn.ghost-w:hover{background:#fff;color:#000}
+h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
+.lead-in{color:var(--muted);font-size:18.5px;max-width:38em;margin:16px 0 0}
 
-/* hero: the strata. Three bars, the same proportions as the logo, carry the three products. */
-.hero{background:var(--black);color:#fff;padding:64px 0 0;overflow:hidden}
-.hero h1{font-size:clamp(44px,7.4vw,104px);margin:0;max-width:11ch}
-.hero p.lede{font-size:clamp(17px,1.6vw,20px);color:#c9d1d9;max-width:34em;margin:26px 0 30px}
+/* top bar */
+.bar{background:var(--black);color:#fff;position:sticky;top:0;z-index:20}
+.bar .wrap{display:flex;align-items:center;gap:14px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:19px}
+.bar nav{margin-left:auto;display:flex;align-items:center;gap:4px}
+.bar nav a{color:#c9d1d9;text-decoration:none;font-weight:500;padding:8px 12px;border-radius:999px}
+.bar nav a:hover{color:#fff}
+.bar nav .btn{padding:9px 18px;gap:0;color:#fff}
+
+/* hero: copy on the left, the product layered on the right */
+.hero{background:var(--black);color:#fff;padding:72px 0 0;overflow:hidden;position:relative}
+.hero .top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:center}
+.hero h1{font-size:clamp(44px,5.4vw,78px);margin:0}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);color:#c9d1d9;max-width:32em;margin:24px 0 30px}
 .hero .ctas{display:flex;gap:12px;flex-wrap:wrap}
-.hero .btn.line{color:#fff;box-shadow:inset 0 0 0 1.5px #fff}.hero .btn.line:hover{background:#fff;color:#000}
-.strata{margin-top:64px;display:grid;gap:10px}
-.stratum{display:flex;align-items:center;gap:18px;height:74px;border-radius:10px 10px 0 0;padding:0 26px;text-decoration:none;color:inherit;transform-origin:left;animation:lay .7s cubic-bezier(.2,.7,.2,1) both}
-.stratum b{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:clamp(20px,2.4vw,30px)}
+.hero .fine{color:#8b95a0;font-size:14px;margin:18px 0 0}
+.stack{position:relative;height:540px}
+.stack .base{position:absolute;left:60px;top:10px;width:820px;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55);border:1px solid #2a2f35;transform:perspective(1600px) rotateY(-9deg) rotateX(3deg);transform-origin:left center}
+.stack .base img{display:block;width:100%;height:auto}
+.stack .phone{position:absolute;left:0;bottom:-40px;width:200px}
+.stack .card{position:absolute;background:#fff;color:var(--ink);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.45);padding:12px 16px;display:flex;gap:12px;align-items:center;white-space:nowrap}
+.stack .base{z-index:1}.stack .phone{z-index:2}.stack .card{z-index:3}
+.stack .c1{left:250px;top:390px}
+.stack .c2{left:170px;top:40px}
+.stack .card b{display:block;font-size:14.5px}.stack .card div span{color:var(--muted);font-size:13px}
+.dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none;font-weight:700}
+@media (prefers-reduced-motion:no-preference){.stack .card{animation:rise .8s cubic-bezier(.2,.7,.2,1) both}.stack .c1{animation-delay:.5s}.stack .c2{animation-delay:.9s}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.strata{display:grid;gap:8px;margin-top:56px;position:relative;z-index:2}
+.stratum{display:flex;align-items:center;gap:18px;height:64px;padding:0 24px;text-decoration:none;color:inherit}
+.stratum b{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:clamp(19px,2.2vw,26px)}
 .stratum span{opacity:.8;font-size:15px}
 .s1{width:100%;background:var(--blue);color:#fff;border-radius:10px}
-.s2{width:76%;margin-left:12%;background:#f4f6f8;color:var(--ink);border-radius:10px;animation-delay:.12s}
-.s3{width:52%;margin-left:24%;background:#5c636b;color:#fff;border-radius:10px 10px 0 0;animation-delay:.24s}
-@keyframes lay{from{transform:scaleX(.2);opacity:0}to{transform:none;opacity:1}}
+.s2{width:76%;margin-left:12%;background:#f4f6f8;color:var(--ink);border-radius:10px}
+.s3{width:52%;margin-left:24%;background:#5c636b;color:#fff;border-radius:10px 10px 0 0}
 .stratum:hover b{text-decoration:underline;text-underline-offset:4px}
 
-/* product sections */
-section.layer{padding:96px 0 40px}
-.layer .head{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px;align-items:end;margin-bottom:36px}
-.layer h2{font-size:clamp(34px,4.4vw,58px);margin:0}
-.layer .head p{margin:0;color:var(--muted);font-size:18px;max-width:36em}
-.mark{display:inline-block;height:10px;border-radius:3px;margin-bottom:18px}
-.shot{border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.06),0 24px 60px -20px rgba(16,24,40,.35);background:#fff;border:1px solid var(--rule)}
+/* phone frames */
+.phone{background:#0b0d10;border-radius:30px;padding:8px;box-shadow:0 24px 60px rgba(16,24,40,.35)}
+.phone img{display:block;width:100%;height:auto;border-radius:23px;aspect-ratio:1/2;object-fit:cover;object-position:top}
+
+/* marquee */
+.marquee{background:var(--blue);color:#fff;overflow:hidden;white-space:nowrap}
+.marquee .track{display:inline-flex;padding:16px 0;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:700;font-size:20px}
+.marquee .track span{padding:0 22px;position:relative}
+.marquee .track span::after{content:"";position:absolute;right:-4px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:2px;background:rgba(255,255,255,.55)}
+@media (prefers-reduced-motion:no-preference){.marquee .track{animation:slide 40s linear infinite}}
+@keyframes slide{to{transform:translateX(-50%)}}
+
+/* sound familiar */
+.pain{padding:96px 0 40px}
+.pain .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:56px;align-items:start}
+.pains{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0;padding:0;list-style:none}
+.pains li{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:20px 22px}
+.pains b{display:block;font-size:17px;margin-bottom:6px}
+.pains s{color:#8a939c;text-decoration-thickness:2px}
+.pains p{margin:0;color:var(--muted);font-size:15.5px}
+
+/* who it's for */
+.who{padding:56px 0 30px}
+.who-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:36px}
+.who-grid > div{padding:26px 26px 6px}
+.who-grid > div + div{border-left:1px solid var(--rule)}
+.who-grid h3{margin:0 0 8px;font-size:20px}
+.who-grid p{margin:0 0 12px;color:var(--muted)}
+.who-grid ul{margin:0;padding:0 0 0 18px}
+.who-grid li{margin:4px 0}
+
+/* how it works */
+.how{padding:96px 0 40px}
+.steps{margin-top:28px}
+.step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:center;padding:56px 0;border-top:1px solid var(--rule)}
+.step.flip .step-t{order:2}
+.step .num{display:block;font-size:64px;color:var(--blue);line-height:1;margin-bottom:12px}
+.step h3{font-size:clamp(28px,3vw,40px);margin:0 0 12px}
+.step p{margin:0;color:var(--muted);font-size:17.5px;max-width:30em}
+.shot{border-radius:14px;overflow:hidden;background:#fff;border:1px solid var(--rule);box-shadow:0 1px 2px rgba(16,24,40,.06),0 24px 60px -20px rgba(16,24,40,.35)}
 .shot img{display:block;width:100%;height:auto}
-.feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:40px;padding:0;list-style:none}
-.feats li{border-top:2px solid var(--ink);padding-top:14px}
-.feats h3{font-size:17px;margin:0 0 6px}
-.feats p{margin:0;color:var(--muted);font-size:15.5px}
+.step-v{position:relative;min-width:0}
+.step-v.phones{display:flex;justify-content:center;gap:28px}
+.step-v.phones .phone{width:min(240px,44%)}
+.step-v.phones .p1{margin-top:60px}
+.step-v.combo{padding-bottom:40px}
+.step-v.combo .shot{width:86%}
+.step-v .over{position:absolute;right:0;bottom:0;width:min(190px,30%)}
+
+/* features */
+.feat{background:var(--black);color:#fff;padding:96px 0}
+.feat .lead-in{color:#aab3bd}
+.grid12{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#262b31;border:1px solid #262b31;border-radius:16px;overflow:hidden;margin-top:44px}
+.grid12 > div{background:#0b0d10;padding:24px 22px 26px}
+.grid12 svg{color:var(--blue)}
+.grid12 h3{font-size:16.5px;margin:12px 0 6px}
+.grid12 p{margin:0;color:#9aa4ae;font-size:14.5px}
+
+/* cost comparison */
+.cost{padding:96px 0 30px}
+.cost .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:start}
+.vs{display:grid;grid-template-columns:1fr 1fr;border-radius:16px;overflow:hidden;border:1px solid var(--rule);background:var(--card)}
+.vs > div{padding:24px}
+.vs .them{background:#f3f4f6}
+.vs h3{margin:0 0 14px;font-size:15px;color:var(--muted);font-weight:600}
+.vs ul{list-style:none;margin:0;padding:0}
+.vs li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.vs li span:last-child{font-weight:600;white-space:nowrap}
+.vs .us li span:last-child{color:#1e7a50}
+.vs .total{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px}
+.vs .total b{font-size:30px}
+.vs .them .total b{color:#a3271f}
+.vs .us .total b{color:var(--blue-ink)}
+.fineprint{color:var(--muted);font-size:13px;margin:12px 0 0}
 
 /* pricing */
 .pricing{padding:96px 0 20px}
-.pricing h2{font-size:clamp(34px,4.4vw,58px);margin:0 0 12px}
-.pricing .intro{color:var(--muted);font-size:18px;margin:0 0 40px;max-width:36em}
+.pricing .intro{color:var(--muted);font-size:18px;margin:12px 0 40px;max-width:36em}
 .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--ink)}
-.plan{padding:28px 28px 32px;display:flex;flex-direction:column;align-items:flex-start}
+.plan{padding:28px 28px 32px;display:flex;flex-direction:column;align-items:flex-start;position:relative}
 .plan + .plan{border-left:1px solid var(--rule)}
-#plan-team{background:var(--card)}
+.plan.pop{background:var(--card)}
+.badge{position:absolute;top:-14px;left:28px;background:var(--blue);color:#fff;font-size:12.5px;font-weight:700;border-radius:999px;padding:4px 12px}
+.mark{display:inline-block;height:10px;border-radius:3px;margin-bottom:18px}
 .plan h3{font-size:19px;margin:0 0 10px}
 .plan .price{margin:0;display:flex;align-items:baseline;gap:6px}
 .plan .price b{font-size:56px}
 .plan .price span{color:var(--muted);font-weight:500}
 .plan .seats{font-weight:600;margin:10px 0 4px}
 .plan .blurb{color:var(--muted);margin:0 0 24px;flex:1}
-.included{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 36px;margin:36px 0 0;padding:24px 0 0;border-top:1px solid var(--rule);list-style:none}
-.included li{padding-left:26px;position:relative;color:var(--ink)}
+.included-h{font-weight:700;margin:40px 0 14px}
+.included{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 36px;margin:0;padding:0;list-style:none}
+.included li{padding-left:26px;position:relative}
 .included li::before{content:"";position:absolute;left:2px;top:.45em;width:12px;height:7px;border-left:2px solid var(--blue);border-bottom:2px solid var(--blue);transform:rotate(-45deg)}
-.included-h{font-weight:700;margin:36px 0 -20px}
 
 /* walled off */
-.walls{background:var(--card);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:72px;padding:80px 0}
+.walls{background:var(--card);border-block:1px solid var(--rule);margin-top:72px;padding:80px 0}
 .walls .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
 .walls h2{font-size:clamp(30px,3.6vw,46px);margin:0 0 16px}
 .walls p{color:var(--muted);font-size:17.5px;margin:0 0 12px;max-width:34em}
-.lots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;aspect-ratio:3/2}
-.lot{border:2px dashed #b9c1ca;border-radius:6px;display:grid;place-items:end start;padding:10px;color:var(--muted);font-size:13px;font-weight:600}
-.lot.you{border:2.5px solid var(--ink);background:var(--paper);color:var(--ink);grid-row:span 2}
+.lots{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:10px;aspect-ratio:3/2}
+.lot{border:2px dashed #b9c1ca;border-radius:6px}
+.lot.you{border:2.5px solid var(--ink);background:var(--paper);grid-row:span 2;display:flex;align-items:flex-end;padding:12px;font-weight:700}
 
-/* form */
+/* founder */
+.founder{padding:96px 0 40px}
+.founder .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px;align-items:center;max-width:960px}
+.mono{width:150px;height:150px;border-radius:50%;background:var(--black);color:#fff;display:grid;place-items:center;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:48px;position:relative}
+.mono::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--blue)}
+.founder blockquote{margin:0;font-size:clamp(20px,2.2vw,26px);line-height:1.4;font-weight:600}
+.founder .by{margin:16px 0 0;color:var(--muted)}
+.founder .by b{color:var(--ink)}
+
+/* faq */
+.faq{padding:80px 0 30px}
+.faq .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:56px;align-items:start}
+.faq details{border-bottom:1px solid var(--rule);padding:4px 0}
+.faq summary{list-style:none;cursor:pointer;font-weight:700;font-size:17.5px;padding:16px 36px 16px 0;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";position:absolute;right:4px;top:12px;font-size:24px;font-weight:500;color:var(--blue-ink);transition:transform .2s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0 0 18px;color:var(--muted);max-width:44em}
+
+/* request form */
 .req{padding:96px 0 110px}
 .req .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:56px;align-items:start}
 .req h2{font-size:clamp(34px,4.4vw,58px);margin:0 0 18px}
 .req .side p{color:var(--muted);font-size:17.5px;max-width:28em}
-form.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:30px;display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+form.card{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:30px;display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
 .f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .f.full{grid-column:1/-1}
 .f label,.f legend{font-size:14px;font-weight:600}
@@ -130,76 +274,123 @@ fieldset.f{border:0;padding:0;margin:0}
 .done h3{font-family:'Archivo',sans-serif;font-stretch:118%;font-size:28px;margin:0 0 8px}
 .done p{color:var(--muted);margin:0}
 
-footer{background:var(--black);color:#9aa4ae;padding:34px 0;font-size:14px}
-footer .wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
-footer a{color:#c9d1d9}
+/* footer */
+footer{background:var(--black);color:#9aa4ae;padding:56px 0 34px;font-size:14.5px}
+footer .cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}
+footer h4{color:#fff;margin:0 0 10px;font-size:14px}
+footer .cols a{color:#c9d1d9;text-decoration:none;display:block;padding:3px 0}
+footer .cols a.brand{display:flex;color:#fff}
+footer a:hover{color:#fff}
+footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font-size:13px}
 
-@media (max-width:420px){.bar .btn .long{display:none}}
+@media (max-width:980px){
+  .hero .top{grid-template-columns:1fr}
+  .stack{height:440px;margin-top:10px}
+  .stack .base{width:680px}
+  .stack .phone{width:170px}
+  .stack .c1{top:330px}
+}
 @media (max-width:860px){
-  .layer .head,.walls .wrap,.req .wrap{grid-template-columns:1fr;gap:20px}
-  .feats{grid-template-columns:1fr;gap:22px}
-  .plans{grid-template-columns:1fr}.plan + .plan{border-left:0;border-top:1px solid var(--rule)}.included{grid-template-columns:1fr}
+  .pain .wrap,.cost .wrap,.walls .wrap,.req .wrap,.faq .wrap{grid-template-columns:1fr;gap:24px}
+  .pains{grid-template-columns:1fr}
+  .who-grid{grid-template-columns:1fr}.who-grid > div + div{border-left:0;border-top:1px solid var(--rule)}
+  .step,.step.flip{grid-template-columns:1fr;gap:28px;padding:40px 0}.step.flip .step-t{order:0}
+  .grid12{grid-template-columns:1fr 1fr}
+  .plans{grid-template-columns:1fr}.plan + .plan{border-left:0;border-top:1px solid var(--rule)}.plan.pop{margin-top:14px}
+  .included{grid-template-columns:1fr}
+  .founder .wrap{grid-template-columns:1fr;gap:28px}
   .bar nav .hide-sm{display:none}
-  .bar .wrap{height:58px;gap:8px}.brand{font-size:17px}.bar nav{gap:2px}.bar nav a{padding:8px 8px}.bar .btn{padding:8px 14px;font-size:14.5px}
-  .stratum{height:62px;padding:0 16px;gap:12px}.stratum span{display:none}
+  .bar .wrap{height:58px;gap:8px}.brand{font-size:17px}.bar nav{gap:2px}.bar nav a{padding:8px}.bar nav .btn{padding:8px 14px;font-size:14.5px}
+  .stratum{height:56px;padding:0 16px;gap:12px}.stratum span{display:none}
   .s2{width:84%;margin-left:8%}.s3{width:64%;margin-left:18%}
   form.card{grid-template-columns:1fr;padding:20px}
-  section.layer{padding-top:68px}
+  footer .cols{grid-template-columns:1fr 1fr}footer .cols > div:first-child{grid-column:1/-1}
 }
+@media (max-width:560px){
+  .hero{padding-top:48px}
+  .stack{height:350px}.stack .base{left:50px;width:520px}.stack .phone{width:140px;bottom:-30px}
+  .stack .c2{display:none}.stack .c1{left:auto;right:0;top:260px;white-space:normal;max-width:240px}
+  .grid12{grid-template-columns:1fr}
+  .vs{grid-template-columns:1fr}
+  .step-v.phones{gap:16px}
+}
+@media (max-width:420px){.bar nav .btn .long{display:none}}
 </style></head>
 <body>
 <header class="bar"><div class="wrap">
   <a class="brand" href="/">${LOGO()}Groundwork</a>
-  <nav><a class="hide-sm" href="#crm">CRM</a><a class="hide-sm" href="#transactions">Transactions</a><a class="hide-sm" href="#signings">Signings</a><a class="hide-sm" href="#pricing">Pricing</a><a href="/login">Sign in</a><a class="btn blue" href="#request">Request<span class="long">&nbsp;a demo</span></a></nav>
+  <nav><a class="hide-sm" href="#how">How it works</a><a class="hide-sm" href="#features">Features</a><a class="hide-sm" href="#pricing">Pricing</a><a href="/login">Sign in</a><a class="btn blue" href="#request">Request<span class="long">&nbsp;a demo</span></a></nav>
 </div></header>
 
 <main>
 <section class="hero"><div class="wrap">
-  <h1 class="disp">Every deal, from first call to closed file.</h1>
-  <p class="lede">Groundwork is one place for real estate agents, teams and brokerages to work leads, run transactions and get documents signed. No stack of separate tools to pay for and stitch together.</p>
-  <div class="ctas"><a class="btn blue" href="#request">Request a demo</a><a class="btn line" href="#request" data-kind="signup">Get an account</a></div>
+  <div class="top">
+    <div>
+      <h1 class="disp">Every deal, from first call to closed file.</h1>
+      <p class="lede">Groundwork is one place for real estate agents, teams and brokerages to work leads, run transactions and get documents signed — instead of paying for four tools and stitching them together.</p>
+      <div class="ctas"><a class="btn blue" href="#request">Request a demo</a><a class="btn ghost-w" href="#pricing">See pricing</a></div>
+      <p class="fine">Plans from $59/month. Built by a working broker.</p>
+    </div>
+    <div class="stack" aria-hidden="true">
+      <div class="base"><img src="/assets/home/crm.jpg" alt="" width="2040" height="1230"></div>
+      <div class="phone"><img src="/assets/home/phone-book.jpg" alt="" width="780" height="1560"></div>
+      <div class="card c2"><span class="dot" style="background:var(--blue)">+</span><div><b>New lead from your bio page</b><span>Morgan Reyes wants to sell</span></div></div>
+      <div class="card c1"><span class="dot" style="background:#1e7a50">✓</span><div><b>Purchase contract signed</b><span>2 of 2 signers, filed to the transaction</span></div></div>
+    </div>
+  </div>
   <div class="strata" aria-label="What’s inside">
-    <a class="stratum s1" href="#crm"><b>CRM</b><span>Leads, follow-up, email and texts</span></a>
-    <a class="stratum s2" href="#transactions"><b>Transactions</b><span>Checklists, broker review, key dates</span></a>
-    <a class="stratum s3" href="#signings"><b>Signings</b><span>E-signatures built in</span></a>
+    <a class="stratum s1" href="#how"><b>CRM</b><span>Leads, smart lists, email, booking</span></a>
+    <a class="stratum s2" href="#how"><b>Transactions</b><span>Checklists, broker review, key dates</span></a>
+    <a class="stratum s3" href="#how"><b>Signings</b><span>E-signatures built in</span></a>
   </div>
 </div></section>
 
-<section class="layer" id="crm"><div class="wrap">
-  <div class="head"><div><span class="mark" style="width:96px;background:var(--blue)"></span><h2 class="disp">Work every lead the same day.</h2></div>
-  <p>New leads land with a speed-to-lead clock, smart lists sort who to call next, and every call, text, email and note sits on one timeline.</p></div>
-  <div class="shot"><img src="/assets/home/crm.jpg" alt="Groundwork dashboard showing new leads, tasks due, speed to lead and unread messages" width="2040" height="1230" loading="lazy"></div>
-  <ul class="feats">
-    <li><h3>Email from your own inbox</h3><p>Connect Outlook or Gmail. Send, schedule and see opens and clicks, and replies show up on the lead.</p></li>
-    <li><h3>Action plans that run themselves</h3><p>Drip calls, texts and emails by day. Mark steps to send automatically, and they go out on time.</p></li>
-    <li><h3>Website leads, straight in</h3><p>Give your site or lead source an API key and leads arrive tagged with their source and assigned agent.</p></li>
+<div class="marquee" aria-hidden="true"><div class="track">${Array(2).fill(['Smart lists', 'Lead pages', 'QR codes', 'Booking links', 'Email from Outlook & Gmail', 'Action plans', 'Transaction checklists', 'Broker review', 'E-signing', 'Webhooks', 'Teams & permissions']).flat().map((t) => `<span>${t}</span>`).join('')}</div></div>
+
+<section class="pain"><div class="wrap">
+  <div><h2 class="disp sec">Sound familiar?</h2><p class="lead-in">Most agents run their business across a CRM, a transaction system, an e-sign account and a booking app — and pay for every one.</p></div>
+  <ul class="pains">
+    <li><b><s>Four logins, four bills</s></b><p>One login and one bill for leads, transaction files and signatures.</p></li>
+    <li><b><s>Leads going cold</s></b><p>A call list every morning that only shows who’s due today.</p></li>
+    <li><b><s>Chasing your broker for approvals</s></b><p>Documents go into a review queue, or out by email to a broker who isn’t on Groundwork.</p></li>
+    <li><b><s>Re-typing the same deal everywhere</s></b><p>The deal, the file and the signing share one set of names, dates and prices.</p></li>
   </ul>
 </div></section>
 
-<section class="layer" id="transactions"><div class="wrap">
-  <div class="head"><div><span class="mark" style="width:72px;background:var(--ink)"></span><h2 class="disp">Files your broker can actually review.</h2></div>
-  <p>Open a transaction from a deal and get the right checklist for the side. Agents upload, the broker approves or sends back, and nothing gets lost.</p></div>
-  <div class="shot"><img src="/assets/home/tx.jpg" alt="A transaction file with a document checklist, details, key dates and history" width="1440" height="900" loading="lazy"></div>
-  <ul class="feats">
-    <li><h3>A review queue for the broker</h3><p>Every upload waits for approval, with a clock on how long it’s been sitting.</p></li>
-    <li><h3>Key dates become tasks</h3><p>Inspection, appraisal and close of escrow land on the agent’s list the day they’re due.</p></li>
-    <li><h3>Records kept, not deleted</h3><p>Every version and every approval is stamped and kept, so your files hold up at audit time.</p></li>
-  </ul>
+<section class="who"><div class="wrap">
+  <h2 class="disp sec">Built for how you work.</h2>
+  <div class="who-grid">
+    <div><h3>Solo agents</h3><p>Run your whole business from one tab.</p><ul><li>Your own lead page and booking link</li><li>A daily call list</li><li>Sign and file without another subscription</li></ul></div>
+    <div><h3>Teams</h3><p>Route leads and see who’s following up.</p><ul><li>Lead routing by source and side</li><li>Team leads review their team’s files</li><li>Shared templates and action plans</li></ul></div>
+    <div><h3>Brokerages</h3><p>Compliance without the chasing.</p><ul><li>A review queue with the 10-day clock</li><li>Files kept for Arizona’s 5-year rule</li><li>Residential and commercial in one place</li></ul></div>
+  </div>
 </div></section>
 
-<section class="layer" id="signings"><div class="wrap">
-  <div class="head"><div><span class="mark" style="width:48px;background:#5c636b"></span><h2 class="disp">Send it, sign it, file it.</h2></div>
-  <p>Drag signature, initials and date fields onto the page, set the signing order, and send several documents in one request.</p></div>
-  <div class="shot"><img src="/assets/home/sign.jpg" alt="Signature, date and initials fields placed for a tenant and landlord on a lease letter of intent" width="2160" height="1350" loading="lazy"></div>
-  <ul class="feats">
-    <li><h3>Signers prove who they are</h3><p>Each signer gets a one-time code by email before they can sign, and it’s recorded on the certificate.</p></li>
-    <li><h3>Works on any phone</h3><p>Clients don’t need an account. They open the email, confirm the code and sign.</p></li>
-    <li><h3>Signed copies file themselves</h3><p>Finished documents drop into the transaction checklist with a completion certificate attached.</p></li>
-  </ul>
+<section class="how" id="how"><div class="wrap">
+  <h2 class="disp sec">How it works.</h2>
+  <p class="lead-in">From the first inquiry to the signed file, in five steps.</p>
+  <div class="steps">${STEPS.map(stepHtml).join('')}</div>
+</div></section>
+
+<section class="feat" id="features"><div class="wrap">
+  <h2 class="disp sec">Everything’s included.</h2>
+  <p class="lead-in">No add-ons to unlock. Every plan gets all of it.</p>
+  <div class="grid12">${FEATURES.map(([k, t, d]) => `<div>${icon(k)}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+</div></section>
+
+<section class="cost"><div class="wrap">
+  <div><h2 class="disp sec">Pay for one, not four.</h2><p class="lead-in">What a solo agent typically pays to put the same pieces together, next to Groundwork.</p></div>
+  <div>
+    <div class="vs">
+      <div class="them"><h3>Separate tools</h3><ul><li><span>CRM (Follow Up Boss Grow)</span><span>$58–69</span></li><li><span>Transactions (dotloop)</span><span>$32</span></li><li><span>E-signing (DocuSign Real Estate)</span><span>$25–45</span></li><li><span>Booking &amp; link-in-bio apps</span><span>Extra</span></li></ul><div class="total"><span>Per month</span><b>$115+</b></div></div>
+      <div class="us"><h3>Groundwork Solo</h3><ul><li><span>CRM &amp; smart lists</span><span>Included</span></li><li><span>Transactions &amp; broker review</span><span>Included</span></li><li><span>E-signing</span><span>Included</span></li><li><span>Lead pages &amp; booking links</span><span>Included</span></li></ul><div class="total"><span>Per month</span><b>$59</b></div></div>
+    </div>
+    <p class="fineprint">Other tools’ figures are their published list prices for a single agent as of November 2026 and can change.</p>
+  </div>
 </div></section>
 
 <section class="pricing" id="pricing"><div class="wrap">
-  <h2 class="disp">One price for all three.</h2>
+  <h2 class="disp sec">One price for all three.</h2>
   <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
   <div class="plans">
   ${PLANS.map(planCol).join('\n  ')}
@@ -208,18 +399,29 @@ footer a{color:#c9d1d9}
   <ul class="included">
     <li>Lead CRM with smart lists, tasks and action plans</li>
     <li>Email from your own Outlook or Gmail, with opens and clicks</li>
-    <li>Email blasts and automatic follow-up emails</li>
+    <li>Lead pages, QR codes and booking links</li>
     <li>Transaction checklists with broker review</li>
-    <li>E-signing with signing order and identity codes</li>
+    <li>E-signing with signing order and identity checks</li>
     <li>Your own private workspace and team permissions</li>
   </ul>
 </div></section>
 
 <section class="walls"><div class="wrap">
   <div><h2 class="disp">Your company, walled off.</h2>
-  <p>Every company on Groundwork gets its own workspace: its own logins, leads, files, email connections and signing links. Nobody outside your company can see your data, including other brokerages and Groundwork staff.</p>
-  <p>You decide who on your team sees what, by team and by residential or commercial side.</p></div>
+  <p>Every company on Groundwork gets its own workspace: its own logins, leads, files, email connections and signing links. Nobody outside your company can see your data.</p>
+  <p>Inside it, you decide who sees what, by team and by residential or commercial side.</p></div>
   <div class="lots" aria-hidden="true"><div class="lot you">Your company</div><div class="lot"></div><div class="lot"></div><div class="lot"></div><div class="lot"></div></div>
+</div></section>
+
+<section class="founder"><div class="wrap">
+  <div class="mono" aria-hidden="true">AT</div>
+  <div><blockquote>“I was paying for four tools to run one business and still chasing paperwork. Groundwork is the system I wanted as a new agent, as a trainer teaching agents their CRM, and now as a broker.”</blockquote>
+  <p class="by"><b>Austin Tatka</b>, founder. 10+ years in Arizona real estate, and a top producer in a 50-agent office his first year.</p></div>
+</div></section>
+
+<section class="faq"><div class="wrap">
+  <h2 class="disp sec">Questions.</h2>
+  <div>${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
 </div></section>
 
 <section class="req" id="request"><div class="wrap">
@@ -244,7 +446,14 @@ footer a{color:#c9d1d9}
 </div></section>
 </main>
 
-<footer><div class="wrap">${LOGO(20)}<span>Groundwork</span><span style="margin-left:auto"><a href="/login">Sign in</a></span></div></footer>
+<footer><div class="wrap">
+  <div class="cols">
+    <div><a class="brand" href="/">${LOGO(22)}Groundwork</a><p style="margin:12px 0 0;max-width:28em">CRM, transactions and e-signing for real estate agents, teams and brokerages.</p></div>
+    <div><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
+    <div><h4>Get started</h4><a href="#request" data-kind="demo">Request a demo</a><a href="#request" data-kind="signup">Get an account</a><a href="/login">Sign in</a></div>
+  </div>
+  <div class="legal">© ${new Date().getFullYear()} Groundwork</div>
+</div></footer>
 
 <script>
 (function(){
