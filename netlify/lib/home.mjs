@@ -232,7 +232,8 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 /* founder */
 .founder{padding:96px 0 40px}
 .founder .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px;align-items:center;max-width:960px}
-.mono{width:150px;height:150px;border-radius:50%;background:var(--black);color:#fff;display:grid;place-items:center;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:48px;position:relative}
+.mono{width:170px;height:170px;border-radius:50%;background:var(--black);color:#fff;display:grid;place-items:center;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:48px;position:relative}
+.mono img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .mono::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--blue)}
 .founder blockquote{margin:0;font-size:clamp(20px,2.2vw,26px);line-height:1.4;font-weight:600}
 .founder .by{margin:16px 0 0;color:var(--muted)}
@@ -446,7 +447,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 </div></section>
 
 <section class="founder"><div class="wrap">
-  <div class="mono" aria-hidden="true">AT</div>
+  <div class="mono"><img src="/assets/home/austin.jpg" alt="Austin Tatka" width="400" height="400" loading="lazy"></div>
   <div><blockquote>“I was paying for four tools to run one business and still chasing paperwork. Groundwork is the system I wanted as a new agent, as a trainer teaching agents their CRM, and now as a broker.”</blockquote>
   <p class="by"><b>Austin Tatka</b>, founder. 10+ years in Arizona real estate, and a top producer in a 50-agent office his first year.</p></div>
 </div></section>
