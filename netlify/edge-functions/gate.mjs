@@ -26,10 +26,10 @@ export default async (req, context) => {
   if (url.pathname === '/privacy') return page(privacyPage(), 200, { 'Cache-Control': 'public, max-age=0, must-revalidate' });
   if (url.pathname === '/setup') {
     const t = url.searchParams.get('t') || '';
-    return page(setupPage(t, url.searchParams.get('error'), await peekSetupToken(store, t)), 200, { 'Referrer-Policy': 'no-referrer' });
+    return page(setupPage(t, url.searchParams.get('error'), await peekSetupToken(store, t)), 200, { 'Referrer-Policy': 'same-origin' });
   }
   if (url.pathname === '/forgot') return page(forgotPage(url.searchParams.get('sent') === '1'), 200);
-  if (url.pathname === '/welcome') return page(welcomeFlowPage(), 200, { 'Referrer-Policy': 'no-referrer' });
+  if (url.pathname === '/welcome') return page(welcomeFlowPage(), 200, { 'Referrer-Policy': 'same-origin' });
   const user = await currentUser(req, secret, () => store.get('users', { type: 'json' }));
 
   if (!user) {

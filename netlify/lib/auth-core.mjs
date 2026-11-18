@@ -67,9 +67,12 @@ async function readBody(req) {
 }
 
 // Blocks cross-site form posts (on top of SameSite=Lax cookies).
-function sameOrigin(req) {
+export function sameOrigin(req) {
   const origin = req.headers.get('origin');
   if (!origin) return true; // same-origin navigations from some browsers omit it
+  // Pages that hide their address (no-referrer) send "Origin: null"; the browser's own
+  // Sec-Fetch-Site header still says whether the request came from this site.
+  if (origin === 'null') return req.headers.get('sec-fetch-site') === 'same-origin';
   try { return new URL(origin).host === new URL(req.url).host; } catch { return false; }
 }
 

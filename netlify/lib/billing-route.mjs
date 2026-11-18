@@ -4,7 +4,7 @@ import { orgStatus } from './tenant.mjs';
 import { startCheckout, startTrial, handleWebhook, ownerBilling, welcomeHandoff } from './billing.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
-const sameOrigin = (req) => { const o = req.headers.get('origin'); if (!o) return true; try { return new URL(o).host === new URL(req.url).host; } catch { return false; } };
+import { sameOrigin } from './auth-core.mjs';
 
 export async function handleBilling(req, deps) {
   const { store, secret, stripe, webhookSecret, mail, dbFor, hashPassword } = deps;
