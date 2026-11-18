@@ -161,6 +161,20 @@ function Composer({ c, agent, mode, setMode, focusTick }) {
   const [subject, setSubject] = useState('');
   const [outcome, setOutcome] = useState('Talked');
   const [inbound, setInbound] = useState(false);
+  const [calling, setCalling] = useState(false);
+  const callNums = (c.phones || []).map((p) => p.v);
+  const [callTo, setCallTo] = useState('');
+  const callDest = callNums.includes(callTo) ? callTo : callNums[0] || '';
+  const canCall = mode === 'call' && comm?.voice && callNums.length > 0;
+  const callNow = async () => {
+    setCalling(true);
+    try {
+      const a = await sendComm('call', { contactId: c.id, to: callDest });
+      dispatch({ type: 'activity/add', activity: a });
+      toast(`Answer your cell — we’ll connect you to ${c.first || 'them'}`);
+    } catch (e) { toast(e.message); }
+    setTimeout(() => setCalling(false), 4000);
+  };
   const ref = React.useRef(null);
   useEffect(() => { if (focusTick) setTimeout(() => (mode === 'email' && !subject ? document.getElementById('em-subject') : ref.current)?.focus(), 30); }, [focusTick]);
   const templates = s.templates.filter((t) => t.kind.toLowerCase() === mode);
@@ -214,6 +228,16 @@ function Composer({ c, agent, mode, setMode, focusTick }) {
         </div>
       )}
       {mode === 'email' && <div className="cmp-row"><span className="cmp-lab">Subject</span><input id="em-subject" className="cmp-subject" placeholder="What’s it about?" value={subject} onChange={(e) => setSubject(e.target.value)} /></div>}
+      {canCall && (
+        <div className="cmp-row send-to call-row">
+          <span className="cmp-lab">Call</span>
+          {callNums.length > 1 ? <select id="call-to" className="cmp-sel" value={callDest} onChange={(e) => setCallTo(e.target.value)}>{callNums.map((n) => <option key={n} value={n}>{phoneFmt(n)}</option>)}</select> : <b className="num">{phoneFmt(callDest)}</b>}
+          <span className="grow" />
+          {comm.phone?.number && comm.phone?.cell
+            ? <><span className="dim cmp-from">from {phoneFmt(comm.phone.number)}</span><button type="button" className="btn primary sm" id="call-now" disabled={calling} onClick={callNow}><Icon name="phone" size={14} />{calling ? 'Ringing your cell…' : 'Call now'}</button></>
+            : <a href="#email" className="dim" id="call-setup">{comm.phone?.number ? 'Add your cell number to call from Groundwork' : 'Get a business number to call from Groundwork'}</a>}
+        </div>
+      )}
       {mode === 'call' && <div className="cmp-row outcomes"><span className="cmp-lab">Result</span>{CALL_OUTCOMES.map((o) => <button key={o} className={'oc' + (outcome === o ? ' on' : '')} onClick={() => setOutcome(o)}>{o}</button>)}</div>}
       {blocked && <div className="cmp-warn">{c.first || 'This person'} replied STOP, so texts to them are blocked until they text START.</div>}
       <textarea id="composer-body" ref={ref} className="cmp-body" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) log(); }}
@@ -289,6 +313,7 @@ function History({ c }) {
                 <div className="hi-main">
                   <div className="hi-line">
                     <b>{who}</b>{verb && <span className="dim">{verb}</span>}
+                    {a.type === 'call' && a.live && <span className="tagl blue">{a.dir === 'in' ? 'Ringing' : 'Calling'}</span>}
                     {a.outcome && <span className={'tagl ' + (a.outcome === 'Talked' ? 'good' : a.outcome === 'Bad Number' ? 'bad' : '')}>{a.outcome}</span>}
                     {a.type === 'text' && a.sent && a.status && <span className={'tagl ' + (['failed', 'undelivered'].includes(a.status) ? 'bad' : a.status === 'delivered' ? 'good' : '')} title={a.error || ''}>{TEXT_STATUS[a.status] || a.status}{a.error ? ' · ' + a.error : ''}</span>}
                     {a.type === 'email' && a.trackId && (st?.opens ? <span className="tagl blue" title={`First opened ${stamp(st.firstOpen)}${st.lastOpen ? ', last ' + stamp(st.lastOpen) : ''}`}>Opened{st.opens > 1 ? ' ' + st.opens + '×' : ''}{st.clicks?.length ? ' · clicked a link' : ''}</span> : <span className="tagl" title="Not opened yet (or their email app blocks images)">Not opened yet</span>)}
@@ -300,6 +325,7 @@ function History({ c }) {
                   </div>
                   {a.subject && <div className="hi-subj">{a.subject}</div>}
                   <Clamp text={a.body} />
+                  {a.recording && <audio className="vm-audio" controls preload="none" src={'/api/comm/recording/' + a.id}>Voicemail</audio>}
                   {a.attachments?.length > 0 && <div className="tl-att">{a.attachments.map((f, i) => <span key={i} className="att"><Icon name="note" size={12} />{f.name}</span>)}</div>}
                 </div>
               </div>

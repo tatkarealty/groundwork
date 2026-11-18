@@ -8,6 +8,8 @@ import { makeAccess } from './access.mjs';
 import { reducer, act } from '../../src/store.js';
 import { fromRecords, diff } from '../../src/records.js';
 import { uid, iso } from '../../src/lib.js';
+import { phoneKey, twiml as twimlOut, say, dial, record, hangup, sayable } from './phone.mjs';
+import { validOrg, MAIN } from './tenant.mjs';
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const digits = (v) => String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
@@ -50,7 +52,9 @@ export const mailDir = (email) => 'mail/' + createHash('sha256').update(String(e
 const BAD_EXT = /\.(exe|bat|cmd|com|scr|js|vbs|msi|jar|ps1|sh)$/i;
 
 export async function handleComm(req, ctx) {
-  const { me, db, mail, sms, json, readBody, authUsers = {}, mailDomains = [], origin, env = {}, kv, secret, storage } = ctx;
+  const { me, db, mail, json, readBody, authUsers = {}, mailDomains = [], origin, env = {}, kv, secret, storage, tw, rawStore, org, site, company } = ctx;
+  // Texts go out from the user's own business number when they have one.
+  const sms = tw && (me.bizNumber || tw.service || tw.shared) ? { number: me.bizNumber || tw.shared || null, send: (m) => tw.sendText({ ...m, from: me.bizNumber || null }) } : ctx.sms || null;
   const url = new URL(req.url);
   const route = url.pathname.replace(/^\/api\/comm\/?/, '').replace(/\/$/, '');
   const ownAddress = mailDomains.includes((me.email.split('@')[1] || '').toLowerCase());
@@ -62,6 +66,7 @@ export async function handleComm(req, ctx) {
     return json({
       email: canEmail, emailFrom: mb ? `${me.name} <${mb.address}>` : mail ? (ownAddress ? `${me.name} <${me.email}>` : `${me.name} via Groundwork`) : null,
       mailbox: publicMailbox(mb), providers, text: !!sms, textNumber: sms?.number || null,
+      voice: !!tw, phone: { number: me.bizNumber || null, cell: me.cell || null },
     });
   }
   // Connecting a mailbox: send the browser to Microsoft / Google, then back here.
@@ -82,8 +87,59 @@ export async function handleComm(req, ctx) {
       return back('connected');
     } catch (e) { console.error('oauth failed', e.message); return back('error'); }
   }
+  if (req.method === 'GET' && route === 'phone/search') {
+    if (!tw) return json({ error: 'Phone numbers aren’t set up yet.' }, 503);
+    const area = String(url.searchParams.get('area') || '').replace(/\D/g, '');
+    if (!/^[2-9]\d{2}$/.test(area)) return json({ error: 'Enter a 3-digit area code, like 602.' }, 400);
+    const list = await tw.searchNumbers(area);
+    return json({ numbers: list });
+  }
+  if (req.method === 'GET' && route.startsWith('recording/')) {
+    if (!tw) return json({ error: 'Not found.' }, 404);
+    const row = await db.get('activities', route.split('/')[1]);
+    const a = row?.data;
+    if (!a?.recording) return json({ error: 'Not found.' }, 404);
+    const access = makeAccess(me, await db.all(), authUsers);
+    if (!access.allowedContact(a.contactId)) return json({ error: 'Not found.' }, 404);
+    const r = await tw.recording(a.recording);
+    if (!r) return json({ error: 'That recording isn’t available.' }, 404);
+    return new Response(r.body, { status: 200, headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' } });
+  }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const { data } = await readBody(req);
+
+  /* ---- the user's business number ---- */
+  const saveUser = async (patch) => {
+    const users = (await rawStore.get('users', { type: 'json', consistency: 'strong' })) || {};
+    const u = users[me.email]; if (!u) throw Object.assign(new Error('Login not found.'), { status: 404 });
+    for (const [k, v] of Object.entries(patch)) { if (v === null) delete u[k]; else u[k] = v; }
+    await rawStore.setJSON('users', users);
+    Object.assign(me, patch);
+  };
+  if (route === 'phone/buy') {
+    if (!tw) return json({ error: 'Phone numbers aren’t set up yet.' }, 503);
+    if (me.bizNumber) return json({ error: 'You already have a business number. Release it first to pick a different one.' }, 400);
+    const want = String(data.number || '');
+    if (!/^\+1[2-9]\d{9}$/.test(want)) return json({ error: 'Pick one of the numbers shown.' }, 400);
+    const got = await tw.buyNumber(want, { site, label: `Groundwork · ${company || org} · ${me.email}` });
+    await rawStore.setJSON(phoneKey(got.number), { org, email: me.email, sid: got.sid, number: got.number, at: iso(Date.now()) });
+    await saveUser({ bizNumber: got.number, bizSid: got.sid });
+    return json({ phone: { number: got.number, cell: me.cell || null } });
+  }
+  if (route === 'phone/release') {
+    if (!tw || !me.bizNumber) return json({ error: 'You don’t have a business number.' }, 400);
+    await tw.releaseNumber(me.bizSid);
+    await rawStore.delete(phoneKey(me.bizNumber));
+    await saveUser({ bizNumber: null, bizSid: null });
+    return json({ phone: { number: null, cell: me.cell || null } });
+  }
+  if (route === 'phone/cell') {
+    const cell = e164(data.cell);
+    if (data.cell && (!cell || !/^\+1[2-9]\d{9}$/.test(cell))) return json({ error: 'Enter a 10-digit US cell number.' }, 400);
+    if (cell && me.bizNumber && cell === me.bizNumber) return json({ error: 'Use your own cell, not your business number.' }, 400);
+    await saveUser({ cell: cell || null });
+    return json({ phone: { number: me.bizNumber || null, cell: cell || null } });
+  }
 
   if (route === 'disconnect') { if (kv) await kv.delete(mailboxKey(me.email)); return json({ ok: true }); }
 
@@ -175,6 +231,23 @@ export async function handleComm(req, ctx) {
     return json({ activity });
   }
 
+  if (route === 'call') {
+    if (!tw) return json({ error: 'Calling isn’t set up yet.' }, 503);
+    if (!me.bizNumber) return json({ error: 'Get a business number first: your name (top right) → Email & phone.', code: 'no-number' }, 400);
+    if (!me.cell) return json({ error: 'Add your cell number under your name (top right) → Email & phone, so Groundwork can ring you.', code: 'no-cell' }, 400);
+    const d = digits(data.to);
+    if (!(contact.phones || []).some((p) => digits(p.v) === d)) return json({ error: 'Pick one of this person’s phone numbers.' }, 400);
+    const to = e164(d);
+    if (!to) return json({ error: 'That phone number isn’t valid.' }, 400);
+    const name = [contact.first, contact.last].filter(Boolean).join(' ');
+    const activity = act(contact.id, 'call', 'Calling…', { dir: 'out', by, to: d, status: 'calling', live: true });
+    const q = `o=${encodeURIComponent(org)}&a=${activity.id}`;
+    const res = await tw.startCall({ agentCell: me.cell, bizNumber: me.bizNumber, url: `${site}/api/twilio/bridge?${q}&to=${encodeURIComponent(to)}&n=${encodeURIComponent(sayable(name))}&biz=${encodeURIComponent(me.bizNumber)}`, statusUrl: `${site}/api/twilio/callstatus?${q}` });
+    activity.callSid = res.sid;
+    await db.upsert([{ kind: 'activities', id: activity.id, data: activity }], me.email);
+    return json({ activity });
+  }
+
   if (route === 'text') {
     if (!sms) return json({ error: 'Texting isn’t set up yet.' }, 503);
     const d = digits(data.to);
@@ -197,7 +270,7 @@ export async function handleComm(req, ctx) {
 /* ---------- Twilio webhooks ---------- */
 const twiml = () => new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', { status: 200, headers: { 'Content-Type': 'text/xml' } });
 
-export async function handleTwilio(req, { db, token }) {
+export async function handleTwilio(req, { db: pathDb, dbFor, store, token, site }) {
   const url = new URL(req.url);
   const route = url.pathname.replace(/^(\/o\/[^/]+)?\/api\/twilio\/?/, '');
   if (req.method !== 'POST' || !token) return new Response('Not found', { status: 404 });
@@ -206,6 +279,14 @@ export async function handleTwilio(req, { db, token }) {
   const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
   const urls = [req.url, host ? `https://${host}${url.pathname}${url.search}` : null].filter(Boolean);
   if (!urls.some((u) => validSignature(token, u, params, req.headers.get('x-twilio-signature')))) return new Response('Bad signature', { status: 403 });
+  // Which company: by the business number that was called/texted, or the o= we put on our own callback URLs.
+  let target = null;
+  if ((route === 'sms' || route === 'voice') && store && params.To) target = await store.get(phoneKey(params.To), { type: 'json' });
+  const qOrg = url.searchParams.get('o');
+  const db = target && dbFor ? dbFor(target.org) : qOrg && validOrg(qOrg) && dbFor ? dbFor(qOrg) : pathDb;
+  if (!db) return new Response('Unavailable', { status: 503 });
+  const voice = await handleVoice(route, url, params, { db, store, site, target });
+  if (voice) return voice;
 
   if (route === 'status') {
     const id = url.searchParams.get('a');
@@ -230,7 +311,7 @@ export async function handleTwilio(req, { db, token }) {
     let c = s.contacts.find((x) => (x.phones || []).some((p) => digits(p.v) === from));
     if (!c) {
       // A text from a number we don't know becomes a new lead.
-      c = { id: uid('c'), first: '', last: '', stage: 'Lead', source: 'Text message', phones: [{ v: from, label: 'Mobile' }], emails: [], address: '', lender: '', timeframe: '', priceMin: null, priceMax: null, tags: [], background: '', details: {}, sides: ['res'], created: iso(Date.now()), lastComm: null, runs: [], unread: false };
+      c = { id: uid('c'), first: '', last: '', stage: 'Lead', source: 'Text message', ...(target ? { agentId: before.users.find((u) => (u.email || '').toLowerCase() === target.email)?.id || null } : {}), phones: [{ v: from, label: 'Mobile' }], emails: [], address: '', lender: '', timeframe: '', priceMin: null, priceMax: null, tags: [], background: '', details: {}, sides: ['res'], created: iso(Date.now()), lastComm: null, runs: [], unread: false };
       s = reducer(s, { type: 'contact/add', contact: c, note: `New lead from a text to your Groundwork number: ${body}`, noteType: 'lead', noteBy: null });
       c = s.contacts.find((x) => x.id === c.id);
     }
@@ -252,4 +333,95 @@ export async function handleTwilio(req, { db, token }) {
     return twiml();
   }
   return new Response('Not found', { status: 404 });
+}
+
+/* ---------- calls ---------- */
+const fmtDur = (sec) => { const n = Number(sec) || 0; return n >= 60 ? `${Math.floor(n / 60)}m ${n % 60}s` : `${n}s`; };
+async function saveActivity(db, a) { await db.upsert([{ kind: 'activities', id: a.id, data: a }], 'twilio'); }
+async function markUnread(db, contactId) {
+  const row = await db.get('contacts', contactId);
+  if (row) await db.upsert([{ kind: 'contacts', id: contactId, data: { ...row.data, unread: true, lastComm: iso(Date.now()) } }], 'twilio');
+}
+
+// Returns a TwiML Response for call routes, or null if the route isn't about calls.
+async function handleVoice(route, url, params, { db, store, site, target }) {
+  const q = (k) => url.searchParams.get(k) || '';
+  const org = q('o') || target?.org || MAIN;
+  const loadAct = async () => (q('a') ? (await db.get('activities', q('a')))?.data : null);
+
+  // Someone called a business number: ring the agent's cell, or take a message.
+  if (route === 'voice') {
+    if (!target) return twimlOut(say('Sorry, this number isn’t in service.') + hangup());
+    const users = (await store.get('users', { type: 'json' })) || {};
+    const agent = users[target.email] || {};
+    const from = digits(params.From);
+    const rows = await db.all();
+    const before = fromRecords(rows);
+    let s = { ...before, me: before.users[0]?.id || 'u1', sample: false };
+    let c = from ? s.contacts.find((x) => (x.phones || []).some((p) => digits(p.v) === from)) : null;
+    if (!c && from) {
+      c = { id: uid('c'), first: '', last: '', stage: 'Lead', source: 'Phone call', agentId: before.users.find((u) => (u.email || '').toLowerCase() === target.email)?.id || null, phones: [{ v: from, label: 'Mobile' }], emails: [], address: '', lender: '', timeframe: '', priceMin: null, priceMax: null, tags: [], background: '', details: {}, sides: ['res'], created: iso(Date.now()), lastComm: null, runs: [], unread: false };
+      s = reducer(s, { type: 'contact/add', contact: c, note: 'New lead from a call to your Groundwork number.', noteType: 'lead', noteBy: null });
+      c = s.contacts.find((x) => x.id === c.id);
+    }
+    if (!c) return twimlOut(say('Sorry, we couldn’t take your call.') + hangup());
+    const a = act(c.id, 'call', 'Incoming call', { dir: 'in', by: null, from, status: 'ringing', callSid: params.CallSid, live: true });
+    s = reducer(s, { type: 'activity/add', activity: a });
+    const out = diff(before, s);
+    if (out.upserts.length) await db.upsert(out.upserts, 'twilio');
+    const name = sayable([c.first, c.last].filter(Boolean).join(' ')) || 'a new caller';
+    const qs = `o=${encodeURIComponent(org)}&a=${a.id}`;
+    if (!agent.cell) return twimlOut(say(`Sorry we missed your call. Please leave a message after the tone.`) + record({ action: `${site}/api/twilio/voicemail?${qs}` }));
+    return twimlOut(dial({ callerId: params.From, number: agent.cell, action: `${site}/api/twilio/dialdone?${qs}&dir=in`, whisperUrl: `${site}/api/twilio/whisper?n=${encodeURIComponent(name)}` }));
+  }
+
+  // Played to the agent before an incoming call connects.
+  if (route === 'whisper') return twimlOut(say(`Groundwork call from ${q('n') || 'a caller'}.`));
+
+  // Click-to-call: the agent answered their cell; now connect the lead.
+  if (route === 'bridge') {
+    const a = await loadAct();
+    if (a) { a.status = 'connecting'; await saveActivity(db, a); }
+    return twimlOut(say(`Connecting you to ${q('n') || 'your contact'}.`) + dial({ callerId: q('biz'), number: q('to'), action: `${site}/api/twilio/dialdone?o=${encodeURIComponent(org)}&a=${q('a')}&dir=out`, timeout: 30 }));
+  }
+
+  // The second leg ended: log how it went. Missed incoming calls go to voicemail.
+  if (route === 'dialdone') {
+    const a = await loadAct();
+    const st = params.DialCallStatus, dur = Number(params.DialCallDuration || 0);
+    const inbound = q('dir') === 'in';
+    if (a) {
+      if (st === 'completed') Object.assign(a, { status: 'completed', outcome: 'Talked', duration: dur, body: `${inbound ? 'Incoming' : 'Outgoing'} call · ${fmtDur(dur)}` });
+      else if (inbound) Object.assign(a, { status: 'missed', outcome: 'Missed', body: 'Missed call' });
+      else Object.assign(a, { status: st || 'no-answer', outcome: st === 'busy' ? 'Busy' : 'No Answer', body: 'Outgoing call · no answer' });
+      delete a.live;
+      await saveActivity(db, a);
+      if (inbound && st !== 'completed') await markUnread(db, a.contactId);
+    }
+    if (inbound && st !== 'completed') return twimlOut(say('Sorry we missed your call. Please leave a message after the tone.') + record({ action: `${site}/api/twilio/voicemail?o=${encodeURIComponent(org)}&a=${q('a')}` }));
+    return twimlOut(hangup());
+  }
+
+  if (route === 'voicemail') {
+    const a = await loadAct();
+    if (a && params.RecordingSid && Number(params.RecordingDuration || 0) > 1) {
+      Object.assign(a, { status: 'voicemail', outcome: 'Left Message', recording: params.RecordingSid, duration: Number(params.RecordingDuration || 0), body: `Voicemail · ${fmtDur(params.RecordingDuration)}` });
+      delete a.live;
+      await saveActivity(db, a);
+      await markUnread(db, a.contactId);
+    }
+    return twimlOut(say('Thank you. Goodbye.') + hangup());
+  }
+
+  // Click-to-call: the agent's own phone never picked up.
+  if (route === 'callstatus') {
+    const a = await loadAct();
+    if (a && (a.status === 'calling' || a.live) && ['no-answer', 'busy', 'failed', 'canceled'].includes(params.CallStatus)) {
+      Object.assign(a, { status: params.CallStatus, outcome: 'No Answer', body: 'Call didn’t connect — your cell didn’t pick up' });
+      delete a.live;
+      await saveActivity(db, a);
+    } else if (a && a.live) { delete a.live; await saveActivity(db, a); }
+    return new Response(null, { status: 204 });
+  }
+  return null;
 }

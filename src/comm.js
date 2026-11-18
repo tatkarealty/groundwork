@@ -19,7 +19,7 @@ export async function uploadAttachment(file) {
   return { path: d.path, name: file.name, size: file.size, type: file.type || 'application/octet-stream' };
 }
 
-// { email, emailFrom, text, textNumber } once loaded; null in the local demo or while loading.
+// { email, emailFrom, text, textNumber, voice, phone: { number, cell } } once loaded; null in the local demo or while loading.
 export function useComm(account) {
   const [st, setSt] = useState(cached);
   useEffect(() => { subs.add(setSt); return () => subs.delete(setSt); }, []);
@@ -34,7 +34,7 @@ export function useComm(account) {
 export async function sendComm(kind, body) {
   const r = await fetch('/api/comm/' + kind, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || (kind === 'text' ? 'The text didn’t send.' : 'The email didn’t send.'));
+  if (!r.ok) throw new Error(d.error || (kind === 'text' ? 'The text didn’t send.' : kind === 'call' ? 'The call didn’t start.' : 'The email didn’t send.'));
   return d.outbox ? { outbox: d.outbox } : d.activity;
 }
 

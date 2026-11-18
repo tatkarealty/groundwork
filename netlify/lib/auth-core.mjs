@@ -8,6 +8,7 @@ import { MAIN, orgOf, orgStatus, scopeStore, isPlatformAdmin, applyAddOns } from
 import { submitRequest, handlePlatform } from './platform-core.mjs';
 import { HOOKS_BLOB, EVENTS, checkUrl, newHook, publicHook, deliver } from './hooks.mjs';
 import { makeSetupToken, useSetupToken, RESET_HOURS } from './setup-link.mjs';
+import { releaseUserNumber } from './phone.mjs';
 import { emailHtml, emailText } from './mail.mjs';
 import { loadOrgs } from './tenant.mjs';
 import { planById } from '../../src/plans.js';
@@ -303,6 +304,7 @@ export async function handle(req, deps) {
     }
     if (route === 'users/remove' && method === 'POST') {
       if (email === me.email) return json({ error: 'You can’t remove your own login.' }, 400);
+      await releaseUserNumber(deps.tw || null, store, users[email]);
       delete users[email];
       await saveUsers(users);
       await deps.onSeats?.(myOrg).catch((e) => console.error('seat sync', myOrg, e.message));
@@ -361,7 +363,7 @@ export async function handle(req, deps) {
   if (route.startsWith('platform')) {
     if (!isPlatformAdmin(me)) return json({ error: 'Not found.' }, 404);
     const { data } = method === 'POST' ? await readBody(req) : { data: {} };
-    return handlePlatform(route, method, data, { store, me, json, now, hashPassword, tempPassword, saveUsers, loadUsers, dbFor: deps.dbFor || (() => null), storageFor: deps.storageFor || (() => null), mail: deps.mail, stripe: deps.stripe || null, site: new URL(req.url).origin });
+    return handlePlatform(route, method, data, { store, me, json, now, hashPassword, tempPassword, saveUsers, loadUsers, dbFor: deps.dbFor || (() => null), storageFor: deps.storageFor || (() => null), mail: deps.mail, stripe: deps.stripe || null, tw: deps.tw || null, site: new URL(req.url).origin });
   }
 
   return json({ error: 'Not found.' }, 404);

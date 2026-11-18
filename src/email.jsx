@@ -3,6 +3,7 @@ import { useApp } from './ctx.js';
 import { Icon, Modal, Menu } from './ui.jsx';
 import { fullName, stamp, fill } from './lib.js';
 import { useComm, refreshComm, uploadAttachment } from './comm.js';
+import { PhoneSettings } from './phone.jsx';
 
 const { useState, useRef, useEffect } = React;
 const post = async (path, body) => {
@@ -28,7 +29,7 @@ export function EmailSettings({ arg }) {
   const disconnect = async () => { setBusy(true); try { await post('disconnect'); await refreshComm(); toast('Mailbox disconnected'); } catch (e) { toast(e.message); } setBusy(false); };
   return (
     <div className="email-page">
-      <h1>Email settings</h1>
+      <h1>Email & phone settings</h1>
       <div className="panel em-card">
         <div className="panel-h"><h2>Your mailbox</h2><span className="sub">Send from your real inbox and see replies in Groundwork</span></div>
         <div className="pad">
@@ -59,6 +60,7 @@ export function EmailSettings({ arg }) {
           )}
         </div>
       </div>
+      <PhoneSettings />
       <div className="panel em-card">
         <div className="panel-h"><h2>Signature</h2><span className="sub">Added to the bottom of every email you send from Groundwork</span></div>
         <div className="pad col" style={{ gap: 10 }}>
@@ -197,7 +199,7 @@ export function EmailAdmin() {
             <input id="em-footer" className="input" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Your Company · PO Box 1234 · Phoenix, AZ 85001" disabled={account?.role !== 'owner'} /></label>
           <div className="dim" style={{ fontSize: 12.5 }}>The federal CAN-SPAM Act requires a valid postal address on marketing emails. A PO Box or registered mailbox works if you’d rather not show an office address.</div>
           <div><button className="btn primary" id="em-footer-save" disabled={busy || addr === (s.mailSettings?.footerAddress || '') || account?.role !== 'owner'} onClick={async () => { setBusy(true); try { const d = await post('mail-settings', { footerAddress: addr }); dispatch({ type: 'mail/settings', settings: d.settings }); toast('Saved'); } catch (e) { toast(e.message); } setBusy(false); }}>Save</button></div>
-          <div className="dim" style={{ fontSize: 12.5 }}>Each agent connects their own Outlook or Gmail under their name (top right) → <a href="#email">Email settings</a>.</div>
+          <div className="dim" style={{ fontSize: 12.5 }}>Each agent connects their own Outlook or Gmail under their name (top right) → <a href="#email">Email & phone settings</a>.</div>
         </div>
       </div>
       <div className="panel">

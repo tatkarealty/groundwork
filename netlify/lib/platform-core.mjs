@@ -8,6 +8,7 @@ import { emptyState } from '../../src/seed.js';
 import { toRecords } from '../../src/records.js';
 import { planById } from '../../src/plans.js';
 import { billingView } from './billing.mjs';
+import { releaseUserNumber } from './phone.mjs';
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -173,7 +174,7 @@ export async function handlePlatform(route, method, data, deps) {
     const scoped = scopeStore(store, o.id);
     for (const b of (await scoped.list()).blobs || []) await scoped.delete(b.key);
     const fresh = await loadUsers();
-    for (const [e, u] of Object.entries(fresh)) if (orgOf(u) === o.id) delete fresh[e];
+    for (const [e, u] of Object.entries(fresh)) if (orgOf(u) === o.id) { await releaseUserNumber(deps.tw || null, store, u); delete fresh[e]; }
     await saveUsers(fresh);
     orgs[o.id] = { id: o.id, name: o.name, status: 'deleted', created: o.created, deletedAt: iso(), deletedBy: me.email };
     await store.setJSON(ORGS_BLOB, orgs);
