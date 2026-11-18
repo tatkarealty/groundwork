@@ -26,11 +26,14 @@ export const groundworkFrom = (from) => { const a = fromAddress(from); return a 
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// The logo as an image (email apps don't show SVG). Served from the site's public assets.
+const LOGO_URL = 'https://groundhq.app/assets/home/email-logo.png';
+
 export function emailHtml({ heading, lines, button, url, footer }) {
   return `<!doctype html><html><body style="margin:0;background:#f3f5f7;font-family:Arial,Helvetica,sans-serif;color:#1d232a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:10px;border:1px solid #e3e7eb">
-<tr><td style="background:#0c0e11;border-radius:10px 10px 0 0;padding:16px 24px;color:#fff;font-weight:bold;font-size:15px"><span style="display:inline-block;width:14px;height:4px;background:#0099d7;vertical-align:middle;margin-right:8px"></span>Groundwork</td></tr>
+<tr><td style="background:#0c0e11;border-radius:10px 10px 0 0;padding:15px 24px;color:#ffffff;font-weight:bold;font-size:17px;line-height:30px"><img src="${LOGO_URL}" width="176" height="30" alt="Groundwork" style="display:block;border:0;outline:none;height:30px;width:176px;color:#ffffff;font-size:17px;font-weight:bold"></td></tr>
 <tr><td style="padding:26px 24px 8px"><h1 style="margin:0 0 14px;font-size:19px">${esc(heading)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 12px;font-size:14.5px;line-height:1.5">${esc(l)}</p>`).join('')}
 ${url ? `<p style="margin:20px 0 22px"><a href="${esc(url)}" style="background:#0099d7;color:#fff;text-decoration:none;padding:12px 22px;border-radius:7px;font-weight:bold;font-size:15px;display:inline-block">${esc(button)}</a></p>` : ''}
