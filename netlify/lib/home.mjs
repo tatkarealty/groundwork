@@ -187,6 +187,19 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .grid12 h3{font-size:16.5px;margin:12px 0 6px}
 .grid12 p{margin:0;color:#9aa4ae;font-size:14.5px}
 
+/* what's next */
+.next{padding:96px 0 20px}
+.road{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;position:relative}
+.road::before{content:"";position:absolute;left:0;right:0;top:15px;border-top:2px dashed #b9c1ca}
+.road li{position:relative;padding-top:44px}
+.road li::before{content:"";position:absolute;top:6px;left:0;width:20px;height:20px;border-radius:50%;background:var(--paper);border:3px solid var(--blue);box-shadow:0 0 0 5px var(--paper)}
+.road .card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:22px 22px 24px;height:100%}
+.road .soon{display:inline-block;font-size:12.5px;font-weight:700;color:var(--blue-ink);background:#e6f5fc;border-radius:999px;padding:3px 10px;margin-bottom:12px}
+.road h3{font-size:19px;margin:0 0 8px;line-height:1.3}
+.road p{margin:0;color:var(--muted);font-size:15.5px}
+.next .fineprint{margin-top:18px}
+@media (max-width:860px){.road{grid-template-columns:1fr;gap:14px;padding-left:34px}.road::before{left:9px;right:auto;top:0;bottom:0;border-top:0;border-left:2px dashed #b9c1ca}.road li{padding-top:0}.road li::before{left:-34px;top:22px}}
+
 /* cost comparison */
 .cost{padding:96px 0 30px}
 .cost .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:start}
@@ -443,6 +456,17 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <div class="grid12">${FEATURES.map(([k, t, d]) => `<div>${icon(k)}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 </div></section>
 
+<section class="next" id="next"><div class="wrap">
+  <h2 class="disp sec">What’s coming next.</h2>
+  <p class="lead-in">Groundwork keeps growing. Here’s what we’re building now.</p>
+  <ol class="road">
+    <li><div class="card"><span class="soon">Coming soon</span><h3>A full commercial CRM</h3><p>A fully built-out commercial side, with access to both residential and commercial from one login.</p></div></li>
+    <li><div class="card"><span class="soon">Coming soon</span><h3>An open API for everything</h3><p>Connect your other tools to your leads, deals, transactions and signings — not just new leads.</p></div></li>
+    <li><div class="card"><span class="soon">Coming soon</span><h3>Automatic filing to SkySlope and more</h3><p>Documents you file in Groundwork go straight into SkySlope and the other transaction management systems brokerages use.</p></div></li>
+  </ol>
+  <p class="fineprint">Planned features can change. Connections to other companies’ software depend on their approval.</p>
+</div></section>
+
 <section class="cost"><div class="wrap">
   <div><h2 class="disp sec">Pay for one, not four.</h2><p class="lead-in">What a solo agent typically pays to put the same pieces together, next to Groundwork.</p></div>
   <div>
@@ -579,7 +603,7 @@ ${billing ? `<dialog class="su" id="signup" aria-labelledby="su-title">
   }
   if(reduce||!('IntersectionObserver' in window))return;
   // Reveal sections as they scroll in; siblings in a group come in one after another.
-  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.req h2,.req .side p,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.lot',.07]];
+  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.req h2,.req .side p,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.lot',.07],['.road li',.12]];
   var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target);if(e.target.dataset.count)count(e.target);}});},{rootMargin:'0px 0px -8% 0px',threshold:.08});
   groups.forEach(function(g){var seen=new Map();document.querySelectorAll(g[0]).forEach(function(el){var k=el.parentNode,n=seen.get(k)||0;seen.set(k,n+1);el.classList.add('rv');el.style.setProperty('--d',(n*g[1]).toFixed(2)+'s');obs.observe(el);});});
   document.querySelectorAll('.step-v,.vs,.mono,form.card').forEach(function(el){el.classList.add('rv','zoom');el.style.setProperty('--d','.12s');obs.observe(el);});
