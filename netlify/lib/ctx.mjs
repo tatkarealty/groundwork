@@ -18,7 +18,7 @@ export async function signedIn(req, json) {
   if (!me) return { error: json({ error: 'Not signed in.' }, 401) };
   if (me.mustChange) return { error: json({ error: 'Set a new password first.' }, 403) };
   const st = await orgStatus(raw, me);
-  if (st.blocked) return { error: json({ error: st.blocked === 'suspended' ? 'This company’s account is paused.' : 'This company no longer exists.' }, 403) };
+  if (st.blocked) return { error: json({ error: st.blocked === 'suspended' ? 'This company’s account is paused.' : st.blocked === 'trial' ? 'Your free trial has ended. Add a card in Billing to keep going.' : 'This company no longer exists.' }, 403) };
   const org = orgOf(me);
   // Only logins from the same company exist as far as this request is concerned.
   const authUsers = Object.fromEntries(Object.entries(allUsers).filter(([, u]) => orgOf(u) === org));

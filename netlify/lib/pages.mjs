@@ -110,6 +110,18 @@ export function blockedPage(user, why, { billing = false } = {}) {
   <form method="post" action="/api/auth/logout"><button type="submit">Sign out</button></form></div>`);
 }
 
+// A no-card free trial has run out. The owner can add a card right here; data is untouched.
+export function trialEndedPage(user, org, cardsOn) {
+  const owner = user.role === 'owner';
+  const body = !owner ? 'Your company’s free trial has ended. Ask your company’s owner to add a card, and everything picks up right where you left off.'
+    : cardsOn ? 'Add a card to keep going. Your leads, files and settings are saved exactly as you left them.'
+    : 'Reply to your welcome email and we’ll get you set up to keep going. Your leads, files and settings are saved exactly as you left them.';
+  return shell('Trial ended', `<div class="card"><h1>Your free trial has ended</h1><p class="sub">${esc(body)}</p>
+  ${owner && cardsOn ? `<div class="err" id="card-err" role="alert" hidden></div><button type="button" id="card">Add a card</button>
+  <script>document.getElementById('card').onclick=function(){var b=this,e=document.getElementById('card-err');b.disabled=true;b.textContent='Opening…';fetch('/api/billing/add-card',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json()}).then(function(j){if(j.url)location.href=j.url;else throw new Error(j.error||'Try again.')}).catch(function(x){e.textContent=x.message;e.hidden=false;b.disabled=false;b.textContent='Add a card'})}</script>` : ''}
+  <form method="post" action="/api/auth/logout"><button class="link" type="submit">Sign out</button></form></div>`);
+}
+
 const SETUP_ERRORS = { short: 'Your password needs at least 10 characters.', match: 'The two passwords don’t match.', expired: 'That link has expired or was already used. Ask for a new one below.' };
 
 // Pick a password from a one-time emailed link (welcome or reset).

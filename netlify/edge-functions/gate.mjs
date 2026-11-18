@@ -2,7 +2,7 @@
 // page (/login); nobody gets the app until they're signed in to an active company.
 import { getStore } from '@netlify/blobs';
 import { currentUser, readCookie, STORE, SECURITY_HEADERS } from '../lib/session.mjs';
-import { loginPage, setPasswordPage, unavailablePage, blockedPage, setupPage, forgotPage } from '../lib/pages.mjs';
+import { loginPage, setPasswordPage, unavailablePage, blockedPage, setupPage, forgotPage, trialEndedPage } from '../lib/pages.mjs';
 import { peekSetupToken } from '../lib/setup-link.mjs';
 import { termsPage, privacyPage } from '../lib/legal.mjs';
 import { welcomeFlowPage } from '../lib/welcome-page.mjs';
@@ -45,6 +45,7 @@ export default async (req, context) => {
   if (user.org && user.org !== 'main') {
     const org = ((await store.get('orgs', { type: 'json' })) || {})[user.org];
     if (!org || org.status !== 'active') return page(blockedPage(user, org?.status === 'suspended' ? 'suspended' : 'deleted', { billing: org?.pausedFor === 'billing' }), 403);
+    if (org.trial && !org.billing?.subscription && Date.now() > Date.parse(org.trial.endsAt) && !user.mustChange) return page(trialEndedPage(user, org, !!Netlify.env.get('STRIPE_SECRET_KEY')), 402);
   }
   if (user.mustChange) return page(setPasswordPage(user, url.searchParams.get('pwerror')), 200);
 

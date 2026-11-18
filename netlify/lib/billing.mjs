@@ -102,6 +102,10 @@ export function applySubscription(o, sub) {
 
 export function billingView(o, userCount) {
   const b = o?.billing;
+  if (!b && o?.trial) {
+    const m = monthly(o.trial.plan, userCount), p = planById(o.trial.plan);
+    return { status: trialOver(o) ? 'trial_ended' : 'trial_nocard', needsCard: true, plan: o.trial.plan, trialEnd: o.trial.endsAt, periodEnd: null, cancelAt: null, seats: 0, users: userCount, monthly: m?.price ?? null, included: p?.users ?? null, extra: p?.extra ?? null, paused: false };
+  }
   if (!b) return null;
   const m = monthly(b.plan, userCount);
   return { status: b.status, plan: b.plan, trialEnd: b.trialEnd, periodEnd: b.periodEnd, cancelAt: b.cancelAt, seats: b.seats, users: userCount, monthly: m?.price ?? null, included: planById(b.plan)?.users ?? null, extra: planById(b.plan)?.extra ?? null, paused: o.status === 'suspended' && o.pausedFor === 'billing' };
@@ -130,24 +134,32 @@ export async function syncSeats({ store, stripe, org }) {
 }
 
 /* ---------- public: start a sign-up ---------- */
-export async function startCheckout(data, { store, stripe, now, ip, origin, json }) {
-  if (!stripe) return json({ error: 'Online sign-up isn’t turned on yet. Send a request below and we’ll set you up.', code: 'off' }, 503);
-  if (data.company_site) return json({ error: 'Something went wrong. Try again.' }, 400);
+// Checks a sign-up form and rate-limits it. Returns { error: Response } or the cleaned values.
+async function checkSignup(data, { store, now, ip, json }) {
+  if (data.company_site) return { error: json({ error: 'Something went wrong. Try again.' }, 400) };
   const name = str(data.name, 100), email = normEmail(data.email).slice(0, 200), company = str(data.company, 80), phone = str(data.phone, 40);
   const plan = planById(data.plan);
-  if (!plan) return json({ error: 'Pick a plan.' }, 400);
-  if (!name) return json({ error: 'Add your name.' }, 400);
-  if (!EMAIL.test(email)) return json({ error: 'Add a valid email.' }, 400);
-  if (!company) return json({ error: 'Add your company or team name.' }, 400);
-  if (data.agree !== true && data.agree !== 'on' && data.agree !== 'true') return json({ error: 'Agree to the Terms of Service to continue.' }, 400);
+  if (!plan) return { error: json({ error: 'Pick a plan.' }, 400) };
+  if (!name) return { error: json({ error: 'Add your name.' }, 400) };
+  if (!EMAIL.test(email)) return { error: json({ error: 'Add a valid email.' }, 400) };
+  if (!company) return { error: json({ error: 'Add your company or team name.' }, 400) };
+  if (data.agree !== true && data.agree !== 'on' && data.agree !== 'true') return { error: json({ error: 'Agree to the Terms of Service to continue.' }, 400) };
   const rlKey = 'rlcheckout/' + createHash('sha256').update(String(ip || 'none')).digest('hex').slice(0, 24);
   const hour = Math.floor(now() / 3600e3);
   const rl = (await store.get(rlKey, { type: 'json' })) || {};
   const n = rl.hour === hour ? rl.n + 1 : 1;
-  if (n > 8) return json({ error: 'Too many tries from your network. Wait a bit and try again.' }, 429);
+  if (n > 8) return { error: json({ error: 'Too many tries from your network. Wait a bit and try again.' }, 429) };
   await store.setJSON(rlKey, { hour, n });
   const users = (await store.get('users', { type: 'json', consistency: 'strong' })) || {};
-  if (users[email]) return json({ error: 'That email already has a Groundwork login. Sign in instead, or use a different email.', code: 'exists' }, 409);
+  if (users[email]) return { error: json({ error: 'That email already has a Groundwork login. Sign in instead, or use a different email.', code: 'exists' }, 409) };
+  return { name, email, company, phone, plan };
+}
+
+export async function startCheckout(data, { store, stripe, now, ip, origin, json }) {
+  if (!stripe) return json({ error: 'Card sign-up isn’t turned on yet.', code: 'off' }, 503);
+  const v = await checkSignup(data, { store, now, ip, json });
+  if (v.error) return v.error;
+  const { name, email, company, phone, plan } = v;
   const session = await stripe.call('POST', 'checkout/sessions', {
     mode: 'subscription',
     line_items: [{ price: await priceFor(stripe, plan.id), quantity: 1 }],
@@ -161,6 +173,77 @@ export async function startCheckout(data, { store, stripe, now, ip, origin, json
     cancel_url: origin + '/?plan=' + plan.id + '#start',
   });
   return json({ url: session.url });
+}
+
+/* ---------- no-card trial (used until Stripe is connected) ---------- */
+export const trialOver = (o, now = Date.now) => !!(o?.trial && !o.billing?.subscription && now() > Date.parse(o.trial.endsAt));
+
+// Creates the company straight away — no approval, no card — and returns a one-time
+// password link so the sign-up page can sign them in. A card is asked for before the trial ends.
+export async function startTrial(data, deps) {
+  const { store, stripe, now, ip, origin, json, mail, dbFor, hashPassword } = deps;
+  if (stripe) return json({ error: 'Add a card to start.', code: 'card' }, 409);
+  const v = await checkSignup(data, { store, now, ip, json });
+  if (v.error) return v.error;
+  const { name: ownerName, email, company, phone, plan } = v;
+  const endsAt = new Date(now() + TRIAL_DAYS * 86400e3).toISOString();
+  const name = await uniqueName(store, company);
+  const { o } = await createCompany({ store, dbFor, loadUsers: () => loadAllUsers(store), saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName, email, plan: plan.id, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: phone || null, agreedAt: new Date(now()).toISOString(), trial: { plan: plan.id, endsAt, card: false } } });
+  const backup = await makeSetupToken(store, email, { now, ms: SETUP_DAYS * 86400e3, purpose: 'welcome' });
+  const token = await makeSetupToken(store, email, { now, ms: 3600e3, purpose: 'welcome' });
+  const day = new Date(endsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Phoenix' });
+  if (mail) {
+    const c = { heading: `Welcome to Groundwork, ${ownerName.split(' ')[0]}`, lines: [`${name} is set up and ready.`, `Your sign-in email is ${email}. If you haven’t picked a password yet, use the button below — the link works once and expires in ${SETUP_DAYS} days. Already picked one? Sign in at ${origin}/login.`, `Your free trial runs until ${day}. Add a card in Admin → Billing before then to keep going.`, 'Your company’s data is private: nobody outside your company can see your leads or files.'], button: 'Set your password', url: origin + '/setup?t=' + backup, footer: 'Questions? Just reply to this email.' };
+    await mail.send({ to: email, subject: 'Your Groundwork account is ready', html: emailHtml(c), text: emailText(c) }).catch((e) => console.error('welcome email', e.message));
+  }
+  await tellAdmins(deps, `New sign-up: ${name}`, [`${ownerName} (${email}${phone ? ', ' + phone : ''}) started a free trial of the ${plan.name} plan. No card yet.`, `Trial ends ${endsAt.slice(0, 10)}.`]);
+  return json({ ok: true, org: o.id, token, email, company: name, name: ownerName, trialEnd: endsAt }, 201);
+}
+
+// Owner adds a card to a no-card trial (or after it ended): Stripe Checkout for their plan,
+// keeping whatever trial time is left.
+export async function addCard({ me, store, stripe, origin, json, now = Date.now }) {
+  if (!stripe) return json({ error: 'Card payments aren’t turned on yet. Reply to your welcome email and we’ll help you keep going.' }, 400);
+  const o = (await loadOrgs(store))[orgOf(me)];
+  if (!o || o.billing?.subscription) return json({ error: 'This company already has a card on file. Use Manage billing.' }, 400);
+  const plan = planById(o.trial?.plan || o.plan) || planById('team');
+  const left = o.trial ? Math.floor(Date.parse(o.trial.endsAt) / 1000) : 0;
+  const keepTrial = left - now() / 1000 > 2 * 86400; // Stripe needs a trial end at least 48 hours out
+  const session = await stripe.call('POST', 'checkout/sessions', {
+    mode: 'subscription',
+    line_items: [{ price: await priceFor(stripe, plan.id), quantity: 1 }],
+    customer_email: me.email,
+    payment_method_collection: 'always',
+    allow_promotion_codes: true,
+    subscription_data: { ...(keepTrial ? { trial_end: left } : {}), description: `Groundwork ${plan.name} for ${o.name}`, metadata: { plan: plan.id, company: o.name, org: o.id } },
+    metadata: { groundwork: 'attach', org: o.id },
+    success_url: origin + '/#admin-billing',
+    cancel_url: origin + '/#admin-billing',
+  });
+  return json({ url: session.url });
+}
+
+// Daily: remind owners of no-card trials 3 days and 1 day before the trial ends.
+export async function trialReminders({ store, mail, origin, now = Date.now }) {
+  if (!mail) return 0;
+  const orgs = await loadOrgs(store);
+  const users = await loadAllUsers(store);
+  let sent = 0;
+  for (const o of Object.values(orgs)) {
+    if (o.status !== 'active' || !o.trial || o.billing?.subscription) continue;
+    const days = Math.ceil((Date.parse(o.trial.endsAt) - now()) / 86400e3);
+    const due = days <= 1 ? '1' : days <= 3 ? '3' : null;
+    if (!due || days < 0 || o.trial['reminded' + due]) continue;
+    const day = new Date(o.trial.endsAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/Phoenix' });
+    for (const u of Object.values(users).filter((x) => orgOf(x) === o.id && x.role === 'owner')) {
+      const c = { heading: `Your Groundwork trial ends ${days <= 1 ? 'tomorrow' : 'in ' + days + ' days'}`, lines: [`Your free trial for ${o.name} ends ${day}.`, 'Add a card in Admin → Billing to keep everything running. Your leads, files and settings stay exactly as they are.'], button: 'Add a card', url: origin + '/#admin-billing', footer: 'Groundwork' };
+      await mail.send({ to: u.email, subject: `Your Groundwork trial ends ${days <= 1 ? 'tomorrow' : 'in ' + days + ' days'}`, html: emailHtml(c), text: emailText(c) }).catch(() => {});
+      sent++;
+    }
+    o.trial['reminded' + due] = new Date(now()).toISOString();
+  }
+  await store.setJSON(ORGS_BLOB, orgs);
+  return sent;
 }
 
 const loadAllUsers = async (store) => (await store.get('users', { type: 'json', consistency: 'strong' })) || {};
@@ -257,6 +340,19 @@ export async function handleWebhook(raw, sig, deps) {
     return json({ ok: true, ...r });
   }
 
+  if (evt.type === 'checkout.session.completed' && obj.mode === 'subscription' && obj.metadata?.groundwork === 'attach') {
+    const orgs = await loadOrgs(store);
+    const o = orgs[obj.metadata.org];
+    if (!o) return json({ ok: true, ignored: 'no such company' });
+    const sub = await stripe.call('GET', 'subscriptions/' + obj.subscription, { expand: ['items.data.price'] });
+    applySubscription(o, sub);
+    o.trial = { ...(o.trial || {}), card: true, cardAt: new Date(now()).toISOString() };
+    await store.setJSON(ORGS_BLOB, orgs);
+    await syncSeats({ store, stripe, org: o.id }).catch((e) => console.error('seat sync', o.id, e.message));
+    await tellAdmins(deps, `${o.name} added a card`, [`Plan: ${planById(o.plan)?.name || o.plan}. Stripe status: ${sub.status}.`]);
+    return json({ ok: true, org: o.id });
+  }
+
   if (evt.type?.startsWith('customer.subscription.')) {
     const orgs = await loadOrgs(store);
     const o = findOrg(orgs, obj);
@@ -295,6 +391,7 @@ export async function ownerBilling(route, method, { me, store, stripe, origin, j
   const users = (await store.get('users', { type: 'json' })) || {};
   const count = Object.values(users).filter((u) => orgOf(u) === org).length;
   if (route === 'status' && method === 'GET') return json({ billing: billingView(o, count), plan: o?.plan || null, users: count, enabled: !!stripe });
+  if (route === 'add-card' && method === 'POST') return addCard({ me, store, stripe, origin, json });
   if (route === 'portal' && method === 'POST') {
     if (!stripe || !o?.billing?.customer) return json({ error: 'Billing for this company is handled directly with Groundwork. Reply to any Groundwork email for changes.' }, 400);
     const s = await stripe.call('POST', 'billing_portal/sessions', { customer: o.billing.customer, return_url: origin + '/#admin-billing' });

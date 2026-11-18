@@ -1,7 +1,7 @@
 // /api/billing/*: checkout (public), webhook (Stripe), status and portal (signed-in owner).
 import { currentUser, SECURITY_HEADERS } from './session.mjs';
 import { orgStatus } from './tenant.mjs';
-import { startCheckout, handleWebhook, ownerBilling, welcomeHandoff } from './billing.mjs';
+import { startCheckout, startTrial, handleWebhook, ownerBilling, welcomeHandoff } from './billing.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
 const sameOrigin = (req) => { const o = req.headers.get('origin'); if (!o) return true; try { return new URL(o).host === new URL(req.url).host; } catch { return false; } };
@@ -19,6 +19,10 @@ export async function handleBilling(req, deps) {
     if (route === 'checkout' && method === 'POST') {
       const data = await req.json().catch(() => ({}));
       return await startCheckout(data, { store, stripe, now, ip: req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for'), origin, json });
+    }
+    if (route === 'trial' && method === 'POST') {
+      const data = await req.json().catch(() => ({}));
+      return await startTrial(data, { store, stripe, now, ip: req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for'), origin, json, mail, dbFor, hashPassword });
     }
     if (route === 'enabled' && method === 'GET') return json({ enabled: !!stripe });
     if (route === 'welcome' && method === 'GET') return await welcomeHandoff(url.searchParams.get('session'), { store, stripe, now, json, mail, origin, dbFor, hashPassword });

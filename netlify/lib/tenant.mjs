@@ -58,6 +58,8 @@ export async function orgStatus(store, user) {
   const info = (await loadOrgs(store))[org];
   if (!info || info.status === 'deleted') return { org, blocked: 'deleted' };
   if (info.status === 'suspended') return { org, blocked: 'suspended', info };
+  // A no-card free trial that has run out: only billing works until a card is added.
+  if (info.trial && !info.billing?.subscription && Date.now() > Date.parse(info.trial.endsAt)) return { org, blocked: 'trial', info };
   return { org, info };
 }
 

@@ -116,7 +116,7 @@ export async function handle(req, deps) {
     }
     if (fails.n) await store.delete(failKey);
     const st = await orgStatus(store, user);
-    if (st.blocked) return redirect('/login?error=' + (st.blocked === 'suspended' ? 'paused' : 'closed'));
+    if (st.blocked && st.blocked !== 'trial') return redirect('/login?error=' + (st.blocked === 'suspended' ? 'paused' : 'closed'));
     user.lastLogin = new Date(now()).toISOString();
     await saveUsers(users);
     return redirect('/', sessionCookie(await signSession({ e: email, v: user.ver }, secret, now())));
@@ -174,7 +174,7 @@ export async function handle(req, deps) {
   const me = await currentUser(req, secret, loadUsers);
   if (!me) return json({ error: 'Not signed in.' }, 401);
   const st = await orgStatus(store, me);
-  if (st.blocked) return json({ error: 'This company’s account isn’t active.' }, 403);
+  if (st.blocked) return json({ error: st.blocked === 'trial' ? 'Your free trial has ended. Add a card in Billing to keep going.' : 'This company’s account isn’t active.' }, 403);
   const myOrg = orgOf(me);
   const sameOrg = (u) => orgOf(u) === myOrg;
   // Teams and API keys live in the company's own blob space.

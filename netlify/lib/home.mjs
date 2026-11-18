@@ -335,6 +335,10 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .wiz .note svg{flex:none;margin-top:3px}
 .wiz .msg{margin-top:16px}
 .wiz-done{padding:36px 28px 34px;text-align:left}
+.wiz-pw{padding:20px 28px 28px}
+.wiz-pw .hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+.f input[readonly]{background:#f3f5f7;color:var(--muted)}
+@media (max-width:560px){.wiz-pw{padding:16px 18px 22px}}
 .wiz-done h3{margin-bottom:8px}
 .f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .f.full{grid-column:1/-1}
@@ -568,10 +572,10 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
     <ol class="how-steps">
       <li><b>Pick a plan</b><span>You can switch later.</span></li>
       <li><b>Tell us about you</b><span>Name, email and company.</span></li>
-      <li><b>Add a card</b><span>On Stripe’s secure page. $0 today.</span></li>
+      ${billing ? '<li><b>Add a card</b><span>On Stripe’s secure page. $0 today.</span></li>' : ''}
       <li><b>Pick your password</b><span>You’re signed in and ready to go.</span></li>
     </ol>
-    <p class="trust"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Payments are handled by Stripe. Card numbers never touch Groundwork.</p>
+    <p class="trust"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${billing ? 'Payments are handled by Stripe. Card numbers never touch Groundwork.' : 'No card needed to start. Your data stays private to your company.'}</p>
   </div>
   <div class="wiz" id="wiz">
     <div class="wiz-bar"><div class="wiz-track" aria-hidden="true"><span id="wiz-fill"></span></div>
@@ -604,7 +608,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
         </dl>
         <label class="agree"><input type="checkbox" name="agree" id="w-agree"><span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
         <div class="wiz-nav"><button class="btn line" type="button" data-back>Back</button><button class="btn blue" type="submit" id="wiz-go">${billing ? 'Continue to secure payment' : 'Start my free trial'}</button></div>
-        <p class="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="wiz-note">${billing ? 'Next you’ll add a card on Stripe’s secure page, then come right back here to pick your password.' : 'We’ll email you to finish setting up your account and trial.'}</span></p>
+        <p class="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="wiz-note">${billing ? 'Next you’ll add a card on Stripe’s secure page, then come right back here to pick your password.' : 'No card needed today. You’ll pick your password next and go straight in.'}</span></p>
       </section>
       <div class="msg err" id="wiz-err" role="alert" hidden></div>
     </form>
@@ -700,25 +704,46 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
         .then(function(x){
           if(x.ok&&x.j.url){location.href=x.j.url;return;}
           if(x.j.code==='exists')return done('That email already has a Groundwork login. <a href="/login">Sign in</a> instead, or go back and use a different email.');
-          if(x.j.code==='off')return request(data,done);
+          if(x.j.code==='off')return trial(data,done);
           done(x.j.error||'That didn’t go through. Try again.');
         })
         .catch(function(){done('We couldn’t reach the server. Check your connection and try again.');});
-    } else request(data,done);
+    } else trial(data,done);
   });
-  // Before online payments are on: send the sign-up as a request and confirm it.
-  function request(data,done){
-    var p=plan();
-    fetch('/api/auth/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'signup',plan:p.id,name:data.name,email:data.email,phone:data.phone,company:data.company,company_site:data.company_site,who:p.id==='solo'?'Solo agent':p.id==='team'?'Team':'Brokerage',size:p.id==='solo'?'1':p.id==='team'?'6-20':'21-50',message:'Started the free trial sign-up on the home page.'})})
+  // No card step yet (Stripe not connected): the account is made right away, then they pick a password here.
+  function trial(data,done){
+    fetch('/api/billing/trial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
       .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
       .then(function(x){
-        if(!x.ok)return done(x.j.error||'That didn’t send. Try again.');
+        if(x.j.code==='card')return location.reload();
+        if(x.j.code==='exists')return done('That email already has a Groundwork login. <a href="/login">Sign in</a> instead, or go back and use a different email.');
+        if(!x.ok)return done(x.j.error||'That didn’t go through. Try again.');
         try{sessionStorage.removeItem(KEY);}catch(e){}
-        labels.forEach(function(l){l.className='done';});fill.style.width='100%';
-        f.outerHTML='<div class="wiz-done" tabindex="-1" id="wiz-done"><h3>You’re in line, '+data.name.split(' ')[0].replace(/[<>&"]/g,'')+'.</h3><p class="sub">We’ll email '+data.email.replace(/[<>&"]/g,'')+' within one business day with your sign-in details. Your 14-day trial starts when you first sign in.</p></div>';
-        document.getElementById('wiz-done').focus();
+        password(x.j);
       })
       .catch(function(){done('We couldn’t reach the server. Check your connection and try again.');});
+  }
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function password(d){
+    labels.forEach(function(l){l.className='done';l.removeAttribute('aria-current');});fill.style.width='100%';
+    var first=(d.name||'').split(' ')[0];
+    f.outerHTML='<form class="wiz-pw" method="post" action="/api/auth/setup" id="wiz-pw" novalidate>'+
+      '<h3 tabindex="-1" id="pw-h">'+(first?'You’re in, '+esc(first)+'.':'You’re in.')+'</h3><p class="sub">'+esc(d.company)+' is ready. Pick a password to finish — you’ll go straight in.</p>'+
+      '<input type="hidden" name="t" value="'+esc(d.token)+'">'+
+      '<div class="grid2"><div class="f full"><label for="pw-email">Sign-in email</label><input id="pw-email" name="username" value="'+esc(d.email)+'" autocomplete="username" readonly></div>'+
+      '<div class="f"><label for="pw-next">Password</label><input id="pw-next" name="next" type="password" autocomplete="new-password" minlength="10" required></div>'+
+      '<div class="f"><label for="pw-confirm">Confirm password</label><input id="pw-confirm" name="confirm" type="password" autocomplete="new-password" minlength="10" required></div></div>'+
+      '<p class="hint">At least 10 characters. A short phrase works well.</p>'+
+      '<div class="msg err" id="pw-err" role="alert" hidden></div>'+
+      '<div class="wiz-nav"><span></span><button class="btn blue" type="submit" id="pw-go">Finish and sign in</button></div>'+
+      '<p class="note">We’ve also emailed '+esc(d.email)+' your sign-in details.</p></form>';
+    var pf=document.getElementById('wiz-pw'),pe=document.getElementById('pw-err');
+    pf.addEventListener('submit',function(e){
+      var a=pf.next.value,b=pf.confirm.value,m=a.length<10?'Your password needs at least 10 characters.':a!==b?'The two passwords don’t match.':'';
+      if(m){e.preventDefault();pe.textContent=m;pe.hidden=false;(a.length<10?pf.next:pf.confirm).focus();return;}
+      var g=document.getElementById('pw-go');g.disabled=true;g.textContent='Signing you in…';
+    });
+    document.getElementById('pw-next').focus();
   }
   restore();
   // Back from a cancelled checkout: pick up on the review step.
