@@ -450,8 +450,19 @@ export async function handleEsign(req, ctx) {
     const ft = find('transactions', String(data.txId || ''));
     if (!ft || !access.allowedTx(ft.id)) throw new Fail(404, 'Transaction not found.');
     const doc = await fileSigned(db, env, ft.id, String(data.item || 'other'), me.email);
-    const next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, txId: ft.id, docId: doc.id, filedAt: nowIso(), events: [...e.events, ev(`Filed in ${ft.name} by ${me.name || me.email}`)] }));
+    const next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, txId: ft.id, docId: doc.id, filedAt: nowIso(), noFile: false, events: [...e.events, ev(`Filed in ${ft.name} by ${me.name || me.email}`)] }));
     return json({ envelope: publicEnvelope(next), doc });
+  }
+
+  // Not every signed copy belongs in a transaction file (commission agreements, side letters…).
+  if (route === 'no-file') {
+    const env = loadEnv(data.envId);
+    if (env.status !== 'completed') throw new Fail(400, 'This can be set once everyone has signed.');
+    if (env.docId) throw new Fail(400, 'This signed copy is already in a transaction file.');
+    const on = data.value !== false;
+    const who = me.name || me.email;
+    const next = await mutate(db, 'envelopes', env.id, me.email, (e) => ({ ...e, noFile: on, noFileBy: on ? me.email : null, noFileAt: on ? nowIso() : null, events: [...e.events, ev(on ? `Marked as not needing a transaction file by ${who}` : `Moved back to Needs filing by ${who}`)] }));
+    return json({ envelope: publicEnvelope(next) });
   }
 
   if (route === 'finalize') {

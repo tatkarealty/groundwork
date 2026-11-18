@@ -13,7 +13,7 @@ export const needsMe = (e, email) => e.status === 'sent' && e.signers.some((x) =
 export const SIG_FOLDERS = [
   ['action', 'Action required', 'edit', (e, me) => needsMe(e, me)],
   ['waiting', 'Waiting for others', 'clock', (e, me) => (e.status === 'sent' || e.status === 'finalizing') && !needsMe(e, me)],
-  ['tofile', 'Needs filing', 'folder', (e) => e.status === 'completed' && !e.docId],
+  ['tofile', 'Needs filing', 'folder', (e) => e.status === 'completed' && !e.docId && !e.noFile],
   ['completed', 'Completed', 'check', (e) => e.status === 'completed'],
   ['closed', 'Voided & declined', 'x', (e) => e.status === 'voided' || e.status === 'declined'],
   ['all', 'All requests', 'list', () => true],
@@ -92,7 +92,7 @@ function Overview() {
   const tiles = [
     ['action', 'Action required', sigCount(s, account, 'action'), 'Waiting on your signature', 'warn'],
     ['waiting', 'Waiting for others', sigCount(s, account, 'waiting'), 'Out for signature', 'blue'],
-    ['tofile', 'Needs filing', sigCount(s, account, 'tofile'), 'Signed, not in a transaction', ''],
+    ['tofile', 'Needs filing', sigCount(s, account, 'tofile'), 'Signed, not filed yet', ''],
     ['completed', 'Completed', done30, 'In the last 30 days', 'good'],
   ];
   return (
@@ -189,10 +189,11 @@ function EnvTableRow({ e }) {
   if (needsMe(e, account?.email) && me) primary = <button className="btn sm primary" disabled={busy === 'sign'} onClick={signNow}>Sign</button>;
   else if (e.status === 'sent' && allSigned) primary = <button className="btn sm primary" disabled={!!busy} onClick={() => run('fin', 'finalize', { envId: e.id }, 'Signed copy ready')}>Finish</button>;
   else if (e.status === 'sent' && e.emailed) primary = <button className="btn sm" disabled={!!busy} onClick={remindAll}>Remind</button>;
-  else if (e.status === 'completed' && !e.docId) primary = <button className="btn sm primary" onClick={() => setFiling(true)}>File</button>;
+  else if (e.status === 'completed' && !e.docId && !e.noFile) primary = <button className="btn sm primary" onClick={() => setFiling(true)}>File</button>;
   else if (e.status === 'completed') primary = <a className="btn sm" href={`/api/esign/file?envId=${e.id}`} target="_blank" rel="noopener">Download</a>;
   const more = [
     { label: 'View details', onClick: () => go('signatures-' + e.id) },
+    ...(e.status === 'completed' && !e.docId ? [e.noFile ? { label: 'Move back to Needs filing', onClick: () => run('nofile', 'no-file', { envId: e.id, value: false }, 'Back in Needs filing') } : { label: 'No filing needed', onClick: () => run('nofile', 'no-file', { envId: e.id, value: true }, 'Marked as not needing a transaction file') }] : []),
     ...(e.status === 'completed' ? [{ label: 'Download signed copy', onClick: () => window.open(`/api/esign/file?envId=${e.id}`, '_blank', 'noopener') }] : []),
     { label: 'View original', onClick: () => window.open(`/api/esign/file?envId=${e.id}&which=original`, '_blank', 'noopener') },
     ...(e.status === 'sent' && canEdit ? [{ label: 'Correct', onClick: () => open({ kind: 'esign', envId: e.id }) }, { label: 'Void', onClick: () => { go('signatures-' + e.id); setTimeout(() => document.getElementById('env-void')?.click(), 50); } }] : []),
@@ -325,7 +326,9 @@ function EnvDetailInner({ e, back }) {
               )}
               {e.status === 'completed' && (e.docId && tx
                 ? <a className="btn sm" href={'#tx-' + tx.id} style={{ marginTop: 10 }}><Icon name="folder" size={13} />Filed in {tx.name}</a>
-                : !filing && <button className="btn sm primary" style={{ marginTop: 10 }} onClick={() => setFiling(true)}><Icon name="folder" size={13} />File in a transaction</button>)}
+                : e.noFile && !filing
+                  ? <div className="row sg-nofile" style={{ gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}><span className="dim"><Icon name="check" size={13} /> No transaction file needed</span><button className="btn xs ghost" id="env-refile" disabled={!!busy} onClick={() => run('nofile', 'no-file', { envId: e.id, value: false }, 'Back in Needs filing')}>Undo</button><button className="btn xs ghost" onClick={() => setFiling(true)}>File it anyway</button></div>
+                  : !filing && <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}><button className="btn sm primary" onClick={() => setFiling(true)}><Icon name="folder" size={13} />File in a transaction</button><button className="btn sm ghost" id="env-nofile" disabled={!!busy} onClick={() => run('nofile', 'no-file', { envId: e.id, value: true }, 'Marked as not needing a transaction file')}>No filing needed</button></div>)}
               {filing && <FileToPicker contactId={e.contactId} onCancel={() => setFiling(false)} onPick={async (txId, item) => { if (await run('file', 'file-to', { envId: e.id, txId, item }, 'Filed — it’s waiting in the review queue')) setFiling(false); }} busy={busy === 'file'} />}
             </div>
           </div>

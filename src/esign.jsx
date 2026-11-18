@@ -108,7 +108,7 @@ export function EnvelopeRow({ e, context }) {
       <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
         {e.status === 'completed' && <a className="btn sm" href={`/api/esign/file?envId=${e.id}`} target="_blank" rel="noopener"><Icon name="eye" size={13} />Signed copy</a>}
         <a className="btn sm ghost" href={'#signatures-' + e.id}><Icon name="info" size={13} />Details</a>
-        {e.status === 'completed' && !e.docId && !filing && <button className="btn sm primary" onClick={() => setFiling(true)}><Icon name="folder" size={13} />File in a transaction</button>}
+        {e.status === 'completed' && !e.docId && !e.noFile && !filing && <button className="btn sm primary" onClick={() => setFiling(true)}><Icon name="folder" size={13} />File in a transaction</button>}
         {e.status === 'completed' && e.docId && tx && context && <a className="btn sm ghost" href={'#tx-' + tx.id}><Icon name="folder" size={13} />Filed in {tx.name}</a>}
         {e.status === 'sent' && allSigned && <button className="btn sm primary" disabled={busy === e.id} onClick={() => act(e.id, 'finalize', { envId: e.id }, 'Signed copy ready')}>Finish signed copy</button>}
         {e.status === 'sent' && canVoid && !voiding && <button className="btn sm" onClick={() => open({ kind: 'esign', envId: e.id })} title="Fix the document, signers or fields and send a new request (this one is voided)"><Icon name="edit" size={13} />Correct</button>}
