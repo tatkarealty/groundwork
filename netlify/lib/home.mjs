@@ -1,7 +1,7 @@
 // The public home page at groundhq.app for signed-out visitors: what Groundwork is, how it
 // works, what it costs, and a form to request a demo or an account (requests land on Platform).
 import ICONS from './icons.gen.mjs';
-import { PLANS } from '../../src/plans.js';
+import { PLANS, COMMERCIAL } from '../../src/plans.js';
 
 const MARKS = { solo: 48, team: 72, brokerage: 96 };
 const SIZE = { solo: '1', team: '6-20', brokerage: '21-50' };
@@ -35,7 +35,7 @@ const FEATURES = [
   ['folder', 'Transaction files', 'The right checklist for each side, key dates that become tasks, and records kept for audits.'],
   ['check', 'Broker review', 'Approve or send back each document in-house, or email a review link to an outside broker.'],
   ['pen', 'Built-in e-signing', 'Signing order, identity checks, several documents in one request and a completion certificate.'],
-  ['people', 'Teams & permissions', 'Owners, team leads and agents each see what they should, by team and by side.'],
+  ['people', 'Teams & permissions', 'Owners, team leads and agents each see what they should, team by team.'],
   ['bolt', 'Webhooks & lead API', 'Send website leads in, and new leads, bookings and signings out to Zapier.'],
   ['lock', 'Your own private workspace', 'Each company gets its own private space: logins, leads, files and signing links.'],
 ];
@@ -232,6 +232,17 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .plan .price span{color:var(--muted);font-weight:500}
 .plan .seats{font-weight:600;margin:10px 0 4px}
 .plan .blurb{color:var(--muted);margin:0 0 24px;flex:1}
+.addon{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;align-items:center;margin-top:28px;padding:22px 26px;border:1.5px dashed #b9c1ca;border-radius:14px}
+.addon h3{margin:8px 0 4px;font-size:19px}
+.addon p{margin:0;color:var(--muted);font-size:15.5px}
+.addon .soon{display:inline-block;font-size:12.5px;font-weight:700;color:var(--blue-ink);background:#e6f5fc;border-radius:999px;padding:3px 10px}
+.addon ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.addon li{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column}
+.addon li span{color:var(--muted);font-size:14px}
+.addon li b{font-size:20px}
+.addon li small{font-size:13px;font-weight:500;color:var(--muted)}
+@media (max-width:860px){.addon{grid-template-columns:1fr;gap:16px;padding:18px}}
+@media (max-width:480px){.addon ul{grid-template-columns:1fr}}
 .included-h{font-weight:700;margin:40px 0 14px}
 .included{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 36px;margin:0;padding:0;list-style:none}
 .included li{padding-left:26px;position:relative}
@@ -440,7 +451,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <div class="who-grid">
     <div><h3>Solo agents</h3><p>Run your whole business from one tab.</p><ul><li>Your own lead page and booking link</li><li>A daily call list</li><li>Sign and file without another subscription</li></ul></div>
     <div><h3>Teams</h3><p>Route leads and see who’s following up.</p><ul><li>Lead routing by source and side</li><li>Team leads review their team’s files</li><li>Shared templates and action plans</li></ul></div>
-    <div><h3>Brokerages</h3><p>Compliance without the chasing.</p><ul><li>A review queue with the 10-day clock</li><li>Files kept for Arizona’s 5-year rule</li><li>Residential and commercial in one place</li></ul></div>
+    <div><h3>Brokerages</h3><p>Compliance without the chasing.</p><ul><li>A review queue with the 10-day clock</li><li>Files kept for Arizona’s 5-year rule</li><li>Review documents from brokers outside Groundwork</li></ul></div>
   </div>
 </div></section>
 
@@ -452,7 +463,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 
 <section class="feat" id="features"><div class="wrap">
   <h2 class="disp sec">Everything’s included.</h2>
-  <p class="lead-in">No add-ons to unlock. Every plan gets all of it.</p>
+  <p class="lead-in">Every plan gets all of it. The only add-on will be the full commercial CRM, coming soon.</p>
   <div class="grid12">${FEATURES.map(([k, t, d]) => `<div>${icon(k)}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 </div></section>
 
@@ -460,7 +471,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <h2 class="disp sec">What’s coming next.</h2>
   <p class="lead-in">Groundwork keeps growing. Here’s what we’re building now.</p>
   <ol class="road">
-    <li><div class="card"><span class="soon">Coming soon</span><h3>A full commercial CRM</h3><p>A fully built-out commercial side, with access to both residential and commercial from one login.</p></div></li>
+    <li><div class="card"><span class="soon">Coming soon</span><h3>A full commercial CRM</h3><p>A fully built-out commercial side, with access to both residential and commercial from one login. An optional add-on from $${COMMERCIAL.price.solo}/month.</p></div></li>
     <li><div class="card"><span class="soon">Coming soon</span><h3>An open API for everything</h3><p>Connect your other tools to your leads, deals, transactions and signings — not just new leads.</p></div></li>
     <li><div class="card"><span class="soon">Coming soon</span><h3>Automatic filing to SkySlope and more</h3><p>Documents you file in Groundwork go straight into SkySlope and the other transaction management systems brokerages use.</p></div></li>
   </ol>
@@ -480,11 +491,13 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 
 <section class="pricing" id="pricing"><div class="wrap">
   <h2 class="disp sec">One price for all three.</h2>
-  <p class="intro">CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
+  <p class="intro">The residential CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
   <p class="trial-note"><b>Every plan starts with a 14-day free trial.</b> Use everything with your own leads and deals before you pay a cent.</p>
   <div class="plans">
   ${PLANS.map(planCol).join('\n  ')}
   </div>
+  <div class="addon"><div><span class="soon">Coming soon</span><h3>Commercial add-on</h3><p>The full commercial CRM, with residential and commercial in one login.</p></div>
+    <ul>${PLANS.map((p) => `<li><span>${p.name}</span><b>+$${COMMERCIAL.price[p.id]}<small>/month</small></b></li>`).join('')}</ul></div>
   <p class="included-h">Every plan includes</p>
   <ul class="included">
     <li>Lead CRM with smart lists, tasks and action plans</li>
@@ -499,7 +512,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 <section class="walls"><div class="wrap">
   <div><h2 class="disp">Your data stays yours.</h2>
   <p>Every company on Groundwork gets its own private workspace: its own logins, leads, files, email connections and signing links. Nobody outside your company can see your data.</p>
-  <p>Inside it, you decide who sees what, by team and by residential or commercial side.</p></div>
+  <p>Inside it, you decide who sees what, team by team.</p></div>
   <div class="lots" aria-hidden="true"><div class="lot you">Your company</div><div class="lot"></div><div class="lot"></div><div class="lot"></div><div class="lot"></div></div>
 </div></section>
 

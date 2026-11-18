@@ -14,3 +14,7 @@ export function monthly(planId, users) {
   const over = Math.max(0, (users || 0) - p.users);
   return { price: p.price + (p.extra ? over * p.extra : 0), over, overLimit: !p.extra && over > 0 };
 }
+
+// Commercial add-on: priced, shown on the home page as coming soon. Not sold at checkout
+// until the full commercial CRM is built (flip `available` then and add it to billing).
+export const COMMERCIAL = { available: false, price: { solo: 30, team: 100, brokerage: 200 } };
