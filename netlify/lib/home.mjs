@@ -1,15 +1,18 @@
 // The public home page at groundhq.app for signed-out visitors: what Groundwork is, how it
 // works, what it costs, and a form to request a demo or an account (requests land on Platform).
 import ICONS from './icons.gen.mjs';
-import { PLANS, COMMERCIAL } from '../../src/plans.js';
+import { PLANS, COMMERCIAL, FOUNDER, priceOf, extraOf } from '../../src/plans.js';
+// While the founding-member presale is on, every price shown is the founding price.
+const F = FOUNDER.active;
 
 const MARKS = { solo: 48, team: 72, brokerage: 96 };
 const planCol = (p) => `<div class="plan${p.id === 'team' ? ' pop' : ''}" id="plan-${p.id}">
     ${p.id === 'team' ? '<span class="badge">Built for teams</span>' : ''}
     <span class="mark" style="width:${MARKS[p.id]}px;background:${p.id === 'team' ? 'var(--blue)' : p.id === 'brokerage' ? 'var(--ink)' : '#8a939c'}"></span>
     <h3>${p.name}</h3>
-    <p class="price"><b class="disp">$${p.price}</b><span>/month</span></p>
-    <p class="seats">${p.users === 1 ? '1 user' : `Up to ${p.users} users`}${p.extra ? `, then $${p.extra}/month per additional user` : ''}</p>
+    <p class="price">${F ? `<s class="was">$${p.price}</s>` : ''}<b class="disp">$${priceOf(p, F)}</b><span>/month</span></p>
+    ${F ? `<p class="lock">${FOUNDER.name} price, locked in</p>` : ''}
+    <p class="seats">${p.users === 1 ? '1 user' : `Up to ${p.users} users`}${p.extra ? `, then $${extraOf(p, F)}/month per additional user` : ''}</p>
     <p class="blurb">${p.blurb}</p>
     <a class="btn ${p.id === 'team' ? 'blue' : 'line'}" href="#start" data-plan="${p.id}">Start free trial</a>
   </div>`;
@@ -244,6 +247,14 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .plan h3{font-size:19px;margin:0 0 10px}
 .plan .price{margin:0;display:flex;align-items:baseline;gap:6px}
 .plan .price b{font-size:56px}
+.plan .price .was{color:#8a939c;font-size:22px;font-weight:600;text-decoration-thickness:2px;margin-right:2px}
+.plan .lock{margin:6px 0 0;font-size:13px;font-weight:700;color:var(--blue-ink)}
+.founder-band{display:flex;gap:16px;align-items:center;background:var(--ink);color:#fff;border-radius:14px;padding:16px 20px;margin:-14px 0 18px}
+.founder-band b{color:#fff}
+.founder-band div{color:#c9d1d9;font-size:15.5px}
+.fb-tag{flex:none;background:var(--blue);color:#fff;font-weight:700;font-size:13px;border-radius:999px;padding:5px 12px;white-space:nowrap}
+@media (max-width:620px){.founder-band{flex-direction:column;align-items:flex-start;gap:10px}}
+.wp .pr s{color:#8a939c;font-weight:500;font-size:14px}
 .plan .price span{color:var(--muted);font-weight:500}
 .plan .seats{font-weight:600;margin:10px 0 4px}
 .plan .blurb{color:var(--muted);margin:0 0 24px;flex:1}
@@ -472,7 +483,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
       <h1 class="disp">Every deal, from first call to closed file.</h1>
       <p class="lede">Your CRM, transaction files and e-signing in one system, built for agents, teams and brokerages — instead of paying for four tools and stitching them together.</p>
       <div class="ctas"><a class="btn blue" href="#start">Start your free trial</a><a class="btn ghost-w" href="#request">Book a demo</a></div>
-      <p class="fine">Free for 14 days, then from $59/month. Cancel anytime.</p>
+      <p class="fine">${F ? `${FOUNDER.name} presale: from <s>$${PLANS[0].price}</s> $${priceOf(PLANS[0], true)}/month, locked in while you stay subscribed. 14 days free.` : `Free for 14 days, then from $${PLANS[0].price}/month. Cancel anytime.`}</p>
     </div>
     <div class="stack" aria-hidden="true">
       <div class="base"><img src="/assets/home/crm.jpg" alt="" width="2040" height="1230"></div>
@@ -542,7 +553,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <div>
     <div class="vs">
       <div class="them"><h3>Separate tools</h3><ul><li><span>CRM (Follow Up Boss Grow)</span><span>$58–69</span></li><li><span>Transactions (dotloop)</span><span>$32</span></li><li><span>E-signing (DocuSign Real Estate)</span><span>$25–45</span></li><li><span>Booking &amp; link-in-bio apps</span><span>Extra</span></li></ul><div class="total"><span>Per month</span><b>$115+</b></div></div>
-      <div class="us"><h3>Groundwork Solo</h3><ul><li><span>CRM &amp; smart lists</span><span>Included</span></li><li><span>Transactions &amp; broker review</span><span>Included</span></li><li><span>E-signing</span><span>Included</span></li><li><span>Lead pages &amp; booking links</span><span>Included</span></li></ul><div class="total"><span>Per month</span><b>$59</b></div></div>
+      <div class="us"><h3>Groundwork Solo</h3><ul><li><span>CRM &amp; smart lists</span><span>Included</span></li><li><span>Transactions &amp; broker review</span><span>Included</span></li><li><span>E-signing</span><span>Included</span></li><li><span>Lead pages &amp; booking links</span><span>Included</span></li></ul><div class="total"><span>Per month</span><b>$${priceOf(PLANS[0], F)}</b></div></div>
     </div>
     <p class="fineprint">Other tools’ figures are their published list prices for a single agent as of November 2026 and can change.</p>
   </div>
@@ -551,6 +562,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 <section class="pricing" id="pricing"><div class="wrap">
   <h2 class="disp sec">One price for all three.</h2>
   <p class="intro">The residential CRM, transactions and signings come in every plan. Pick the plan that fits how many people log in.</p>
+  ${F ? `<div class="founder-band"><span class="fb-tag">${FOUNDER.name} presale</span><div><b>Save about a third, for as long as you stay subscribed.</b> Sign up during the presale and your price never goes up — even after regular pricing starts. Extra users stay at $${FOUNDER.extra}/month too.</div></div>` : ''}
   <p class="trial-note"><b>Every plan starts with a 14-day free trial.</b> Use everything with your own leads and deals before you pay a cent.</p>
   <div class="plans">
   ${PLANS.map(planCol).join('\n  ')}
@@ -604,7 +616,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
     <form id="wiz-form" novalidate>
       <section class="wiz-step" data-step="1" aria-labelledby="ws1">
         <h3 id="ws1" tabindex="-1">Pick your plan</h3><p class="sub">Every plan includes the CRM, transactions and e-signing.</p>
-        <div class="wp-list" role="radiogroup" aria-labelledby="ws1">${PLANS.map((p) => `<label class="wp"><input type="radio" name="plan" value="${p.id}"${p.id === 'team' ? ' checked' : ''}><span class="rad"></span><b>${p.name}${p.id === 'team' ? '<span class="pop">Built for teams</span>' : ''}</b><span class="pr">$${p.price}<small>/mo</small></span><span class="d">${p.users === 1 ? '1 user' : `Up to ${p.users} users, then $${p.extra}/mo each`}</span></label>`).join('')}</div>
+        <div class="wp-list" role="radiogroup" aria-labelledby="ws1">${PLANS.map((p) => `<label class="wp"><input type="radio" name="plan" value="${p.id}"${p.id === 'team' ? ' checked' : ''}><span class="rad"></span><b>${p.name}${p.id === 'team' ? '<span class="pop">Built for teams</span>' : ''}</b><span class="pr">${F ? `<s>$${p.price}</s> ` : ''}$${priceOf(p, F)}<small>/mo</small></span><span class="d">${p.users === 1 ? '1 user' : `Up to ${p.users} users, then $${extraOf(p, F)}/mo each`}${F ? ' · locked in' : ''}</span></label>`).join('')}</div>
         <div class="wiz-nav"><span></span><button class="btn blue" type="submit">Continue</button></div>
       </section>
       <section class="wiz-step" data-step="2" aria-labelledby="ws2" hidden>
@@ -667,7 +679,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 <script>
 (function(){
   var BILLING=${billing ? 'true' : 'false'};
-  var PLANS=${JSON.stringify(PLANS.map((p) => ({ id: p.id, name: p.name, price: p.price, users: p.users, extra: p.extra })))};
+  var PLANS=${JSON.stringify(PLANS.map((p) => ({ id: p.id, name: p.name, price: priceOf(p, F), users: p.users, extra: extraOf(p, F) })))}, FOUNDER=${F ? 'true' : 'false'};
   var EMAIL=/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
   var f=document.getElementById('wiz-form'),wiz=document.getElementById('wiz'),err=document.getElementById('wiz-err'),fill=document.getElementById('wiz-fill');
   var steps=[].slice.call(f.querySelectorAll('.wiz-step')),labels=[].slice.call(document.querySelectorAll('.wiz-labels li')),cur=1;
@@ -689,7 +701,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   }
   function summary(){
     var p=plan(),d=new Date(Date.now()+14*864e5);
-    document.getElementById('s-plan').textContent=p.name+' · $'+p.price+'/month';
+    document.getElementById('s-plan').textContent=p.name+' · $'+p.price+'/month'+(FOUNDER?' (founding member, locked in)':'');
     document.getElementById('s-company').textContent=val('company');
     document.getElementById('s-email').textContent=val('email');
     document.getElementById('s-then').textContent='$'+p.price+'/month starting '+d.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});

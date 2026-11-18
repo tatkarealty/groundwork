@@ -1540,3 +1540,4 @@ table.grid th { padding-inline: 11px; }
 .ph-cell label { font-size: 14px; }
 .call-row .btn { white-space: nowrap; }
 .vm-audio { display: block; width: 100%; max-width: 360px; height: 36px; margin-top: 8px; }
+.billing .bill-banner.founder { background: #eef7fc; border-color: #bfe3f4; color: #0b4e70; }

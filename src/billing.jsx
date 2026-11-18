@@ -36,13 +36,14 @@ export function Billing() {
     <div className="panel billing">
       <div className="panel-h"><h2>Billing</h2><span className={'pill bill-' + tone}>{label}</span></div>
       <div className="pad">
+        {b.founder && <div className="bill-banner founder"><b>Founding member pricing.</b> Your price is locked in for as long as your subscription stays active. If you cancel, it can’t be restored.</div>}
         {b.status === 'trial_nocard' && <div className="bill-banner warn">Your free trial runs until <b>{day(b.trialEnd)}</b>. Add a card before then to keep Groundwork running. You won’t be charged until the trial ends.</div>}
         {b.status === 'trialing' && <div className="bill-banner">Your free trial runs until <b>{day(b.trialEnd)}</b>. Your card won’t be charged before then.</div>}
         {b.status === 'past_due' && <div className="bill-banner warn">We couldn’t charge your card. Stripe will try again over the next few days. Update your card to keep your account on.</div>}
         {b.cancelAt && <div className="bill-banner warn">Your plan is set to end on <b>{day(b.cancelAt)}</b>. Turn it back on in Manage billing if you change your mind.</div>}
         <div className="bill-grid">
-          <div><span className="dim">Plan</span><b>{p?.name || b.plan}</b><span className="muted">${p?.price}/month{p?.extra ? `, includes ${p.users} users` : ' · 1 user'}</span></div>
-          <div><span className="dim">Users</span><b>{b.users}{b.included ? ` of ${b.included} included` : ''}</b><span className="muted">{over && p?.extra ? `${over} additional × $${p.extra}/month` : p?.extra ? 'Each user past that is $' + p.extra + '/month' : 'Switch to Team to add people'}</span></div>
+          <div><span className="dim">Plan</span><b>{p?.name || b.plan}</b><span className="muted">${b.base ?? p?.price}/month{p?.extra ? `, includes ${p.users} users` : ' · 1 user'}{b.founder && <> · <s>${p?.price}</s></>}</span></div>
+          <div><span className="dim">Users</span><b>{b.users}{b.included ? ` of ${b.included} included` : ''}</b><span className="muted">{over && b.extra ? `${over} additional × $${b.extra}/month` : b.extra ? 'Each user past that is $' + b.extra + '/month' : 'Switch to Team to add people'}</span></div>
           <div><span className="dim">{b.status === 'trialing' || b.needsCard ? 'First bill' : 'Next bill'}</span><b>${b.monthly ?? '—'}/month</b><span className="muted">{b.status === 'trialing' || b.needsCard ? 'after ' + day(b.trialEnd) : b.periodEnd ? 'on ' + day(b.periodEnd) : ''}</span></div>
         </div>
         {err && <div className="err-line" role="alert" style={{ marginTop: 12 }}>{err}</div>}

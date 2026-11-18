@@ -12,11 +12,11 @@ import { MAIN, ORGS_BLOB, loadOrgs, orgOf, isPlatformAdmin } from './tenant.mjs'
 import { createCompany } from './platform-core.mjs';
 import { makeSetupToken, SETUP_DAYS } from './setup-link.mjs';
 import { emailHtml, emailText } from './mail.mjs';
-import { PLANS, planById, monthly } from '../../src/plans.js';
+import { PLANS, planById, monthly, FOUNDER, priceOf, extraOf } from '../../src/plans.js';
 
 export const TRIAL_DAYS = 14;
 const PRICE_VER = 'v1';
-const lookupKey = (id) => `gw_${id}_${PRICE_VER}`;
+const lookupKey = (id, founder) => `gw_${id}_${founder ? 'founder_' : ''}${PRICE_VER}`;
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const normEmail = (e) => String(e || '').trim().toLowerCase();
@@ -47,20 +47,24 @@ export function makeStripe(key, fetchImpl = fetch) {
 }
 
 // The Stripe price for a plan ('solo' | 'team' | 'brokerage') or for one extra user ('seat').
+// Founding-member prices sit on the same Stripe product as the regular price.
 const priceCache = new Map();
-export async function priceFor(stripe, id) {
-  const k = lookupKey(id);
+export async function priceFor(stripe, id, founder = false) {
+  const k = lookupKey(id, founder);
   if (priceCache.has(k)) return priceCache.get(k);
-  const found = await stripe.call('GET', 'prices', { lookup_keys: [k], active: true, limit: 1 });
+  const found = await stripe.call('GET', 'prices', { lookup_keys: [k], active: true, limit: 1, expand: ['data.product'] });
   let p = found.data?.[0];
   if (!p) {
     const plan = planById(id);
-    const amount = id === 'seat' ? PLANS.find((x) => x.extra).extra : plan.price;
-    p = await stripe.call('POST', 'prices', { currency: 'usd', unit_amount: amount * 100, recurring: { interval: 'month' }, lookup_key: k, transfer_lookup_key: true, product_data: { name: id === 'seat' ? 'Groundwork additional user' : `Groundwork ${plan.name}` }, metadata: { groundwork: id } }, 'gw-price-' + k);
+    const seatPlan = PLANS.find((x) => x.extra);
+    const amount = id === 'seat' ? extraOf(seatPlan, founder) : priceOf(plan, founder);
+    const product = founder ? await stripe.call('GET', 'prices/' + (await priceFor(stripe, id, false))).then((r) => (typeof r.product === 'string' ? r.product : r.product?.id)) : null;
+    p = await stripe.call('POST', 'prices', { currency: 'usd', unit_amount: amount * 100, recurring: { interval: 'month' }, lookup_key: k, transfer_lookup_key: true, nickname: founder ? FOUNDER.name + ' price' : 'Regular price', ...(product ? { product } : { product_data: { name: id === 'seat' ? 'Groundwork additional user' : `Groundwork ${plan.name}` } }), metadata: { groundwork: id, founder: founder ? '1' : '0' } }, 'gw-price-' + k);
   }
   priceCache.set(k, p.id);
   return p.id;
 }
+const isFounderPrice = (price) => /_founder_/.test(price?.lookup_key || '');
 const planOfPrice = (price) => (/^gw_(solo|team|brokerage)_/.exec(price?.lookup_key || '') || [])[1] || null;
 const isSeatPrice = (price) => /^gw_seat_/.test(price?.lookup_key || '');
 
@@ -84,6 +88,8 @@ export function applySubscription(o, sub) {
   const plan = planOfPrice(planItem?.price) || o.billing?.plan || o.plan;
   const periodEnd = sub.current_period_end || planItem?.current_period_end || null;
   o.plan = plan;
+  // Founding pricing follows the subscription's actual plan price.
+  if (planItem) o.founder = isFounderPrice(planItem.price);
   o.billing = {
     ...(o.billing || {}),
     customer: typeof sub.customer === 'string' ? sub.customer : sub.customer?.id,
@@ -102,13 +108,14 @@ export function applySubscription(o, sub) {
 
 export function billingView(o, userCount) {
   const b = o?.billing;
+  const founder = !!o?.founder;
   if (!b && o?.trial) {
-    const m = monthly(o.trial.plan, userCount), p = planById(o.trial.plan);
-    return { status: trialOver(o) ? 'trial_ended' : 'trial_nocard', needsCard: true, plan: o.trial.plan, trialEnd: o.trial.endsAt, periodEnd: null, cancelAt: null, seats: 0, users: userCount, monthly: m?.price ?? null, included: p?.users ?? null, extra: p?.extra ?? null, paused: false };
+    const m = monthly(o.trial.plan, userCount, founder), p = planById(o.trial.plan);
+    return { status: trialOver(o) ? 'trial_ended' : 'trial_nocard', needsCard: true, founder, plan: o.trial.plan, trialEnd: o.trial.endsAt, periodEnd: null, cancelAt: null, seats: 0, users: userCount, monthly: m?.price ?? null, base: priceOf(p, founder), included: p?.users ?? null, extra: extraOf(p, founder), paused: false };
   }
   if (!b) return null;
-  const m = monthly(b.plan, userCount);
-  return { status: b.status, plan: b.plan, trialEnd: b.trialEnd, periodEnd: b.periodEnd, cancelAt: b.cancelAt, seats: b.seats, users: userCount, monthly: m?.price ?? null, included: planById(b.plan)?.users ?? null, extra: planById(b.plan)?.extra ?? null, paused: o.status === 'suspended' && o.pausedFor === 'billing' };
+  const m = monthly(b.plan, userCount, founder), p = planById(b.plan);
+  return { status: b.status, founder, plan: b.plan, trialEnd: b.trialEnd, periodEnd: b.periodEnd, cancelAt: b.cancelAt, seats: b.seats, users: userCount, monthly: m?.price ?? null, base: priceOf(p, founder), included: p?.users ?? null, extra: extraOf(p, founder), paused: o.status === 'suspended' && o.pausedFor === 'billing' };
 }
 
 /* ---------- extra users: keep the subscription's seat count matching the company's logins ---------- */
@@ -127,7 +134,7 @@ export async function syncSeats({ store, stripe, org }) {
   if ((seat?.quantity || 0) === want) return want;
   if (seat && want === 0) await stripe.call('POST', `subscription_items/${seat.id}`, { quantity: 0, proration_behavior: 'create_prorations' });
   else if (seat) await stripe.call('POST', `subscription_items/${seat.id}`, { quantity: want, proration_behavior: 'create_prorations' });
-  else await stripe.call('POST', 'subscription_items', { subscription: sub.id, price: await priceFor(stripe, 'seat'), quantity: want, proration_behavior: 'create_prorations' });
+  else await stripe.call('POST', 'subscription_items', { subscription: sub.id, price: await priceFor(stripe, 'seat', !!o.founder), quantity: want, proration_behavior: 'create_prorations' });
   const fresh = await loadOrgs(store);
   if (fresh[org]?.billing) { fresh[org].billing.seats = want; await store.setJSON(ORGS_BLOB, fresh); }
   return want;
@@ -162,13 +169,13 @@ export async function startCheckout(data, { store, stripe, now, ip, origin, json
   const { name, email, company, phone, plan } = v;
   const session = await stripe.call('POST', 'checkout/sessions', {
     mode: 'subscription',
-    line_items: [{ price: await priceFor(stripe, plan.id), quantity: 1 }],
+    line_items: [{ price: await priceFor(stripe, plan.id, FOUNDER.active), quantity: 1 }],
     customer_email: email,
     payment_method_collection: 'always',
-    allow_promotion_codes: true,
+    allow_promotion_codes: !FOUNDER.active,
     billing_address_collection: 'auto',
-    subscription_data: { trial_period_days: TRIAL_DAYS, description: `Groundwork ${plan.name} for ${company}`, metadata: { plan: plan.id, company } },
-    metadata: { groundwork: 'signup', name, company, phone, plan: plan.id, agreedAt: new Date(now()).toISOString() },
+    subscription_data: { trial_period_days: TRIAL_DAYS, description: `Groundwork ${plan.name}${FOUNDER.active ? ' (' + FOUNDER.name + ')' : ''} for ${company}`, metadata: { plan: plan.id, company, founder: FOUNDER.active ? '1' : '0' } },
+    metadata: { groundwork: 'signup', name, company, phone, plan: plan.id, founder: FOUNDER.active ? '1' : '0', agreedAt: new Date(now()).toISOString() },
     success_url: origin + '/welcome?session={CHECKOUT_SESSION_ID}',
     cancel_url: origin + '/?plan=' + plan.id + '#start',
   });
@@ -188,7 +195,7 @@ export async function startTrial(data, deps) {
   const { name: ownerName, email, company, phone, plan } = v;
   const endsAt = new Date(now() + TRIAL_DAYS * 86400e3).toISOString();
   const name = await uniqueName(store, company);
-  const { o } = await createCompany({ store, dbFor, loadUsers: () => loadAllUsers(store), saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName, email, plan: plan.id, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: phone || null, agreedAt: new Date(now()).toISOString(), trial: { plan: plan.id, endsAt, card: false } } });
+  const { o } = await createCompany({ store, dbFor, loadUsers: () => loadAllUsers(store), saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName, email, plan: plan.id, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: phone || null, agreedAt: new Date(now()).toISOString(), trial: { plan: plan.id, endsAt, card: false }, ...(FOUNDER.active ? { founder: true } : {}) } });
   const backup = await makeSetupToken(store, email, { now, ms: SETUP_DAYS * 86400e3, purpose: 'welcome' });
   const token = await makeSetupToken(store, email, { now, ms: 3600e3, purpose: 'welcome' });
   const day = new Date(endsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Phoenix' });
@@ -211,7 +218,7 @@ export async function addCard({ me, store, stripe, origin, json, now = Date.now 
   const keepTrial = left - now() / 1000 > 2 * 86400; // Stripe needs a trial end at least 48 hours out
   const session = await stripe.call('POST', 'checkout/sessions', {
     mode: 'subscription',
-    line_items: [{ price: await priceFor(stripe, plan.id), quantity: 1 }],
+    line_items: [{ price: await priceFor(stripe, plan.id, !!o.founder), quantity: 1 }],
     customer_email: me.email,
     payment_method_collection: 'always',
     allow_promotion_codes: true,
@@ -276,7 +283,7 @@ export async function provisionSignup(obj, deps) {
       return { state: 'email-taken', email, skipped: 'email-taken' };
     }
     const name = await uniqueName(store, str(md.company, 80) || 'New company');
-    const { o, owner } = await createCompany({ store, dbFor, loadUsers: () => loadAllUsers(store), saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName: str(md.name, 100) || email, email, plan: md.plan, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: str(md.phone, 40) || null, agreedAt: md.agreedAt || null, signupSession: obj.id } });
+    const { o, owner } = await createCompany({ store, dbFor, loadUsers: () => loadAllUsers(store), saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName: str(md.name, 100) || email, email, plan: md.plan, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: str(md.phone, 40) || null, agreedAt: md.agreedAt || null, signupSession: obj.id, ...(md.founder === '1' ? { founder: true } : {}) } });
     const orgs = await loadOrgs(store);
     applySubscription(orgs[o.id], sub);
     await store.setJSON(ORGS_BLOB, orgs);

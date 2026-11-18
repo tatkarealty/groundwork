@@ -7,12 +7,19 @@ export const PLANS = [
 ];
 export const planById = (id) => PLANS.find((p) => p.id === id) || null;
 
+// Founding-member presale: about a third off, locked in for as long as the subscription stays
+// active (the Stripe subscription keeps these prices). Set active: false to end the presale —
+// new sign-ups then pay regular prices; founding members keep theirs.
+export const FOUNDER = { active: true, name: 'Founding member', price: { solo: 39, team: 199, brokerage: 399 }, extra: 10 };
+export const priceOf = (p, founder) => (p ? (founder ? FOUNDER.price[p.id] : p.price) : null);
+export const extraOf = (p, founder) => (p?.extra ? (founder ? FOUNDER.extra : p.extra) : null);
+
 // Monthly price for a plan at a given number of logins. Solo has no extra seats.
-export function monthly(planId, users) {
+export function monthly(planId, users, founder = false) {
   const p = planById(planId);
   if (!p) return null;
   const over = Math.max(0, (users || 0) - p.users);
-  return { price: p.price + (p.extra ? over * p.extra : 0), over, overLimit: !p.extra && over > 0 };
+  return { price: priceOf(p, founder) + (p.extra ? over * extraOf(p, founder) : 0), over, overLimit: !p.extra && over > 0 };
 }
 
 // Commercial add-on: priced, shown on the home page as coming soon. Not sold at checkout

@@ -47,6 +47,7 @@ export const termsPage = () => shell('Terms of Service', `
 <li>You can cancel anytime in Admin → Billing. Cancelling stops future charges; your account stays on until the end of the period you’ve paid for. We don’t refund partial months.</li>
 <li>If a payment fails, we’ll retry it and let you know. If it still isn’t paid, we may pause the account until it is. Your data is kept while paused.</li>
 <li>We’ll give at least 30 days’ notice by email before changing what you pay.</li>
+<li>Founding-member (presale) pricing stays the same for as long as your subscription stays active, including for users you add. If you cancel or the subscription ends for non-payment, founding-member pricing ends and can’t be restored.</li>
 <li>Payments are processed by Stripe. Prices don’t include taxes; you’re responsible for any that apply.</li></ul>
 
 <h2>4. Your data</h2>
