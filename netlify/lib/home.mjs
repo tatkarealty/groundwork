@@ -232,7 +232,7 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 /* founder */
 .founder{padding:96px 0 40px}
 .founder .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px;align-items:center;max-width:960px}
-.mono{width:170px;height:170px;border-radius:50%;background:var(--black);color:#fff;display:grid;place-items:center;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:48px;position:relative}
+.mono{width:140px;height:140px;border-radius:50%;background:var(--black);color:#fff;display:grid;place-items:center;font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:48px;position:relative}
 .mono img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .mono::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--blue)}
 .founder blockquote{margin:0;font-size:clamp(20px,2.2vw,26px);line-height:1.4;font-weight:600}
