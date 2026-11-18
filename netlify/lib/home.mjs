@@ -65,11 +65,39 @@ const FAQ = [
   ['Can it connect to my website or other tools?', 'Yes. Send website leads in with an API key, and send new leads, bookings, transactions and finished signings out to Zapier or any tool that accepts webhooks.'],
 ];
 
+export const SITE = 'https://groundhq.app';
+const TITLE = 'Groundwork | All-in-one real estate CRM, transactions and e-signing';
+const DESC = 'Groundwork is the all-in-one real estate CRM for agents, teams and brokerages: leads, email and texting, smart lists, booking links, transaction files with broker review, and built-in e-signing. 14-day free trial.';
+const strip = (h) => h.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+
+// Structured data so Google knows this is a software product with prices, who makes it, and the FAQ.
+function jsonLd() {
+  const offer = (p) => ({ '@type': 'Offer', name: p.name, price: String(priceOf(p, F)), priceCurrency: 'USD', url: SITE + '/#pricing', category: 'subscription' });
+  const data = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'Organization', '@id': SITE + '/#org', name: 'Groundwork', url: SITE + '/', logo: SITE + '/assets/home/email-logo.png', email: 'hello@groundhq.app' },
+    { '@type': 'WebSite', '@id': SITE + '/#site', name: 'Groundwork', url: SITE + '/', publisher: { '@id': SITE + '/#org' } },
+    { '@type': 'SoftwareApplication', name: 'Groundwork', applicationCategory: 'BusinessApplication', applicationSubCategory: 'Real estate CRM', operatingSystem: 'Web browser, iOS, Android',
+      description: DESC, url: SITE + '/', image: SITE + '/assets/home/og.jpg', publisher: { '@id': SITE + '/#org' },
+      featureList: ['Lead CRM', 'Email and texting', 'Business phone numbers', 'Smart lists', 'Booking links', 'Lead pages', 'Transaction management', 'Broker review', 'E-signatures'],
+      offers: PLANS.map(offer) },
+    { '@type': 'FAQPage', mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: strip(q), acceptedAnswer: { '@type': 'Answer', text: strip(a) } })) },
+  ] };
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
 export function homePage({ billing = false } = {}) {
   return `<!doctype html>
 <html lang="en"><head><script>document.documentElement.classList.add('js')</script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Groundwork — CRM, transactions and e-signing for real estate</title>
-<meta name="description" content="Groundwork is one platform for real estate agents, teams and brokerages: lead CRM with email, smart lists and booking links, transaction files with broker review, and built-in e-signing.">
+<title>${TITLE}</title>
+<meta name="description" content="${DESC}">
+<link rel="canonical" href="${SITE}/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Groundwork">
+<meta property="og:title" content="${TITLE}"><meta property="og:description" content="${DESC}">
+<meta property="og:url" content="${SITE}/"><meta property="og:image" content="${SITE}/assets/home/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Groundwork: the all-in-one real estate CRM">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${TITLE}"><meta name="twitter:description" content="${DESC}"><meta name="twitter:image" content="${SITE}/assets/home/og.jpg">
+<script type="application/ld+json">${jsonLd()}</script>
 ${ICONS}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Figtree:wght@400;500;600;700&display=swap">

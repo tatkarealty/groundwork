@@ -4,9 +4,10 @@ const ENTITY = 'Groundwork';
 const CONTACT = 'by replying to any email from Groundwork, or through the request form at groundhq.app';
 const UPDATED = 'November 18, 2026';
 
-const shell = (title, body) => `<!doctype html>
+const shell = (title, path, desc, body) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Groundwork</title>
+<meta name="description" content="${desc}"><link rel="canonical" href="https://groundhq.app${path}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,700..800&family=Figtree:wght@400;600;700&display=swap">
 <style>
@@ -29,7 +30,7 @@ a{color:var(--blue-ink)}
 <header><div><a href="/">Groundwork</a><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav></div></header>
 <main>${body}</main></body></html>`;
 
-export const termsPage = () => shell('Terms of Service', `
+export const termsPage = () => shell('Terms of Service', '/terms', 'The terms for using Groundwork, the real estate CRM, transaction and e-signing platform: trials, billing, cancelling and your data.', `
 <h1>Terms of Service</h1><p class="upd">Last updated ${UPDATED}</p>
 <div class="box">These terms are an agreement between you (and the company you sign up for) and ${ENTITY} (“we”). By starting a trial or using Groundwork, you agree to them.</div>
 
@@ -83,7 +84,7 @@ export const termsPage = () => shell('Terms of Service', `
 <h2>13. Contact</h2>
 <p>Reach us ${CONTACT}.</p>`);
 
-export const privacyPage = () => shell('Privacy Policy', `
+export const privacyPage = () => shell('Privacy Policy', '/privacy', 'What Groundwork collects, why, and who it is shared with. Your company’s data is yours, kept separate from every other company, and never sold.', `
 <h1>Privacy Policy</h1><p class="upd">Last updated ${UPDATED}</p>
 <div class="box">This explains what ${ENTITY} collects, why, and who it’s shared with. In short: your company’s data is yours, it’s kept separate from every other company, and we don’t sell it.</div>
 
