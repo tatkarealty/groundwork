@@ -65,7 +65,7 @@ const FAQ = [
 
 export function homePage() {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<html lang="en"><head><script>document.documentElement.classList.add('js')</script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Groundwork — CRM, transactions and e-signing for real estate</title>
 <meta name="description" content="Groundwork is one platform for real estate agents, teams and brokerages: lead CRM with email, smart lists and booking links, transaction files with broker review, and built-in e-signing.">
 ${ICONS}
@@ -315,9 +315,41 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   .step-v.phones{gap:16px}
 }
 @media (max-width:420px){.bar nav .btn .long{display:none}}
+
+/* motion: everything is visible without JS; .js turns on the reveals */
+.bar{transition:box-shadow .3s,background-color .3s}
+.bar .wrap{transition:height .3s}
+.bar.scrolled{background:rgba(0,0,0,.86);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);box-shadow:0 1px 0 #23282e}
+.bar.scrolled .wrap{height:56px}
+.bar nav a.on{color:#fff;background:rgba(255,255,255,.08)}
+.progress{position:absolute;left:0;bottom:-2px;height:2px;width:100%;background:var(--blue);transform-origin:0 50%;transform:scaleX(0)}
+.grid12 > div{position:relative;transition:background-color .25s}
+.grid12 > div::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(0,153,215,.16),transparent 70%)}
+.grid12 > div:hover::before{opacity:1}
+.grid12 svg{transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+.grid12 > div:hover svg{transform:translateY(-3px) scale(1.08)}
+.pains li,.vs,.plan .btn,.who-grid > div{transition:transform .3s cubic-bezier(.2,.7,.2,1),box-shadow .3s}
+.pains li:hover{transform:translateY(-4px);box-shadow:0 18px 40px -18px rgba(16,24,40,.35)}
+.btn{transition:background-color .2s,color .2s,box-shadow .2s,transform .2s}
+.btn:active{transform:scale(.97)}
+.stack .base,.stack .phone{transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+.faq details::details-content{block-size:0;overflow:hidden;transition:block-size .35s cubic-bezier(.2,.7,.2,1),content-visibility .35s allow-discrete}
+.faq details[open]::details-content{block-size:auto}
+.faq{interpolate-size:allow-keywords}
+@media (prefers-reduced-motion:no-preference){
+  .js .rv{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0s)}
+  .js .rv.zoom{transform:translateY(40px) scale(.96)}
+  .js .rv.in{opacity:1;transform:none}
+  .js .hero h1 .w{display:inline-block;opacity:0;transform:translateY(.4em);animation:word .9s cubic-bezier(.2,.7,.2,1) forwards;animation-delay:calc(var(--i) * 70ms + .1s)}
+  .js .strata .stratum{transform:scaleX(.6);opacity:0;transform-origin:center;animation:bar .9s cubic-bezier(.2,.7,.2,1) forwards}
+  .js .strata .s1{animation-delay:.5s}.js .strata .s2{animation-delay:.62s}.js .strata .s3{animation-delay:.74s}
+}
+@keyframes word{to{opacity:1;transform:none}}
+@keyframes bar{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.faq details::details-content{transition:none}}
 </style></head>
 <body>
-<header class="bar"><div class="wrap">
+<header class="bar"><span class="progress" aria-hidden="true"></span><div class="wrap">
   <a class="brand" href="/">${LOGO()}Groundwork</a>
   <nav><a class="hide-sm" href="#how">How it works</a><a class="hide-sm" href="#features">Features</a><a class="hide-sm" href="#pricing">Pricing</a><a href="/login">Sign in</a><a class="btn blue" href="#request">Request<span class="long">&nbsp;a demo</span></a></nav>
 </div></header>
@@ -475,6 +507,42 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
       })
       .catch(function(e2){err.textContent=e2.message;err.hidden=false;btn.disabled=false;btn.textContent='Send request';});
   });
+})();
+</script>
+<script>
+(function(){
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Split the headline into words so they rise in one after another.
+  var h1=document.querySelector('.hero h1');
+  if(h1&&!reduce){var i=0;h1.innerHTML=h1.textContent.split(' ').map(function(w){return '<span class="w" style="--i:'+(i++)+'">'+w+'</span>';}).join(' ');}
+  // Sticky bar: solid on scroll, reading progress, current section in the nav.
+  var bar=document.querySelector('.bar'),prog=document.querySelector('.progress'),ticking=false;
+  function onScroll(){var y=scrollY,h=document.documentElement.scrollHeight-innerHeight;bar.classList.toggle('scrolled',y>10);prog.style.transform='scaleX('+(h>0?y/h:0)+')';ticking=false;}
+  addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});onScroll();
+  var links={};document.querySelectorAll('.bar nav a[href^="#"]').forEach(function(a){links[a.getAttribute('href').slice(1)]=a;});
+  var navObs;
+  if('IntersectionObserver' in window){
+    navObs=new IntersectionObserver(function(es){es.forEach(function(e){var a=links[e.target.id];if(a)a.classList.toggle('on',e.isIntersecting);});},{rootMargin:'-45% 0px -50% 0px'});
+    ['how','features','pricing'].forEach(function(id){var el=document.getElementById(id);if(el)navObs.observe(el);});
+  }
+  if(reduce||!('IntersectionObserver' in window))return;
+  // Reveal sections as they scroll in; siblings in a group come in one after another.
+  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.req h2,.req .side p,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.lot',.07]];
+  var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target);if(e.target.dataset.count)count(e.target);}});},{rootMargin:'0px 0px -8% 0px',threshold:.08});
+  groups.forEach(function(g){var seen=new Map();document.querySelectorAll(g[0]).forEach(function(el){var k=el.parentNode,n=seen.get(k)||0;seen.set(k,n+1);el.classList.add('rv');el.style.setProperty('--d',(n*g[1]).toFixed(2)+'s');obs.observe(el);});});
+  document.querySelectorAll('.step-v,.vs,.mono,form.card').forEach(function(el){el.classList.add('rv','zoom');el.style.setProperty('--d','.12s');obs.observe(el);});
+  // Count the two monthly totals up when they come into view.
+  document.querySelectorAll('.vs .total b').forEach(function(b){var m=b.textContent.match(/\\d+/);if(!m)return;b.dataset.count=m[0];b.dataset.fmt=b.textContent;b.classList.add('rv');obs.observe(b);});
+  function count(b){var to=+b.dataset.count,t0=performance.now();(function step(t){var p=Math.min(1,(t-t0)/1100),v=Math.round(to*(1-Math.pow(1-p,3)));b.textContent=b.dataset.fmt.replace(/\\d+/,v);if(p<1)requestAnimationFrame(step);})(t0);}
+  // Feature tiles: a soft light follows the pointer.
+  document.querySelectorAll('.grid12 > div').forEach(function(el){el.addEventListener('pointermove',function(e){var r=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-r.left)+'px');el.style.setProperty('--my',(e.clientY-r.top)+'px');});});
+  // Hero product shot tilts a little with the pointer; step screenshots drift as you scroll.
+  var stack=document.querySelector('.stack'),base=stack&&stack.querySelector('.base'),ph=stack&&stack.querySelector('.phone');
+  if(stack&&matchMedia('(hover: hover) and (min-width: 981px)').matches){
+    document.querySelector('.hero').addEventListener('pointermove',function(e){var x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;base.style.transform='perspective(1600px) rotateY('+(-9+x*6)+'deg) rotateX('+(3-y*4)+'deg)';ph.style.transform='translate('+(x*-14)+'px,'+(y*-10)+'px)';});
+  }
+  var drift=[].slice.call(document.querySelectorAll('.step-v .shot, .step-v .phone'));
+  if(matchMedia('(min-width: 861px)').matches)addEventListener('scroll',function(){requestAnimationFrame(function(){drift.forEach(function(el,i){var r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;var c=(r.top+r.height/2-innerHeight/2)/innerHeight;el.style.translate='0 '+(c*(el.classList.contains('phone')?-36:-14)).toFixed(1)+'px';});});},{passive:true});
 })();
 </script>
 </body></html>`;
