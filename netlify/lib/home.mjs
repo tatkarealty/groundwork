@@ -4,7 +4,6 @@ import ICONS from './icons.gen.mjs';
 import { PLANS, COMMERCIAL } from '../../src/plans.js';
 
 const MARKS = { solo: 48, team: 72, brokerage: 96 };
-const SIZE = { solo: '1', team: '6-20', brokerage: '21-50' };
 const planCol = (p) => `<div class="plan${p.id === 'team' ? ' pop' : ''}" id="plan-${p.id}">
     ${p.id === 'team' ? '<span class="badge">Built for teams</span>' : ''}
     <span class="mark" style="width:${MARKS[p.id]}px;background:${p.id === 'team' ? 'var(--blue)' : p.id === 'brokerage' ? 'var(--ink)' : '#8a939c'}"></span>
@@ -12,7 +11,7 @@ const planCol = (p) => `<div class="plan${p.id === 'team' ? ' pop' : ''}" id="pl
     <p class="price"><b class="disp">$${p.price}</b><span>/month</span></p>
     <p class="seats">${p.users === 1 ? '1 user' : `Up to ${p.users} users`}${p.extra ? `, then $${p.extra}/month per additional user` : ''}</p>
     <p class="blurb">${p.blurb}</p>
-    <a class="btn ${p.id === 'team' ? 'blue' : 'line'}" href="#request" data-kind="signup" data-plan="${p.id}" data-size="${SIZE[p.id]}">Start free trial</a>
+    <a class="btn ${p.id === 'team' ? 'blue' : 'line'}" href="#start" data-plan="${p.id}">Start free trial</a>
   </div>`;
 
 const LOGO = (s = 28) => `<svg width="${s}" height="${s}" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="3" width="24" height="5" rx="1.5" fill="#0099d7"/><rect x="4" y="10.5" width="18" height="5" rx="1.5" fill="#f4f6f8"/><rect x="7" y="18" width="12" height="5" rx="1.5" fill="#f4f6f8" opacity="0.45"/></svg>`;
@@ -277,58 +276,93 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 .faq details[open] summary::after{transform:rotate(45deg)}
 .faq details p{margin:0 0 18px;color:var(--muted);max-width:44em}
 
-/* request form */
-.req{padding:96px 0 110px}
-.req .wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:56px;align-items:start}
-.req h2{font-size:clamp(34px,4.4vw,58px);margin:0 0 18px}
-.req .side p{color:var(--muted);font-size:17.5px;max-width:28em}
-form.card{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:30px;display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+/* sign-up */
+.start{padding:96px 0 40px}
+.start .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:56px;align-items:start}
+.start-side h2{font-size:clamp(34px,4.4vw,58px);margin:0 0 16px}
+.start-side > p{color:var(--muted);font-size:17.5px;max-width:28em;margin:0 0 28px}
+.how-steps{list-style:none;margin:0;padding:0;counter-reset:hs;display:grid;gap:4px}
+.how-steps li{counter-increment:hs;display:grid;grid-template-columns:40px 1fr;column-gap:14px;padding:10px 0;position:relative}
+.how-steps li::before{content:counter(hs);grid-row:span 2;width:34px;height:34px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+.how-steps li:not(:last-child)::after{content:"";position:absolute;left:16px;top:48px;bottom:-6px;border-left:2px dotted #a9b2bc}
+.how-steps b{font-size:17px}
+.how-steps span{color:var(--muted);font-size:15px}
+.trust{display:flex;gap:10px;align-items:center;margin:26px 0 0;color:var(--muted);font-size:14.5px}
+.trust svg{color:var(--good,#1e7a50);flex:none}
+.wiz{background:var(--card);border:1px solid var(--rule);border-radius:20px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 40px 80px -40px rgba(16,24,40,.35);overflow:hidden;scroll-margin-top:90px}
+.wiz-bar{padding:22px 28px 0}
+.wiz-track{height:6px;border-radius:6px;background:#e7eaee;overflow:hidden}
+.wiz-track span{display:block;height:100%;width:0;background:var(--blue);border-radius:6px;transition:width .45s cubic-bezier(.2,.7,.2,1)}
+.wiz-labels{list-style:none;margin:10px 0 0;padding:0;display:flex;justify-content:space-between;font-size:13.5px;font-weight:600;color:#8a939c}
+.wiz-labels li.on{color:var(--ink)}
+.wiz-labels li.done{color:#1e7a50}
+.wiz-labels li.done::before{content:"";width:9px;height:5px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translateY(-2px)}
+.wiz form{padding:20px 28px 28px}
+.wiz h3{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:26px;line-height:1.1;margin:6px 0 4px;outline:none}
+.wiz .sub{color:var(--muted);margin:0 0 18px;font-size:15.5px}
+.wiz-step:not([hidden]){animation:stepin .4s cubic-bezier(.2,.7,.2,1)}
+@keyframes stepin{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.wiz-step:not([hidden]){animation:none}.wiz-track span{transition:none}}
+.wp-list{display:grid;gap:10px}
+.wp{display:grid;grid-template-columns:22px 1fr auto;gap:4px 14px;align-items:center;border:1.5px solid #c9d0d7;border-radius:14px;padding:16px 18px;cursor:pointer;transition:border-color .2s,background-color .2s}
+.wp:hover{border-color:#8fa0b0}
+.wp input{position:absolute;opacity:0;pointer-events:none}
+.wp .rad{width:20px;height:20px;border-radius:50%;border:2px solid #9aa4ae;grid-row:span 2;display:grid;place-items:center}
+.wp .rad::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--blue);transform:scale(0);transition:transform .2s}
+.wp b{font-size:17px}
+.wp .pr{text-align:right;font-weight:700;font-size:20px;grid-row:span 2}
+.wp .pr small{font-size:13px;color:var(--muted);font-weight:500}
+.wp .d{color:var(--muted);font-size:14.5px;grid-column:2}
+.wp .pop{font-size:12px;font-weight:700;color:var(--blue-ink);background:#e6f5fc;border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:2px}
+.wp:has(input:checked){border-color:var(--blue);background:#f4fbfe;box-shadow:inset 0 0 0 1px var(--blue)}
+.wp:has(input:checked) .rad{border-color:var(--blue)}
+.wp:has(input:checked) .rad::after{transform:scale(1)}
+.wp:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+.sum{margin:0 0 18px;border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+.sum div{display:flex;justify-content:space-between;gap:16px;padding:12px 16px;border-bottom:1px solid var(--rule);font-size:15.5px}
+.sum div:last-child{border-bottom:0}
+.sum dt{color:var(--muted)}
+.sum dd{margin:0;font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.sum .today{background:#f2faf5}
+.sum .today dd{color:#1e7a50;font-size:18px}
+.agree{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--muted);cursor:pointer}
+.agree input{margin-top:3px;accent-color:var(--blue);width:18px;height:18px;flex:none}
+.wiz-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px}
+.wiz-nav .btn.blue{flex:1;max-width:340px;margin-left:auto;padding:14px 22px;min-width:0;white-space:normal;text-align:center}
+.wiz-labels li{white-space:nowrap;line-height:20px;display:flex;align-items:center;gap:4px}
+.wiz .note{font-size:13.5px;color:var(--muted);margin:14px 0 0;display:flex;gap:8px;align-items:flex-start}
+.wiz .note svg{flex:none;margin-top:3px}
+.wiz .msg{margin-top:16px}
+.wiz-done{padding:36px 28px 34px;text-align:left}
+.wiz-done h3{margin-bottom:8px}
 .f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .f.full{grid-column:1/-1}
-.f label,.f legend{font-size:14px;font-weight:600}
-.f input,.f select,.f textarea{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1px solid #c3cad2;border-radius:8px;padding:11px 12px;width:100%}
+.f label{font-size:14px;font-weight:600}
+.f input,.f select,.f textarea{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1px solid #c3cad2;border-radius:8px;padding:12px;width:100%}
 .f input:focus,.f select:focus,.f textarea:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,153,215,.18)}
-.f textarea{min-height:96px;resize:vertical}
-fieldset.f{border:0;padding:0;margin:0}
-.choice{display:flex;gap:8px;flex-wrap:wrap}
-.choice label{font-weight:500;display:flex;align-items:center;gap:8px;border:1px solid #c3cad2;border-radius:999px;padding:9px 16px;cursor:pointer}
-.choice input{accent-color:var(--blue);width:auto;margin:0}
-.choice label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.f input[aria-invalid=true]{border-color:#c4473d}
+.f textarea{min-height:90px;resize:vertical}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.msg{border-radius:8px;padding:12px 14px;font-weight:500}
+.msg.err{background:#fdecea;color:#a3271f}
+.msg a{color:inherit;font-weight:700}
+
+/* demo */
+.demo{padding:20px 0 110px}
+.demo-card{background:var(--black);color:#fff;border-radius:20px;padding:28px 32px;display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.demo-card h3{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:26px;margin:0 0 4px}
+.demo-card p{margin:0;color:#aab3bd}
+#req-form{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:26px;display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin-top:14px}
+#req-form[hidden]{display:none}
 .formfoot{grid-column:1/-1;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .formfoot small{color:var(--muted)}
-.msg{grid-column:1/-1;border-radius:8px;padding:12px 14px;font-weight:500}
-.msg.err{background:#fdecea;color:#a3271f}
-.done{grid-column:1/-1;padding:24px 4px}
-.done h3{font-family:'Archivo',sans-serif;font-stretch:118%;font-size:28px;margin:0 0 8px}
+#req-form .msg{grid-column:1/-1}
+.done{grid-column:1/-1;padding:12px 4px}
+.done h3{font-family:'Archivo',sans-serif;font-stretch:118%;font-size:26px;margin:0 0 8px}
 .done p{color:var(--muted);margin:0}
-
-
-/* sign-up dialog */
-dialog.su{border:0;border-radius:18px;padding:0;width:min(520px,100% - 24px);max-height:calc(100% - 24px);background:var(--card);color:var(--ink);box-shadow:0 40px 100px rgba(0,0,0,.45)}
-dialog.su::backdrop{background:rgba(5,8,12,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-@media (prefers-reduced-motion:no-preference){dialog.su[open]{animation:pop .35s cubic-bezier(.2,.7,.2,1)}dialog.su[open]::backdrop{animation:fade .3s}}
-@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
-@keyframes fade{from{opacity:0}}
-.su form{padding:26px 26px 24px;display:grid;gap:14px}
-.su-head{display:flex;justify-content:space-between;align-items:start;gap:12px}
-.su h2{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;font-size:28px;line-height:1.05;margin:0}
-.su .x{background:none;border:0;font-size:26px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 6px;border-radius:8px}
-.su .x:hover{background:#eef0f2}
-.su .sub{margin:-6px 0 2px;color:var(--muted)}
-.su-plans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.su-plans label{border:1.5px solid #c3cad2;border-radius:12px;padding:10px 12px;cursor:pointer;display:block;font-size:14px;line-height:1.3}
-.su-plans label b{display:block;font-size:15px}
-.su-plans label span{color:var(--muted)}
-.su-plans input{position:absolute;opacity:0;pointer-events:none}
-.su-plans label:has(input:checked){border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);background:#f2fafe}
-.su-plans label:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
-.su .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.su .agree{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;color:var(--muted)}
-.su .agree input{margin-top:3px;accent-color:var(--blue);width:18px;height:18px;flex:none}
-.su .go{width:100%;padding:14px}
-.su .note{font-size:13px;color:var(--muted);text-align:center;margin:-4px 0 0}
-@media (max-width:560px){.su-plans,.su .two{grid-template-columns:1fr}.su form{padding:22px 18px}}
+@media (max-width:860px){.start .wrap{grid-template-columns:1fr;gap:32px}.how-steps{grid-template-columns:1fr 1fr;gap:4px 12px}.how-steps li::after{display:none}}
+@media (max-width:560px){.wiz-bar{padding:18px 18px 0}.wiz form{padding:16px 18px 22px}.grid2,#req-form{grid-template-columns:1fr}.how-steps{grid-template-columns:1fr}.wp{grid-template-columns:22px 1fr;padding:14px}.wp .pr{grid-row:auto;grid-column:2;text-align:left;font-size:17px}.wiz-nav .btn.blue{max-width:none}.wiz-nav .btn.line{padding:14px 18px}.wiz-labels{font-size:12.5px}.demo-card{padding:24px 20px}}
 
 /* footer */
 footer{background:var(--black);color:#9aa4ae;padding:56px 0 34px;font-size:14.5px}
@@ -407,7 +441,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
 <body>
 <header class="bar"><span class="progress" aria-hidden="true"></span><div class="wrap">
   <a class="brand" href="/">${LOGO()}Groundwork</a>
-  <nav><a class="hide-sm" href="#how">How it works</a><a class="hide-sm" href="#features">Features</a><a class="hide-sm" href="#pricing">Pricing</a><a href="/login">Sign in</a><a class="btn blue" href="#request">Request<span class="long">&nbsp;a demo</span></a></nav>
+  <nav><a class="hide-sm" href="#how">How it works</a><a class="hide-sm" href="#features">Features</a><a class="hide-sm" href="#pricing">Pricing</a><a href="/login">Sign in</a><a class="btn blue" href="#start">Start<span class="long">&nbsp;free trial</span></a></nav>
 </div></header>
 
 <main>
@@ -417,7 +451,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
       <p class="tag"><span class="tdot" aria-hidden="true"></span>The all-in-one system for real estate</p>
       <h1 class="disp">Every deal, from first call to closed file.</h1>
       <p class="lede">Your CRM, transaction files and e-signing in one system, built for agents, teams and brokerages — instead of paying for four tools and stitching them together.</p>
-      <div class="ctas">${billing ? '<a class="btn blue" href="#pricing">Start your free trial</a>' : '<a class="btn blue" href="#request" data-kind="signup">Start your free trial</a>'}<a class="btn ghost-w" href="#request" data-kind="demo">Request a demo</a></div>
+      <div class="ctas"><a class="btn blue" href="#start">Start your free trial</a><a class="btn ghost-w" href="#request">Book a demo</a></div>
       <p class="fine">Free for 14 days, then from $59/month. Cancel anytime.</p>
     </div>
     <div class="stack" aria-hidden="true">
@@ -527,24 +561,71 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <div>${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
 </div></section>
 
-<section class="req" id="request"><div class="wrap">
-  <div class="side"><h2 class="disp">See it with your own deals.</h2>
-  <p>Tell us a little about your business. We’ll set up a walkthrough, or get your company’s account ready — every plan starts with a 14-day free trial.</p></div>
-  <form class="card" id="req-form" novalidate>
-    <fieldset class="f full"><legend>I’d like</legend>
-      <div class="choice"><label><input type="radio" name="kind" value="demo" checked> A demo</label><label><input type="radio" name="kind" value="signup"> An account</label></div>
-    </fieldset>
+<section class="start" id="start"><div class="wrap">
+  <div class="start-side">
+    <h2 class="disp">Start your free trial.</h2>
+    <p>Set up your company in about two minutes. Nothing is charged for 14 days, and you can cancel anytime.</p>
+    <ol class="how-steps">
+      <li><b>Pick a plan</b><span>You can switch later.</span></li>
+      <li><b>Tell us about you</b><span>Name, email and company.</span></li>
+      <li><b>Add a card</b><span>On Stripe’s secure page. $0 today.</span></li>
+      <li><b>Pick your password</b><span>You’re signed in and ready to go.</span></li>
+    </ol>
+    <p class="trust"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Payments are handled by Stripe. Card numbers never touch Groundwork.</p>
+  </div>
+  <div class="wiz" id="wiz">
+    <div class="wiz-bar"><div class="wiz-track" aria-hidden="true"><span id="wiz-fill"></span></div>
+      <ol class="wiz-labels" aria-label="Sign-up steps"><li class="on">Plan</li><li>Your details</li><li>Review</li></ol></div>
+    <form id="wiz-form" novalidate>
+      <section class="wiz-step" data-step="1" aria-labelledby="ws1">
+        <h3 id="ws1" tabindex="-1">Pick your plan</h3><p class="sub">Every plan includes the CRM, transactions and e-signing.</p>
+        <div class="wp-list" role="radiogroup" aria-labelledby="ws1">${PLANS.map((p) => `<label class="wp"><input type="radio" name="plan" value="${p.id}"${p.id === 'team' ? ' checked' : ''}><span class="rad"></span><b>${p.name}${p.id === 'team' ? '<span class="pop">Built for teams</span>' : ''}</b><span class="pr">$${p.price}<small>/mo</small></span><span class="d">${p.users === 1 ? '1 user' : `Up to ${p.users} users, then $${p.extra}/mo each`}</span></label>`).join('')}</div>
+        <div class="wiz-nav"><span></span><button class="btn blue" type="submit">Continue</button></div>
+      </section>
+      <section class="wiz-step" data-step="2" aria-labelledby="ws2" hidden>
+        <h3 id="ws2" tabindex="-1">Tell us about you</h3><p class="sub">You’ll sign in with this email.</p>
+        <div class="grid2">
+          <div class="f"><label for="w-name">Your name</label><input id="w-name" name="name" autocomplete="name" required></div>
+          <div class="f"><label for="w-email">Work email</label><input id="w-email" name="email" type="email" autocomplete="email" required></div>
+          <div class="f"><label for="w-company">Company or team name</label><input id="w-company" name="company" autocomplete="organization" required></div>
+          <div class="f"><label for="w-phone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="w-phone" name="phone" type="tel" autocomplete="tel"></div>
+        </div>
+        <div class="hp" aria-hidden="true"><label for="w-site">Leave this empty</label><input id="w-site" name="company_site" tabindex="-1" autocomplete="off"></div>
+        <div class="wiz-nav"><button class="btn line" type="button" data-back>Back</button><button class="btn blue" type="submit">Continue</button></div>
+      </section>
+      <section class="wiz-step" data-step="3" aria-labelledby="ws3" hidden>
+        <h3 id="ws3" tabindex="-1">Review and start</h3><p class="sub">Check everything looks right.</p>
+        <dl class="sum">
+          <div><dt>Plan</dt><dd id="s-plan"></dd></div>
+          <div><dt>Company</dt><dd id="s-company"></dd></div>
+          <div><dt>Sign-in email</dt><dd id="s-email"></dd></div>
+          <div class="today"><dt>Due today</dt><dd>$0.00</dd></div>
+          <div><dt>After your trial</dt><dd id="s-then"></dd></div>
+        </dl>
+        <label class="agree"><input type="checkbox" name="agree" id="w-agree"><span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
+        <div class="wiz-nav"><button class="btn line" type="button" data-back>Back</button><button class="btn blue" type="submit" id="wiz-go">${billing ? 'Continue to secure payment' : 'Start my free trial'}</button></div>
+        <p class="note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="wiz-note">${billing ? 'Next you’ll add a card on Stripe’s secure page, then come right back here to pick your password.' : 'We’ll email you to finish setting up your account and trial.'}</span></p>
+      </section>
+      <div class="msg err" id="wiz-err" role="alert" hidden></div>
+    </form>
+  </div>
+</div></section>
+
+<section class="demo" id="request"><div class="wrap">
+  <div class="demo-card"><div><h3>Rather see it first?</h3><p>Book a walkthrough and we’ll show you Groundwork with deals like yours.</p></div>
+    <button class="btn blue" type="button" id="demo-open" aria-expanded="false" aria-controls="req-form">Book a demo</button></div>
+  <form id="req-form" novalidate hidden>
+    <input type="hidden" name="kind" value="demo">
     <div class="f"><label for="r-name">Your name</label><input id="r-name" name="name" autocomplete="name" required></div>
     <div class="f"><label for="r-email">Email</label><input id="r-email" name="email" type="email" autocomplete="email" required></div>
     <div class="f"><label for="r-phone">Phone</label><input id="r-phone" name="phone" type="tel" autocomplete="tel"></div>
     <div class="f"><label for="r-company">Company or team name</label><input id="r-company" name="company" autocomplete="organization"></div>
-    <div class="f full"><label for="r-plan">Plan</label><select id="r-plan" name="plan"><option value="">Not sure yet</option>${PLANS.map((p) => `<option value="${p.id}">${p.name} — $${p.price}/month</option>`).join('')}</select></div>
     <div class="f"><label for="r-who">I’m a</label><select id="r-who" name="who"><option>Solo agent</option><option>Team</option><option selected>Brokerage</option><option>Other</option></select></div>
     <div class="f"><label for="r-size">How many agents?</label><select id="r-size" name="size"><option value="1">Just me</option><option value="2-5">2–5</option><option value="6-20">6–20</option><option value="21-50">21–50</option><option value="50+">More than 50</option></select></div>
     <div class="f full"><label for="r-msg">Anything we should know? <span style="font-weight:400;color:var(--muted)">(optional)</span></label><textarea id="r-msg" name="message" placeholder="What you use today, what you want to move off of, timing…"></textarea></div>
     <div class="hp" aria-hidden="true"><label for="r-site">Leave this empty</label><input id="r-site" name="company_site" tabindex="-1" autocomplete="off"></div>
     <div class="msg err" id="req-err" role="alert" hidden></div>
-    <div class="formfoot"><button class="btn blue" type="submit" id="req-send">Send request</button><small>We’ll reply by email, usually within one business day.</small></div>
+    <div class="formfoot"><button class="btn blue" type="submit" id="req-send">Request a demo</button><small>We’ll reply by email, usually within one business day.</small></div>
   </form>
 </div></section>
 </main>
@@ -553,33 +634,103 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <div class="cols">
     <div><a class="brand" href="/">${LOGO(22)}Groundwork</a><p style="margin:12px 0 0;max-width:28em">CRM, transactions and e-signing for real estate agents, teams and brokerages.</p></div>
     <div><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
-    <div><h4>Get started</h4><a href="#request" data-kind="demo">Request a demo</a><a href="#request" data-kind="signup">Get an account</a><a href="/login">Sign in</a></div>
+    <div><h4>Get started</h4><a href="#start">Start free trial</a><a href="#request">Book a demo</a><a href="/login">Sign in</a></div>
   </div>
   <div class="legal">© ${new Date().getFullYear()} Groundwork · <a href="/terms" style="display:inline;color:inherit">Terms</a> · <a href="/privacy" style="display:inline;color:inherit">Privacy</a></div>
 </div></footer>
 
-${billing ? `<dialog class="su" id="signup" aria-labelledby="su-title">
-  <form id="su-form" novalidate>
-    <div class="su-head"><h2 id="su-title">Start your free trial</h2><button type="button" class="x" id="su-close" aria-label="Close">×</button></div>
-    <p class="sub">14 days free. You won’t be charged until the trial ends, and you can cancel anytime.</p>
-    <fieldset style="border:0;padding:0;margin:0"><legend class="sr" style="position:absolute;left:-9999px">Plan</legend>
-      <div class="su-plans">${PLANS.map((p) => `<label><input type="radio" name="plan" value="${p.id}"${p.id === 'team' ? ' checked' : ''}><b>${p.name}</b><span>$${p.price}/mo · ${p.users === 1 ? '1 user' : 'up to ' + p.users}</span></label>`).join('')}</div>
-    </fieldset>
-    <div class="two"><div class="f"><label for="su-name">Your name</label><input id="su-name" name="name" autocomplete="name" required></div>
-    <div class="f"><label for="su-email">Email</label><input id="su-email" name="email" type="email" autocomplete="email" required></div></div>
-    <div class="two"><div class="f"><label for="su-company">Company or team name</label><input id="su-company" name="company" autocomplete="organization" required></div>
-    <div class="f"><label for="su-phone">Phone <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="su-phone" name="phone" type="tel" autocomplete="tel"></div></div>
-    <div class="hp" aria-hidden="true"><label for="su-site">Leave this empty</label><input id="su-site" name="company_site" tabindex="-1" autocomplete="off"></div>
-    <label class="agree"><input type="checkbox" name="agree" id="su-agree"> <span>I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span></label>
-    <div class="msg err" id="su-err" role="alert" hidden></div>
-    <button class="btn blue go" type="submit" id="su-go">Continue to secure checkout</button>
-    <p class="note">You’ll enter your card on Stripe’s secure page. Already have an account? <a href="/login">Sign in</a></p>
-  </form>
-</dialog>` : ''}
 <script>
 (function(){
-  var f=document.getElementById('req-form'),err=document.getElementById('req-err'),btn=document.getElementById('req-send');
-  document.querySelectorAll('[data-kind]').forEach(function(a){a.addEventListener('click',function(){var r=f.querySelector('input[value="'+a.dataset.kind+'"]');if(r)r.checked=true;if(a.dataset.plan){f.plan.value=a.dataset.plan;f.size.value=a.dataset.size;f.who.value=a.dataset.plan==='solo'?'Solo agent':a.dataset.plan==='team'?'Team':'Brokerage';}});});
+  var BILLING=${billing ? 'true' : 'false'};
+  var PLANS=${JSON.stringify(PLANS.map((p) => ({ id: p.id, name: p.name, price: p.price, users: p.users, extra: p.extra })))};
+  var EMAIL=/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+  var f=document.getElementById('wiz-form'),wiz=document.getElementById('wiz'),err=document.getElementById('wiz-err'),fill=document.getElementById('wiz-fill');
+  var steps=[].slice.call(f.querySelectorAll('.wiz-step')),labels=[].slice.call(document.querySelectorAll('.wiz-labels li')),cur=1;
+  var KEY='gw:signup';
+  function plan(){var r=f.querySelector('input[name=plan]:checked'),id=r?r.value:'team';for(var i=0;i<PLANS.length;i++)if(PLANS[i].id===id)return PLANS[i];return PLANS[1];}
+  function val(n){return (f[n].value||'').trim();}
+  function save(){try{sessionStorage.setItem(KEY,JSON.stringify({plan:plan().id,name:val('name'),email:val('email'),company:val('company'),phone:val('phone')}));}catch(e){}}
+  function restore(){try{var d=JSON.parse(sessionStorage.getItem(KEY)||'null');if(!d)return;['name','email','company','phone'].forEach(function(k){if(d[k])f[k].value=d[k];});pick(d.plan);}catch(e){}}
+  function pick(id){var r=f.querySelector('input[name=plan][value="'+id+'"]');if(r)r.checked=true;}
+  function fail(msg,el){err.innerHTML=msg;err.hidden=false;if(el){el.setAttribute('aria-invalid','true');el.focus();}}
+  function go(n,focus){
+    cur=n;err.hidden=true;
+    steps.forEach(function(s){s.hidden=+s.dataset.step!==n;});
+    labels.forEach(function(l,i){l.className=i+1<n?'done':i+1===n?'on':'';if(i+1===n)l.setAttribute('aria-current','step');else l.removeAttribute('aria-current');});
+    fill.style.width=((n-1)/2*100)+'%';
+    if(n===3)summary();
+    if(focus!==false){var h=steps[n-1].querySelector('h3');if(n===2&&!val('name'))f.name.focus();else h.focus({preventScroll:true});}
+    save();
+  }
+  function summary(){
+    var p=plan(),d=new Date(Date.now()+14*864e5);
+    document.getElementById('s-plan').textContent=p.name+' · $'+p.price+'/month';
+    document.getElementById('s-company').textContent=val('company');
+    document.getElementById('s-email').textContent=val('email');
+    document.getElementById('s-then').textContent='$'+p.price+'/month starting '+d.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  }
+  f.addEventListener('input',function(e){if(e.target.removeAttribute)e.target.removeAttribute('aria-invalid');});
+  [].forEach.call(f.querySelectorAll('[data-back]'),function(b){b.addEventListener('click',function(){go(cur-1);});});
+  // Every "Start free trial" button lands here; plan buttons pick their plan and skip to step 2.
+  [].forEach.call(document.querySelectorAll('a[href="#start"]'),function(a){a.addEventListener('click',function(e){
+    e.preventDefault();
+    if(a.dataset.plan){pick(a.dataset.plan);if(cur===1)go(2,false);}
+    wiz.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+    setTimeout(function(){var h=steps[cur-1].querySelector(cur===2&&!val('name')?'input':'h3');h.focus({preventScroll:true});},450);
+    try{history.replaceState(null,'','#start');}catch(x){}
+  });});
+  f.addEventListener('submit',function(e){
+    e.preventDefault();err.hidden=true;
+    if(cur===1)return go(2);
+    if(cur===2){
+      if(!val('name'))return fail('Add your name.',f.name);
+      if(!EMAIL.test(val('email')))return fail('Add a valid email. You’ll sign in with it.',f.email);
+      if(!val('company'))return fail('Add your company or team name.',f.company);
+      return go(3);
+    }
+    var agree=document.getElementById('w-agree');
+    if(!agree.checked)return fail('Check the box to agree to the Terms of Service.',agree);
+    var btn=document.getElementById('wiz-go'),label=btn.textContent,p=plan();
+    btn.disabled=true;btn.textContent=BILLING?'Opening secure payment…':'Starting…';
+    var data={plan:p.id,name:val('name'),email:val('email'),company:val('company'),phone:val('phone'),company_site:f.company_site.value,agree:true};
+    var done=function(x){btn.disabled=false;btn.textContent=label;fail(x);};
+    if(BILLING){
+      fetch('/api/billing/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+        .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
+        .then(function(x){
+          if(x.ok&&x.j.url){location.href=x.j.url;return;}
+          if(x.j.code==='exists')return done('That email already has a Groundwork login. <a href="/login">Sign in</a> instead, or go back and use a different email.');
+          if(x.j.code==='off')return request(data,done);
+          done(x.j.error||'That didn’t go through. Try again.');
+        })
+        .catch(function(){done('We couldn’t reach the server. Check your connection and try again.');});
+    } else request(data,done);
+  });
+  // Before online payments are on: send the sign-up as a request and confirm it.
+  function request(data,done){
+    var p=plan();
+    fetch('/api/auth/request',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'signup',plan:p.id,name:data.name,email:data.email,phone:data.phone,company:data.company,company_site:data.company_site,who:p.id==='solo'?'Solo agent':p.id==='team'?'Team':'Brokerage',size:p.id==='solo'?'1':p.id==='team'?'6-20':'21-50',message:'Started the free trial sign-up on the home page.'})})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
+      .then(function(x){
+        if(!x.ok)return done(x.j.error||'That didn’t send. Try again.');
+        try{sessionStorage.removeItem(KEY);}catch(e){}
+        labels.forEach(function(l){l.className='done';});fill.style.width='100%';
+        f.outerHTML='<div class="wiz-done" tabindex="-1" id="wiz-done"><h3>You’re in line, '+data.name.split(' ')[0].replace(/[<>&"]/g,'')+'.</h3><p class="sub">We’ll email '+data.email.replace(/[<>&"]/g,'')+' within one business day with your sign-in details. Your 14-day trial starts when you first sign in.</p></div>';
+        document.getElementById('wiz-done').focus();
+      })
+      .catch(function(){done('We couldn’t reach the server. Check your connection and try again.');});
+  }
+  restore();
+  // Back from a cancelled checkout: pick up on the review step.
+  var q=new URLSearchParams(location.search).get('plan');
+  if(q){pick(q);if(val('name')&&val('email')&&val('company'))go(3,false);else go(2,false);setTimeout(function(){wiz.scrollIntoView({block:'start'});},50);}
+})();
+(function(){
+  var f=document.getElementById('req-form'),open=document.getElementById('demo-open'),err=document.getElementById('req-err'),btn=document.getElementById('req-send');
+  function show(){if(!f.hidden)return;f.hidden=false;open.setAttribute('aria-expanded','true');open.textContent='Tell us about you';open.disabled=true;}
+  open.addEventListener('click',function(){show();f.name.focus();});
+  [].forEach.call(document.querySelectorAll('a[href="#request"]'),function(a){a.addEventListener('click',function(){show();setTimeout(function(){f.name.focus({preventScroll:true});},400);});});
+  if(location.hash==='#request')show();
   f.addEventListener('submit',function(e){
     e.preventDefault();err.hidden=true;
     var d={};new FormData(f).forEach(function(v,k){d[k]=v;});
@@ -590,11 +741,10 @@ ${billing ? `<dialog class="su" id="signup" aria-labelledby="su-title">
       .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
       .then(function(x){
         if(!x.ok)throw new Error(x.j.error||'That didn’t send. Try again.');
-        var demo=d.kind!=='signup';
-        f.innerHTML='<div class="done" id="req-done" tabindex="-1"><h3>Request sent.</h3><p>Thanks, '+d.name.trim().split(' ')[0].replace(/[<>&"]/g,'')+'. We’ll email '+d.email.trim().replace(/[<>&"]/g,'')+(demo?' to set up your demo.':' to get your account ready.')+'</p></div>';
+        f.innerHTML='<div class="done" id="req-done" tabindex="-1"><h3>Demo requested.</h3><p>Thanks, '+d.name.trim().split(' ')[0].replace(/[<>&"]/g,'')+'. We’ll email '+d.email.trim().replace(/[<>&"]/g,'')+' to set up a time.</p></div>';
         document.getElementById('req-done').focus();
       })
-      .catch(function(e2){err.textContent=e2.message;err.hidden=false;btn.disabled=false;btn.textContent='Send request';});
+      .catch(function(e2){err.textContent=e2.message;err.hidden=false;btn.disabled=false;btn.textContent='Request a demo';});
   });
 })();
 </script>
@@ -616,10 +766,10 @@ ${billing ? `<dialog class="su" id="signup" aria-labelledby="su-title">
   }
   if(reduce||!('IntersectionObserver' in window))return;
   // Reveal sections as they scroll in; siblings in a group come in one after another.
-  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.req h2,.req .side p,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.lot',.07],['.road li',.12]];
+  var groups=[['h2.sec,.lead-in,.pricing .intro,.walls h2,.walls p,.start-side h2,.start-side > p,.trust,.founder blockquote,.founder .by,.included-h',0],['.pains li',.08],['.who-grid > div',.1],['.step-t',0],['.grid12 > div',.04],['.plan',.1],['.included li',.04],['.faq details',.05],['.how-steps li',.08],['.lot',.07],['.road li',.12]];
   var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');obs.unobserve(e.target);if(e.target.dataset.count)count(e.target);}});},{rootMargin:'0px 0px -8% 0px',threshold:.08});
   groups.forEach(function(g){var seen=new Map();document.querySelectorAll(g[0]).forEach(function(el){var k=el.parentNode,n=seen.get(k)||0;seen.set(k,n+1);el.classList.add('rv');el.style.setProperty('--d',(n*g[1]).toFixed(2)+'s');obs.observe(el);});});
-  document.querySelectorAll('.step-v,.vs,.mono,form.card').forEach(function(el){el.classList.add('rv','zoom');el.style.setProperty('--d','.12s');obs.observe(el);});
+  document.querySelectorAll('.step-v,.vs,.mono,.wiz,.demo-card').forEach(function(el){el.classList.add('rv','zoom');el.style.setProperty('--d','.12s');obs.observe(el);});
   // Count the two monthly totals up when they come into view.
   document.querySelectorAll('.vs .total b').forEach(function(b){var m=b.textContent.match(/\\d+/);if(!m)return;b.dataset.count=m[0];b.dataset.fmt=b.textContent;b.classList.add('rv');obs.observe(b);});
   function count(b){var to=+b.dataset.count,t0=performance.now();(function step(t){var p=Math.min(1,(t-t0)/1100),v=Math.round(to*(1-Math.pow(1-p,3)));b.textContent=b.dataset.fmt.replace(/\\d+/,v);if(p<1)requestAnimationFrame(step);})(t0);}
@@ -634,36 +784,6 @@ ${billing ? `<dialog class="su" id="signup" aria-labelledby="su-title">
   if(matchMedia('(min-width: 861px)').matches)addEventListener('scroll',function(){requestAnimationFrame(function(){drift.forEach(function(el,i){var r=el.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;var c=(r.top+r.height/2-innerHeight/2)/innerHeight;el.style.translate='0 '+(c*(el.classList.contains('phone')?-36:-14)).toFixed(1)+'px';});});},{passive:true});
 })();
 </script>
-<script>
-(function(){
-  var BILLING=${billing ? 'true' : 'false'};
-  var d=document.getElementById('signup');
-  if(!BILLING||!d||!d.showModal)return;
-  var f=document.getElementById('su-form'),err=document.getElementById('su-err'),go=document.getElementById('su-go');
-  function open(plan){if(plan){var r=f.querySelector('input[name=plan][value="'+plan+'"]');if(r)r.checked=true;}err.hidden=true;d.showModal();setTimeout(function(){f.name.focus();},50);}
-  // Plan "Get started" buttons and "Start your free trial" open the sign-up window.
-  document.querySelectorAll('.plan [data-plan]').forEach(function(a){a.textContent='Start free trial';a.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();open(a.dataset.plan);},true);});
-  document.querySelectorAll('a[href="#pricing"].btn.blue').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();open('team');});});
-  document.getElementById('su-close').onclick=function(){d.close();};
-  d.addEventListener('click',function(e){if(e.target===d)d.close();});
-  // Coming back from a cancelled checkout: reopen with that plan.
-  var q=new URLSearchParams(location.search).get('plan');if(q)open(q);
-  f.addEventListener('submit',function(e){
-    e.preventDefault();err.hidden=true;
-    var data={};new FormData(f).forEach(function(v,k){data[k]=v;});data.agree=document.getElementById('su-agree').checked;
-    var bad=!data.name.trim()?['Add your name.',f.name]:!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(data.email.trim())?['Add a valid email.',f.email]:!data.company.trim()?['Add your company or team name.',f.company]:!data.agree?['Check the box to agree to the Terms of Service.',document.getElementById('su-agree')]:null;
-    if(bad){err.textContent=bad[0];err.hidden=false;bad[1].focus();return;}
-    go.disabled=true;go.textContent='Opening secure checkout…';
-    fetch('/api/billing/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
-      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j};});})
-      .then(function(x){
-        if(x.ok&&x.j.url){location.href=x.j.url;return;}
-        if(x.j.code==='off'){d.close();location.hash='request';return;}
-        throw new Error(x.j.error||'That didn’t go through. Try again.');
-      })
-      .catch(function(e2){err.textContent=e2.message;err.hidden=false;go.disabled=false;go.textContent='Continue to secure checkout';});
-  });
-})();
-</script>
+
 </body></html>`;
 }

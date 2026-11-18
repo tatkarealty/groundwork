@@ -2,9 +2,10 @@
 // page (/login); nobody gets the app until they're signed in to an active company.
 import { getStore } from '@netlify/blobs';
 import { currentUser, readCookie, STORE, SECURITY_HEADERS } from '../lib/session.mjs';
-import { loginPage, setPasswordPage, unavailablePage, blockedPage, setupPage, forgotPage, welcomePage } from '../lib/pages.mjs';
+import { loginPage, setPasswordPage, unavailablePage, blockedPage, setupPage, forgotPage } from '../lib/pages.mjs';
 import { peekSetupToken } from '../lib/setup-link.mjs';
 import { termsPage, privacyPage } from '../lib/legal.mjs';
+import { welcomeFlowPage } from '../lib/welcome-page.mjs';
 import { homePage } from '../lib/home.mjs';
 
 const page = (html, status, extra = {}) => new Response(html, { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', ...extra } });
@@ -28,7 +29,7 @@ export default async (req, context) => {
     return page(setupPage(t, url.searchParams.get('error'), await peekSetupToken(store, t)), 200, { 'Referrer-Policy': 'no-referrer' });
   }
   if (url.pathname === '/forgot') return page(forgotPage(url.searchParams.get('sent') === '1'), 200);
-  if (url.pathname === '/welcome') return page(welcomePage(), 200, { 'Referrer-Policy': 'no-referrer' });
+  if (url.pathname === '/welcome') return page(welcomeFlowPage(), 200, { 'Referrer-Policy': 'no-referrer' });
   const user = await currentUser(req, secret, () => store.get('users', { type: 'json' }));
 
   if (!user) {

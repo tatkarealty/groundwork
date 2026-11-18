@@ -158,9 +158,82 @@ export async function startCheckout(data, { store, stripe, now, ip, origin, json
     subscription_data: { trial_period_days: TRIAL_DAYS, description: `Groundwork ${plan.name} for ${company}`, metadata: { plan: plan.id, company } },
     metadata: { groundwork: 'signup', name, company, phone, plan: plan.id, agreedAt: new Date(now()).toISOString() },
     success_url: origin + '/welcome?session={CHECKOUT_SESSION_ID}',
-    cancel_url: origin + '/?plan=' + plan.id + '#pricing',
+    cancel_url: origin + '/?plan=' + plan.id + '#start',
   });
   return json({ url: session.url });
+}
+
+const loadAllUsers = async (store) => (await store.get('users', { type: 'json', consistency: 'strong' })) || {};
+async function tellAdmins({ store, mail, origin }, subject, lines) {
+  if (!mail) return;
+  for (const to of Object.values(await loadAllUsers(store)).filter(isPlatformAdmin).map((u) => u.email)) {
+    const c = { heading: subject, lines, button: 'Open Platform', url: origin + '/#platform', footer: 'Groundwork billing' };
+    await mail.send({ to, subject, html: emailHtml(c), text: emailText(c) }).catch(() => {});
+  }
+}
+
+// Creates the company for a finished checkout. Safe to call more than once and from two
+// places at the same time (Stripe's webhook and the welcome page): one company per checkout.
+// Returns { state: 'done' | 'pending' | 'email-taken', org?, email }.
+export async function provisionSignup(obj, deps) {
+  const { store, stripe, now, mail, origin, dbFor, hashPassword } = deps;
+  const mark = 'signup/' + obj.id;
+  const email = normEmail(obj.customer_details?.email || obj.customer_email);
+  const seen = await store.get(mark, { type: 'json', consistency: 'strong' });
+  if (seen?.state === 'done' || seen?.state === 'email-taken') return { state: seen.state, org: seen.org || null, email, duplicate: true };
+  // Someone else is creating it right now; a stuck attempt (crash) is retried after 2 minutes.
+  if (seen?.state === 'starting' && now() - Date.parse(seen.at) < 120e3) return { state: 'pending', email, duplicate: true };
+  await store.setJSON(mark, { at: new Date(now()).toISOString(), state: 'starting' });
+  try {
+    const md = obj.metadata || {};
+    const sub = await stripe.call('GET', 'subscriptions/' + obj.subscription, { expand: ['items.data.price'] });
+    if ((await loadAllUsers(store))[email]) {
+      await store.setJSON(mark, { at: new Date(now()).toISOString(), state: 'email-taken', email });
+      await tellAdmins(deps, 'Sign-up needs a look', [`${md.name} (${email}) paid for ${md.company}, but that email already has a Groundwork login, so no company was created.`, `Stripe customer ${obj.customer}. Set them up from Platform or refund the subscription in Stripe.`]);
+      return { state: 'email-taken', email, skipped: 'email-taken' };
+    }
+    const name = await uniqueName(store, str(md.company, 80) || 'New company');
+    const { o, owner } = await createCompany({ store, dbFor, loadUsers: () => loadAllUsers(store), saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName: str(md.name, 100) || email, email, plan: md.plan, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: str(md.phone, 40) || null, agreedAt: md.agreedAt || null, signupSession: obj.id } });
+    const orgs = await loadOrgs(store);
+    applySubscription(orgs[o.id], sub);
+    await store.setJSON(ORGS_BLOB, orgs);
+    // The email is the backup way in (the welcome page lets them pick a password right away).
+    const token = await makeSetupToken(store, email, { now, ms: SETUP_DAYS * 86400e3, purpose: 'welcome' });
+    const trialEnd = orgs[o.id].billing.trialEnd;
+    if (mail) {
+      const c = { heading: `Welcome to Groundwork, ${owner.name.split(' ')[0]}`, lines: [`${name} is set up and ready.`, `Your sign-in email is ${email}. If you haven’t picked a password yet, use the button below — the link works once and expires in ${SETUP_DAYS} days. Already picked one? Sign in at ${origin}/login.`, trialEnd ? `Your free trial runs until ${new Date(trialEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Phoenix' })}. You won’t be charged before then, and you can cancel anytime in Admin → Billing.` : 'You can manage your plan anytime in Admin → Billing.', 'Your company’s data is private: nobody outside your company can see your leads or files.'], button: 'Set your password', url: origin + '/setup?t=' + token, footer: 'Questions? Just reply to this email.' };
+      await mail.send({ to: email, subject: 'Your Groundwork account is ready', html: emailHtml(c), text: emailText(c) }).catch((e) => console.error('welcome email', e.message));
+    }
+    await store.setJSON(mark, { at: new Date(now()).toISOString(), state: 'done', org: o.id });
+    await tellAdmins(deps, `New sign-up: ${name}`, [`${owner.name} (${email}${md.phone ? ', ' + md.phone : ''}) started the ${planById(md.plan)?.name || md.plan} plan.`, trialEnd ? `Trial ends ${trialEnd.slice(0, 10)}.` : '']);
+    return { state: 'done', org: o.id, email };
+  } catch (e) {
+    await store.delete(mark).catch(() => {}); // let the next try start fresh
+    throw e;
+  }
+}
+
+// The page Stripe sends people back to: once their company exists, hand them a one-time
+// password link right there (once per checkout), so they can sign in without waiting for email.
+export async function welcomeHandoff(sessionId, deps) {
+  const { store, stripe, now, json } = deps;
+  if (!stripe) return json({ state: 'off' }, 503);
+  if (!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(String(sessionId || ''))) return json({ state: 'unknown' }, 404);
+  let cs;
+  try { cs = await stripe.call('GET', 'checkout/sessions/' + sessionId); } catch (e) { if (e.status === 404) return json({ state: 'unknown' }, 404); throw e; }
+  if (cs.metadata?.groundwork !== 'signup' || cs.mode !== 'subscription') return json({ state: 'unknown' }, 404);
+  if (cs.status !== 'complete') return json({ state: 'unpaid' });
+  const r = await provisionSignup(cs, deps);
+  if (r.state !== 'done') return json({ state: r.state, email: r.email });
+  const mark = 'signup/' + cs.id;
+  const m = (await store.get(mark, { type: 'json', consistency: 'strong' })) || {};
+  const company = (await loadOrgs(store))[r.org]?.name || cs.metadata.company;
+  const user = (await loadAllUsers(store))[r.email];
+  // Hand out a link only once, and only while they haven't picked a password yet.
+  if (m.handedOff || !user || !user.mustChange) return json({ state: 'ready', email: r.email, company, handedOff: true });
+  await store.setJSON(mark, { ...m, handedOff: new Date(now()).toISOString() });
+  const token = await makeSetupToken(store, r.email, { now, ms: 3600e3, purpose: 'welcome' });
+  return json({ state: 'ready', email: r.email, company, name: user.name, token });
 }
 
 /* ---------- Stripe → Groundwork ---------- */
@@ -177,37 +250,11 @@ export async function handleWebhook(raw, sig, deps) {
   if (!verifySignature(raw, sig, secret, now)) return json({ error: 'Bad signature.' }, 400);
   let evt; try { evt = JSON.parse(raw); } catch { return json({ error: 'Bad JSON.' }, 400); }
   const obj = evt.data?.object || {};
-  const loadUsers = async () => (await store.get('users', { type: 'json', consistency: 'strong' })) || {};
-  const admins = async () => Object.values(await loadUsers()).filter(isPlatformAdmin).map((u) => u.email);
-  const tellAdmins = async (subject, lines) => { if (!mail) return; for (const to of await admins()) { const c = { heading: subject, lines, button: 'Open Platform', url: origin + '/#platform', footer: 'Groundwork billing' }; await mail.send({ to, subject, html: emailHtml(c), text: emailText(c) }).catch(() => {}); } };
+  const loadUsers = () => loadAllUsers(store);
 
   if (evt.type === 'checkout.session.completed' && obj.mode === 'subscription' && obj.metadata?.groundwork === 'signup') {
-    // Stripe can send an event more than once: one company per checkout.
-    const mark = 'signup/' + obj.id;
-    if (await store.get(mark, { type: 'json', consistency: 'strong' })) return json({ ok: true, duplicate: true });
-    await store.setJSON(mark, { at: new Date(now()).toISOString(), state: 'starting' });
-    const md = obj.metadata;
-    const email = normEmail(obj.customer_details?.email || obj.customer_email);
-    const sub = await stripe.call('GET', 'subscriptions/' + obj.subscription, { expand: ['items.data.price'] });
-    if ((await loadUsers())[email]) {
-      await store.setJSON(mark, { at: new Date(now()).toISOString(), state: 'email-taken', email });
-      await tellAdmins('Sign-up needs a look', [`${md.name} (${email}) paid for ${md.company}, but that email already has a Groundwork login, so no company was created.`, `Stripe customer ${obj.customer}. Set them up from Platform or refund the subscription in Stripe.`]);
-      return json({ ok: true, skipped: 'email-taken' });
-    }
-    const name = await uniqueName(store, str(md.company, 80) || 'New company');
-    const { o, owner } = await createCompany({ store, dbFor, loadUsers, saveUsers: (u) => store.setJSON('users', u), hashPassword, now, name, ownerName: str(md.name, 100) || email, email, plan: md.plan, createdBy: 'self-serve sign-up', password: randomBytes(24).toString('base64url'), extra: { phone: str(md.phone, 40) || null, agreedAt: md.agreedAt || null, signupSession: obj.id } });
-    const orgs = await loadOrgs(store);
-    applySubscription(orgs[o.id], sub);
-    await store.setJSON(ORGS_BLOB, orgs);
-    const token = await makeSetupToken(store, email, { now, ms: SETUP_DAYS * 86400e3, purpose: 'welcome' });
-    const trialEnd = orgs[o.id].billing.trialEnd;
-    if (mail) {
-      const c = { heading: `Welcome to Groundwork, ${owner.name.split(' ')[0]}`, lines: [`${name} is set up. Pick a password to sign in for the first time — the link works once and expires in ${SETUP_DAYS} days.`, `Your sign-in email is ${email}.`, trialEnd ? `Your free trial runs until ${new Date(trialEnd).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Phoenix' })}. You won’t be charged before then, and you can cancel anytime in Admin → Billing.` : 'You can manage your plan anytime in Admin → Billing.', 'Your company’s data is private: nobody outside your company can see your leads or files.'], button: 'Set your password', url: origin + '/setup?t=' + token, footer: 'Questions? Just reply to this email.' };
-      await mail.send({ to: email, subject: 'Your Groundwork account is ready', html: emailHtml(c), text: emailText(c) }).catch((e) => console.error('welcome email', e.message));
-    }
-    await store.setJSON(mark, { at: new Date(now()).toISOString(), state: 'done', org: o.id });
-    await tellAdmins(`New sign-up: ${name}`, [`${owner.name} (${email}${md.phone ? ', ' + md.phone : ''}) started the ${planById(md.plan)?.name || md.plan} plan.`, trialEnd ? `Trial ends ${trialEnd.slice(0, 10)}.` : '']);
-    return json({ ok: true, org: o.id });
+    const r = await provisionSignup(obj, deps);
+    return json({ ok: true, ...r });
   }
 
   if (evt.type?.startsWith('customer.subscription.')) {
@@ -219,7 +266,7 @@ export async function handleWebhook(raw, sig, deps) {
     applySubscription(o, sub);
     await store.setJSON(ORGS_BLOB, orgs);
     if (o.plan !== before.plan) await syncSeats({ store, stripe, org: o.id }).catch((e) => console.error('seat sync', o.id, e.message));
-    if (before.status !== o.status) await tellAdmins(`${o.name} is ${o.status === 'active' ? 'back on' : 'paused for billing'}`, [`Stripe status: ${sub.status}.`]);
+    if (before.status !== o.status) await tellAdmins(deps, `${o.name} is ${o.status === 'active' ? 'back on' : 'paused for billing'}`, [`Stripe status: ${sub.status}.`]);
     return json({ ok: true });
   }
 
