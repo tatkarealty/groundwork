@@ -14,29 +14,32 @@ ${ICONS}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..800&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#08090a;--panel:#0f1113;--line:#22262a;--line2:#2e3338;--fg:#f4f6f8;--muted:#9aa3ac;--dim:#69727b;--blue:#0099d7;--blue-hi:#29b3ec;--bad:#ec5f56}
-*{box-sizing:border-box}html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;display:grid;place-items:center;padding:24px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
-body::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(700px 360px at 50% -10%,rgba(0,153,215,.16),transparent 70%)}
-main{width:min(400px,100%);position:relative}
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:28px}
-.brand b{font-family:'Archivo','Arial Narrow',system-ui,sans-serif;font-weight:800;font-stretch:118%;font-size:20px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:26px 24px}
-h1{font-family:'Archivo','Arial Narrow',system-ui,sans-serif;font-stretch:110%;font-weight:700;font-size:22px;margin:0 0 4px;text-wrap:balance}
-p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
-label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
-input{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line2);border-radius:7px;padding:10px 12px;font:inherit;outline:none}
+:root{color-scheme:light;--bg:#e5e5e5;--panel:#fff;--line:#d0d4d9;--line2:#c3cad2;--fg:#151a20;--muted:#4e5966;--dim:#6b7580;--blue:#0099d7;--blue-hi:#0088c7;--blue-ink:#0072a8;--bad:#a3271f}
+*{box-sizing:border-box}html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.55 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.top{background:#0b0d10;height:58px;display:flex;align-items:center;padding:0 max(20px,env(safe-area-inset-left))}
+.top a{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}
+.top b{font-family:'Archivo','Arial Narrow',system-ui,sans-serif;font-weight:800;font-stretch:118%;font-size:19px}
+main{width:min(420px,100% - 32px);margin:56px auto 48px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px 26px;box-shadow:0 1px 2px rgba(16,24,40,.05),0 24px 48px -28px rgba(16,24,40,.28)}
+h1{font-family:'Archivo','Arial Narrow',system-ui,sans-serif;font-stretch:110%;font-weight:800;font-size:24px;margin:0 0 6px;text-wrap:balance}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14.5px}
+label{display:block;font-size:13.5px;font-weight:600;color:var(--fg);margin:16px 0 6px}
+input{width:100%;background:#fff;color:var(--fg);border:1px solid var(--line2);border-radius:8px;padding:11px 12px;font:inherit;font-size:16px;outline:none}
 input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,153,215,.18)}
-button{width:100%;margin-top:20px;background:var(--blue);color:#fff;border:0;border-radius:7px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
+button{width:100%;margin-top:22px;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:12px 14px;font:inherit;font-weight:600;cursor:pointer}
 button:hover{background:var(--blue-hi)}
-button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.err{background:rgba(236,95,86,.12);color:var(--bad);border-radius:7px;padding:9px 12px;font-size:14px;margin-bottom:6px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+a{color:var(--blue-ink)}
+.err{background:#fdecea;color:var(--bad);border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:6px}
 .foot{color:var(--dim);font-size:12.5px;margin-top:18px;text-align:center}
+.foot a{color:inherit}
 .link{background:none;color:var(--muted);width:auto;margin:14px auto 0;display:block;padding:4px 8px;font-weight:500}
 .link:hover{background:none;color:var(--fg)}
 .hint{color:var(--dim);font-size:12.5px;margin-top:6px}
-</style></head><body><main>
-<div class="brand">${LOGO}<b>Groundwork</b></div>
+</style></head><body>
+<header class="top"><a href="/">${LOGO}<b>Groundwork</b></a></header>
+<main>
 ${body}
 <div class="foot"><a href="/" style="color:inherit">Groundwork</a> · Authorized users only</div>
 </main></body></html>`;
@@ -55,7 +58,7 @@ export function loginPage(error) {
   return shell('Sign in', `
 <div class="card">
   <h1>Sign in</h1>
-  <p class="sub">Use the email and password your broker gave you.</p>
+  <p class="sub">Use your Groundwork email and password.</p>
   ${msg ? `<div class="err" role="alert">${esc(msg)}</div>` : ''}
   <form method="post" action="/api/auth/login">
     <label for="email">Email</label>
@@ -144,7 +147,7 @@ export function setupPage(token, error, valid) {
 }
 
 export function forgotPage(sent) {
-  if (sent) return shell('Check your email', `<div class="card"><h1>Check your email</h1><p class="sub">If that email has a Groundwork login, we’ve sent a link to pick a new password. It works once and expires in 1 hour.</p><a href="/login" style="color:var(--blue-hi)">Back to sign in</a></div>`);
+  if (sent) return shell('Check your email', `<div class="card"><h1>Check your email</h1><p class="sub">If that email has a Groundwork login, we’ve sent a link to pick a new password. It works once and expires in 1 hour.</p><a href="/login">Back to sign in</a></div>`);
   return shell('Forgot password', `<div class="card"><h1>Forgot your password?</h1><p class="sub">Enter your sign-in email and we’ll send you a link to pick a new one.</p>
   <form method="post" action="/api/auth/forgot"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required autofocus><button type="submit">Send link</button></form>
   <a class="link" href="/login" style="text-align:center;text-decoration:none">Back to sign in</a></div>`);
@@ -153,7 +156,7 @@ export function forgotPage(sent) {
 // Where Stripe sends people after checkout. The company is created by Stripe's webhook a few seconds later.
 export function welcomePage() {
   return shell('You’re in', `<div class="card"><h1>You’re all set</h1><p class="sub">Thanks for starting your Groundwork trial. We’re setting up your company now and emailing you a link to pick your password. It usually arrives within a minute.</p>
-  <p class="sub" style="margin-bottom:0">Don’t see it? Check spam, or <a href="/forgot" style="color:var(--blue-hi)">send the link again</a>.</p></div>`);
+  <p class="sub" style="margin-bottom:0">Don’t see it? Check spam, or <a href="/forgot">send the link again</a>.</p></div>`);
 }
 
 export function unavailablePage() {

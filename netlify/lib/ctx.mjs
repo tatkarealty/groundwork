@@ -5,7 +5,7 @@ import { getStore } from '@netlify/blobs';
 import { currentUser, STORE } from './session.mjs';
 import { makeDb } from './db.mjs';
 import { makeStorage } from './storage.mjs';
-import { orgStatus, scopeStore, orgSecret, baseFor, orgOf } from './tenant.mjs';
+import { orgStatus, scopeStore, orgSecret, baseFor, orgOf, applyAddOns } from './tenant.mjs';
 
 export const supabaseEnv = () => ({ url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY') });
 
@@ -19,6 +19,7 @@ export async function signedIn(req, json) {
   if (me.mustChange) return { error: json({ error: 'Set a new password first.' }, 403) };
   const st = await orgStatus(raw, me);
   if (st.blocked) return { error: json({ error: st.blocked === 'suspended' ? 'This company’s account is paused.' : st.blocked === 'trial' ? 'Your free trial has ended. Add a card in Billing to keep going.' : 'This company no longer exists.' }, 403) };
+  applyAddOns(me, st.info);
   const org = orgOf(me);
   // Only logins from the same company exist as far as this request is concerned.
   const authUsers = Object.fromEntries(Object.entries(allUsers).filter(([, u]) => orgOf(u) === org));

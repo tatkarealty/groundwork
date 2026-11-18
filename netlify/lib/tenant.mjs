@@ -66,3 +66,9 @@ export async function orgStatus(store, user) {
 // Platform admins run the Platform page (company list, sign-up requests). They never get
 // another company's data: no route reads across companies.
 export const isPlatformAdmin = (u) => !!u && orgOf(u) === MAIN && u.role === 'owner';
+
+// Commercial is an add-on: Tatka Realty has it; other companies only when it's switched on
+// for them on the Platform page.
+export const commercialOn = (info) => !info || info.id === MAIN || info.commercial === true;
+// Marks a signed-in login as residential-only for this request (never saved).
+export const applyAddOns = (user, info) => { if (user && !commercialOn(info)) Object.defineProperty(user, 'resOnly', { value: true, enumerable: false, configurable: true }); return user; };

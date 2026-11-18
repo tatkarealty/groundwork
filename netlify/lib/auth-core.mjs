@@ -4,7 +4,7 @@ import { scrypt as _scrypt, randomBytes, randomInt, timingSafeEqual } from 'node
 import { promisify } from 'node:util';
 import { signSession, sessionCookie, clearCookie, currentUser, SECURITY_HEADERS } from './session.mjs';
 import { KEYS_BLOB, newKey, normOrigin, publicKey } from './apikeys.mjs';
-import { MAIN, orgOf, orgStatus, scopeStore, isPlatformAdmin } from './tenant.mjs';
+import { MAIN, orgOf, orgStatus, scopeStore, isPlatformAdmin, applyAddOns } from './tenant.mjs';
 import { submitRequest, handlePlatform } from './platform-core.mjs';
 import { HOOKS_BLOB, EVENTS, checkUrl, newHook, publicHook, deliver } from './hooks.mjs';
 import { makeSetupToken, useSetupToken, RESET_HOURS } from './setup-link.mjs';
@@ -41,7 +41,7 @@ export function tempPassword(len = 14) {
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 export const SIDES = ['res', 'com'];
 // Owners always see both sides. Logins made before sides existed default to both.
-export const sidesOf = (u) => (u.role === 'owner' || !Array.isArray(u.sides) ? [...SIDES] : u.sides.filter((x) => SIDES.includes(x)));
+export const sidesOf = (u) => (u.resOnly ? ['res'] : u.role === 'owner' || !Array.isArray(u.sides) ? [...SIDES] : u.sides.filter((x) => SIDES.includes(x)));
 const cleanSides = (v) => { const a = (Array.isArray(v) ? v : []).filter((x) => SIDES.includes(x)); return a.length ? [...new Set(a)] : null; };
 export const ROLES = ['owner', 'lead', 'agent'];
 export const TEAMS_BLOB = 'teams';
@@ -178,6 +178,7 @@ export async function handle(req, deps) {
   if (!me) return json({ error: 'Not signed in.' }, 401);
   const st = await orgStatus(store, me);
   if (st.blocked) return json({ error: st.blocked === 'trial' ? 'Your free trial has ended. Add a card in Billing to keep going.' : 'This company’s account isn’t active.' }, 403);
+  applyAddOns(me, st.info);
   const myOrg = orgOf(me);
   const sameOrg = (u) => orgOf(u) === myOrg;
   // Teams and API keys live in the company's own blob space.
@@ -267,7 +268,7 @@ export async function handle(req, deps) {
       const role = isOwner ? cleanRole(data.role) : 'agent';
       const team = isOwner ? (data.team && teams[data.team] ? data.team : null) : me.team;
       if (role === 'lead' && !team) return json({ error: 'Put a team lead on a team.' }, 400);
-      const sides = role === 'owner' ? [...SIDES] : sidesFor(data.sides);
+      const sides = me.resOnly ? ['res'] : role === 'owner' ? [...SIDES] : sidesFor(data.sides);
       if (!sides) return json({ error: isOwner ? 'Pick Residential, Commercial, or both.' : 'Pick a side you have access to.' }, 400);
       const pw = tempPassword();
       users[email] = { email, name: String(data.name || '').trim() || email, role, org: myOrg, team, sides, ...(await hashPassword(pw)), ver: 1, mustChange: true, created: new Date(now()).toISOString(), createdBy: me.email };
@@ -292,7 +293,7 @@ export async function handle(req, deps) {
         if (target.role === 'lead' && !target.team) return json({ error: 'Put a team lead on a team.' }, 400);
       }
       if (data.sides !== undefined) {
-        const sides = sidesFor(data.sides);
+        const sides = me.resOnly ? ['res'] : sidesFor(data.sides);
         if (!sides && target.role !== 'owner') return json({ error: isOwner ? 'Pick Residential, Commercial, or both.' : 'Pick a side you have access to.' }, 400);
         target.sides = target.role === 'owner' ? [...SIDES] : sides;
       }

@@ -1530,3 +1530,5 @@ table.grid th { padding-inline: 11px; }
 .bill-plans summary { cursor: pointer; }
 .bill-plans ul { margin: 8px 0 0; padding-left: 18px; }
 @media (max-width: 760px) { .bill-grid { grid-template-columns: 1fr; } }
+.plat-addon { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.plat-addon input { accent-color: var(--blue); margin: 0; }

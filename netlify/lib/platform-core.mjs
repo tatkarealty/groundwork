@@ -81,7 +81,7 @@ export async function handlePlatform(route, method, data, deps) {
   const ownerOf = (id) => Object.values(users).find((u) => orgOf(u) === id && u.role === 'owner');
   const view = (o) => {
     const ow = ownerOf(o.id);
-    return { id: o.id, name: o.name, status: o.status, plan: o.plan || null, created: o.created, users: Object.values(users).filter((u) => orgOf(u) === o.id).length, owner: ow ? { name: ow.name, email: ow.email, lastLogin: ow.lastLogin || null, pending: !!ow.mustChange && !ow.lastLogin } : null, requestId: o.requestId || null, billing: billingView(o, Object.values(users).filter((u) => orgOf(u) === o.id).length), pausedFor: o.pausedFor || null, trial: o.trial && !o.billing?.subscription ? { endsAt: o.trial.endsAt, over: Date.now() > Date.parse(o.trial.endsAt) } : null };
+    return { id: o.id, name: o.name, status: o.status, plan: o.plan || null, created: o.created, users: Object.values(users).filter((u) => orgOf(u) === o.id).length, owner: ow ? { name: ow.name, email: ow.email, lastLogin: ow.lastLogin || null, pending: !!ow.mustChange && !ow.lastLogin } : null, requestId: o.requestId || null, billing: billingView(o, Object.values(users).filter((u) => orgOf(u) === o.id).length), pausedFor: o.pausedFor || null, commercial: o.commercial === true, trial: o.trial && !o.billing?.subscription ? { endsAt: o.trial.endsAt, over: Date.now() > Date.parse(o.trial.endsAt) } : null };
   };
   const invite = async (o, ow, pw) => {
     if (!mail) return false;
@@ -129,6 +129,12 @@ export async function handlePlatform(route, method, data, deps) {
   if (route === 'platform/companies/plan') {
     if (data.plan !== null && !planById(data.plan)) return json({ error: 'Pick a plan.' }, 400);
     o.plan = data.plan; o.planAt = iso();
+    await store.setJSON(ORGS_BLOB, orgs);
+    return json({ company: view(o) });
+  }
+
+  if (route === 'platform/companies/commercial') {
+    o.commercial = data.on === true; o.commercialAt = iso();
     await store.setJSON(ORGS_BLOB, orgs);
     return json({ company: view(o) });
   }
