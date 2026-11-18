@@ -2,7 +2,7 @@
 import { SECURITY_HEADERS } from '../lib/session.mjs';
 import { signedIn } from '../lib/ctx.mjs';
 import { handleDocs } from '../lib/docs-core.mjs';
-import { makeMail } from '../lib/mail.mjs';
+import { makeMail, viaGroundwork } from '../lib/mail.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
 const readBody = async (req) => { try { return { data: (await req.json()) || {} }; } catch { return { data: {} }; } };
@@ -19,9 +19,7 @@ export default async (req) => {
   try {
     // Review-link emails come from the company's name at Groundwork's sending address.
     const company = c.orgInfo?.name || 'Groundwork';
-    const from = Netlify.env.get('ESIGN_FROM') || '';
-    const addr = (from.match(/<([^>]+)>/) || [, from])[1];
-    const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: addr ? `${company.replace(/[<>"]/g, '')} <${addr}>` : from });
+    const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: viaGroundwork(company, Netlify.env.get('ESIGN_FROM') || '') });
     return await handleDocs(req, { me, db, storage, json, readBody, authUsers, mail, secret: c.secret, base: c.base, company });
   } catch (e) {
     console.error(e);

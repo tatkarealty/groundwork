@@ -3,7 +3,7 @@ import { handle } from '../lib/auth-core.mjs';
 import { STORE } from '../lib/session.mjs';
 import { makeDb } from '../lib/db.mjs';
 import { makeStorage } from '../lib/storage.mjs';
-import { makeMail } from '../lib/mail.mjs';
+import { makeMail, groundworkFrom } from '../lib/mail.mjs';
 import { makeStripe, syncSeats } from '../lib/billing.mjs';
 
 export default async (req) => {
@@ -16,7 +16,7 @@ export default async (req) => {
     onSeats: (org) => syncSeats({ store, stripe, org }),
     secret: Netlify.env.get('GW_SESSION_SECRET'),
     ownerSeed: Netlify.env.get('GW_OWNER'),
-    mail: makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') }),
+    mail: makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: groundworkFrom(Netlify.env.get('ESIGN_FROM')) }),
     dbFor: (org) => makeDb({ ...sb, org }),
     storageFor: (org) => makeStorage({ ...sb, org }),
   });

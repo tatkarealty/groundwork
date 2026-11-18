@@ -16,6 +16,14 @@ export function makeMail({ key, from, fetchImpl = fetch }) {
   };
 }
 
+// Sender names. Groundwork's sending address comes from ESIGN_FROM ("Name <address>" or a bare address).
+export const fromAddress = (from) => ((String(from || '').match(/<([^>]+)>/) || [, String(from || '').trim()])[1] || '').trim();
+const senderName = (n) => String(n || '').replace(/[\r\n]+/g, ' ').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
+// Emails sent for a company (signing, reviews, bookings): "Desert Sky Homes via Groundwork <…>".
+export const viaGroundwork = (name, from) => { const a = fromAddress(from); const n = senderName(name); return a ? `${n && n !== 'Groundwork' ? n + ' via Groundwork' : 'Groundwork'} <${a}>` : from; };
+// Account emails (welcome, password, trial, billing): "Groundwork <…>".
+export const groundworkFrom = (from) => { const a = fromAddress(from); return a ? `Groundwork <${a}>` : from; };
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export function emailHtml({ heading, lines, button, url, footer }) {

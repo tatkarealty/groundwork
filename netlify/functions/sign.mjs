@@ -1,7 +1,8 @@
 // Public signing pages. No login: the link itself identifies one signer.
 import { makeDb } from '../lib/db.mjs';
 import { makeStorage } from '../lib/storage.mjs';
-import { makeMail } from '../lib/mail.mjs';
+import { makeMail, viaGroundwork } from '../lib/mail.mjs';
+import { sameOrigin } from '../lib/auth-core.mjs';
 import { handleSign } from '../lib/esign-core.mjs';
 import { SIGN_HEADERS } from '../lib/session.mjs';
 import { orgFromPath, orgSecret, baseFor, scopeStore, orgStatus } from '../lib/tenant.mjs';
@@ -27,17 +28,17 @@ export default async (req) => {
     return new Response(page, { status: 200, headers: { ...SIGN_HEADERS, 'Content-Type': 'text/html; charset=utf-8' } });
   }
   if (req.method !== 'GET') {
-    const o = req.headers.get('origin');
-    if (o && new URL(o).host !== url.host) return json({ error: 'Cross-site request blocked.' }, 403);
+    if (!sameOrigin(req)) return json({ error: 'Cross-site request blocked.' }, 403);
   }
   const secret = orgSecret(Netlify.env.get('GW_SESSION_SECRET'), org);
   const env = { url: Netlify.env.get('SUPABASE_URL'), key: Netlify.env.get('SUPABASE_SECRET_KEY'), org };
   const db = makeDb(env), storage = makeStorage(env);
   if (!db || !storage || !secret) return json({ error: 'Signing is temporarily unavailable.' }, 503);
-  const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
   try {
     const raw = getStore({ name: STORE, consistency: 'strong' });
-    const hooks = hooksFor(scopeStore(raw, org), db, (await orgStatus(raw, { org })).info?.name || null);
+    const company = (await orgStatus(raw, { org })).info?.name || null;
+    const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: viaGroundwork(company, Netlify.env.get('ESIGN_FROM')) });
+    const hooks = hooksFor(scopeStore(raw, org), db, company);
     return await handleSign(req, { db, storage, mail, json, readBody, secret, origin: baseFor(url.origin, org), hooks }, parts[2], parts[3] || 'info');
   } catch (e) {
     if (e.status && e.status < 500) return json({ error: e.message }, e.status);

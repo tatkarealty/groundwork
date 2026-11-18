@@ -2,7 +2,8 @@
 import { SECURITY_HEADERS } from '../lib/session.mjs';
 import { signedIn } from '../lib/ctx.mjs';
 import { hooksFor } from '../lib/hooks.mjs';
-import { makeMail } from '../lib/mail.mjs';
+import { makeMail, viaGroundwork } from '../lib/mail.mjs';
+import { sameOrigin } from '../lib/auth-core.mjs';
 import { handleEsign } from '../lib/esign-core.mjs';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json' } });
@@ -13,11 +14,10 @@ export default async (req) => {
   if (c.error) return c.error;
   const { me, authUsers, db, storage, secret, base: origin } = c;
   if (req.method !== 'GET') {
-    const o = req.headers.get('origin');
-    if (o && new URL(o).host !== new URL(req.url).host) return json({ error: 'Cross-site request blocked.' }, 403);
+    if (!sameOrigin(req)) return json({ error: 'Cross-site request blocked.' }, 403);
   }
   if (!db) return json({ error: 'The database is not connected yet.' }, 503);
-  const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: Netlify.env.get('ESIGN_FROM') });
+  const mail = makeMail({ key: Netlify.env.get('RESEND_API_KEY'), from: viaGroundwork(c.orgInfo?.name, Netlify.env.get('ESIGN_FROM')) });
   try {
     return await handleEsign(req, { me, db, storage, mail, json, readBody, secret, origin, authUsers, hooks: hooksFor(c.store, db, c.orgInfo?.name || null) });
   } catch (e) {

@@ -10,6 +10,7 @@ import { handleLeadPage, handleBooking } from '../lib/capture-core.mjs';
 import { handleReviewLink } from '../lib/review-core.mjs';
 import { messagePageHtml } from '../../src/capture.js';
 import { hooksFor } from '../lib/hooks.mjs';
+import { fromAddress, viaGroundwork } from '../lib/mail.mjs';
 
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
@@ -62,9 +63,8 @@ export default async (req) => {
 // Emails from these pages come from the company's name, at Groundwork's sending address.
 function withFrom(mc, company) {
   if (!mc.mail) return null;
-  const addr = (mc.fallbackFrom.match(/<([^>]+)>/) || [, mc.fallbackFrom])[1];
-  if (!addr) return mc.mail;
-  return { send: (m) => mc.mail.send({ ...m, from: `${String(company).replace(/[<>"]/g, '')} <${addr}>` }) };
+  if (!fromAddress(mc.fallbackFrom)) return mc.mail;
+  return { send: (m) => mc.mail.send({ ...m, from: viaGroundwork(company, mc.fallbackFrom) }) };
 }
 
 export const config = { path: ['/p/*', '/b/*', '/r/*', '/o/*/p/*', '/o/*/b/*', '/o/*/r/*'] };
