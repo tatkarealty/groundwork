@@ -13,7 +13,7 @@ ${ICONS}
 <meta name="description" content="Groundwork CRM — residential and commercial real estate">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Figtree:wght@400;500;600;700&display=swap">
-<script>try{var t=localStorage.getItem('gw:theme');if(t==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+<script>try{localStorage.removeItem('gw:theme')}catch(e){}</script>
 <style>${css}</style>
 <div id="root" style="height:100%"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
