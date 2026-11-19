@@ -7,6 +7,7 @@ import { peekSetupToken } from '../lib/setup-link.mjs';
 import { termsPage, privacyPage } from '../lib/legal.mjs';
 import { welcomeFlowPage } from '../lib/welcome-page.mjs';
 import { homePage, SITE } from '../lib/home.mjs';
+import { LANDING, LINKS } from '../lib/landing.mjs';
 
 const page = (html, status, extra = {}) => new Response(html, { status, headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', ...extra } });
 const text = (body, type) => new Response(body, { status: 200, headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' } });
@@ -24,7 +25,7 @@ Disallow: /welcome
 Sitemap: ${SITE}/sitemap.xml
 `;
 // Public marketing pages. Add new landing pages here so Google finds them.
-const PUBLIC_PAGES = [['/', '1.0', 'weekly'], ['/terms', '0.3', 'yearly'], ['/privacy', '0.3', 'yearly']];
+const PUBLIC_PAGES = [['/', '1.0', 'weekly'], ...LINKS.map(([p]) => [p, '0.8', 'monthly']), ['/terms', '0.3', 'yearly'], ['/privacy', '0.3', 'yearly']];
 const SITEMAP_DATE = '2026-11-18';
 const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -41,6 +42,9 @@ export default async (req, context) => {
   const url = new URL(req.url);
   if (url.pathname === '/robots.txt') return text(ROBOTS, 'text/plain; charset=utf-8');
   if (url.pathname === '/sitemap.xml') return text(SITEMAP, 'application/xml; charset=utf-8');
+  // Public landing pages for search, the same for everyone.
+  const landing = LANDING[url.pathname.replace(/\/+$/, '')];
+  if (landing) return page(landing(), 200, { 'Cache-Control': 'public, max-age=0, must-revalidate' });
   // App links inside another company's emails look like /o/<company>/#tx-…; the browser
   // keeps the #part through this redirect.
   if (/^\/o\/[^/]+\/?$/.test(url.pathname)) return to('/');

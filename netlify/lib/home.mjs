@@ -1,6 +1,7 @@
 // The public home page at groundhq.app for signed-out visitors: what Groundwork is, how it
 // works, what it costs, and a form to request a demo or an account (requests land on Platform).
 import ICONS from './icons.gen.mjs';
+import { LINKS } from './landing.mjs';
 import { PLANS, COMMERCIAL, FOUNDER, priceOf, extraOf } from '../../src/plans.js';
 // While the founding-member presale is on, every price shown is the founding price.
 const F = FOUNDER.active;
@@ -425,7 +426,7 @@ h2.sec{font-size:clamp(34px,4.6vw,60px);margin:0}
 
 /* footer */
 footer{background:var(--black);color:#9aa4ae;padding:56px 0 34px;font-size:14.5px}
-footer .cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}
+footer .cols{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:32px}
 footer h4{color:#fff;margin:0 0 10px;font-size:14px}
 footer .cols a{color:#c9d1d9;text-decoration:none;display:block;padding:3px 0}
 footer .cols a.brand{display:flex;color:#fff}
@@ -699,6 +700,7 @@ footer .legal{border-top:1px solid #23282e;margin-top:36px;padding-top:18px;font
   <div class="cols">
     <div><a class="brand" href="/">${LOGO(22)}Groundwork</a><p style="margin:12px 0 0;max-width:28em">CRM, transactions and e-signing for real estate agents, teams and brokerages.</p></div>
     <div><h4>Product</h4><a href="#how">How it works</a><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
+    <div><h4>Compare</h4>${LINKS.map(([p, t]) => `<a href="${p}">${t}</a>`).join('')}</div>
     <div><h4>Get started</h4><a href="#start">Start free trial</a><a href="#request">Book a demo</a><a href="/login">Sign in</a></div>
   </div>
   <div class="legal">© ${new Date().getFullYear()} Groundwork · <a href="/terms" style="display:inline;color:inherit">Terms</a> · <a href="/privacy" style="display:inline;color:inherit">Privacy</a></div>
