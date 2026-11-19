@@ -2,7 +2,8 @@
 //  - /api/comm/*      (signed-in): status, connect a mailbox, send email (now or later), blasts, send text
 //  - /api/twilio/*    (Twilio only, signature checked): incoming texts, delivery status
 import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
-import { PROVIDERS, providerReady, getMailbox, putMailbox, publicMailbox, mailboxKey, authUrl, readState, finishOAuth, deliver, runOutbox, ATTACH_EACH, ATTACH_TOTAL, rid } from './mail-core.mjs';
+import { PROVIDERS, providerReady, getMailbox, putMailbox, publicMailbox, mailboxKey, authUrl, readState, finishOAuth, deliver, runOutbox, ATTACH_EACH, ATTACH_TOTAL, rid, compose, sendAs } from './mail-core.mjs';
+import { ESCROW, ESCROW_MAX_BYTES } from '../../src/txdata.js';
 import { safeName } from './storage.mjs';
 import { makeAccess } from './access.mjs';
 import { reducer, act } from '../../src/store.js';
@@ -156,6 +157,53 @@ export async function handleComm(req, ctx) {
   const rows = await db.all();
   const access = makeAccess(me, rows, authUsers);
   const settings = rows.find((r) => r.kind === 'settings' && r.id === 'mail')?.data || {};
+
+  // Open escrow: email title/escrow and the lender from the agent's own mailbox, with the
+  // transaction's documents attached. Recipients must be on the file (parties or the client).
+  if (route === 'escrow') {
+    if (!mb && !mail) return json({ error: 'Connect your mailbox in Email & phone settings first.' }, 400);
+    const tx = rows.find((r) => r.kind === 'transactions' && r.id === data.txId)?.data;
+    if (!tx || !access.allowedTx(tx.id)) return json({ error: 'Transaction not found.' }, 404);
+    if (!ESCROW[tx.type]) return json({ error: 'Escrow isn’t opened for this kind of transaction.' }, 400);
+    const client = tx.contactId ? rows.find((r) => r.kind === 'contacts' && r.id === tx.contactId)?.data : null;
+    const onFile = new Set([...(tx.parties || []).map((p) => p.email), ...((client?.emails || []).map((e) => e.v)), me.email].map((e) => String(e || '').trim().toLowerCase()).filter(Boolean));
+    const list = (v) => [...new Set((Array.isArray(v) ? v : []).map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+    const to = list(data.to), cc = list(data.cc).filter((e) => !to.includes(e));
+    if (!to.length) return json({ error: 'Pick who it goes to.' }, 400);
+    if (to.length + cc.length > 12) return json({ error: 'That’s too many recipients.' }, 400);
+    const stray = [...to, ...cc].find((e) => !onFile.has(e));
+    if (stray) return json({ error: `${stray} isn’t on this transaction. Add them under Parties first.` }, 400);
+    const subject = str(data.subject, 200), body = str(data.body, 20000);
+    if (!subject) return json({ error: 'Add a subject.' }, 400);
+    if (!body) return json({ error: 'Write a message.' }, 400);
+    const ids = [...new Set((Array.isArray(data.docIds) ? data.docIds : []).map(String))].slice(0, 20);
+    const files = [];
+    for (const id of ids) {
+      const doc = rows.find((r) => r.kind === 'docs' && r.id === id)?.data;
+      const v = doc?.txId === tx.id ? doc.versions?.at(-1) : null;
+      if (!v) return json({ error: 'One of those documents isn’t on this transaction anymore. Reopen the email and try again.' }, 400);
+      files.push({ name: v.fileName, type: v.type, size: v.size || 0, path: v.path, doc: doc.name });
+    }
+    if (!files.length) return json({ error: 'Attach at least one document.' }, 400);
+    if (files.reduce((n, f) => n + f.size, 0) > ESCROW_MAX_BYTES) return json({ error: 'Those files add up to more than 15 MB, which many title companies’ email won’t accept. Leave one out and send it separately.' }, 400);
+    if (!storage) return json({ error: 'File storage isn’t connected.' }, 503);
+    const attachments = [];
+    for (const f of files) attachments.push({ name: f.name, type: f.type, bytes: await storage.get(f.path) });
+    const before = fromRecords(rows);
+    const meUser = before.users.find((u) => String(u.email).toLowerCase() === me.email.toLowerCase()) || {};
+    const trackId = rid('m', 8);
+    const { text, html } = compose({ body, signature: meUser.signature || '', track: false, clicks: false, origin, secret, trackId, footerAddress: '' });
+    const sent = await sendAs({ ...ctx, mailDomains }, { email: me.email, name: me.name }, { to, cc, subject, text, html, bcc: data.copyMe ? me.email : undefined, attachments, gwId: trackId });
+    const at = iso(Date.now());
+    const escrow = { at, by: { email: me.email, name: me.name }, to, cc, docs: files.map((f) => f.doc), via: sent.via };
+    let s = { ...before, me: access.myId || before.users[0]?.id, sample: false };
+    s = reducer(s, { type: 'tx/save', tx: { ...tx, escrow, escrowLog: [...(tx.escrowLog || []), escrow].slice(-10) }, log: `${tx.escrow ? 'Re-sent' : 'Sent'} open-escrow email to ${[...to, ...cc].join(', ')} with ${files.map((f) => f.doc).join(', ')}`, by: me.name || me.email });
+    const activity = client ? act(client.id, 'email', body, { dir: 'out', subject, by: access.myId || null, to: [...to, ...cc].join(', '), sent: true, via: sent.via, attachments: files.map((f) => ({ name: f.name, size: f.size })), txId: tx.id }) : null;
+    if (activity) s = reducer(s, { type: 'activity/add', activity });
+    const d = diff(before, s);
+    if (d.upserts.length) await db.upsert(d.upserts, me.email);
+    return json({ tx: s.transactions.find((t) => t.id === tx.id), activity });
+  }
 
   if (route === 'mail-settings') {
     if (me.role !== 'owner') return json({ error: 'Only the broker can change this.' }, 403);

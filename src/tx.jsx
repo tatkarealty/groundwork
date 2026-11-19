@@ -3,6 +3,7 @@ import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateInput, num, phoneFmt, fromInputs } from './lib.js';
 import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
 import { SendReviewModal, OutsideReviews } from './outside-review.jsx';
+import { EscrowCard } from './escrow.jsx';
 import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft, RETENTION_YEARS } from './txdata.js';
 
 const { useState, useRef } = React;
@@ -354,6 +355,7 @@ export function TxPage({ tx }) {
           <div className="retention dim"><Icon name="lock" size={13} />A wrong file can be deleted while it's still waiting on review, and a whole transaction opened by mistake can be deleted from the top of the page. Real transaction records must be kept {RETENTION_YEARS} years after the transaction ends (Arizona).</div>
         </div>
         <div className="col">
+          <EscrowCard tx={tx} docs={docs} save={save} />
           <OutsideReviews tx={tx} docs={docs} />
           <Signatures tx={tx} />
           <TxDetails tx={tx} save={save} />

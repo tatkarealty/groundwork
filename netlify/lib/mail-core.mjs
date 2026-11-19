@@ -17,6 +17,9 @@ const nowIso = () => new Date().toISOString();
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 export const ATTACH_EACH = 3 * 1024 * 1024; // Outlook's simple send takes files up to 3 MB each
 export const ATTACH_TOTAL = 10 * 1024 * 1024;
+const GRAPH_SIMPLE = 3 * 1024 * 1024; // Outlook's one-call send is limited to about 4 MB per request
+const GRAPH_CHUNK = 320 * 1024 * 10; // upload-session chunks must be multiples of 320 KB
+const GMAIL_SIMPLE = 4 * 1024 * 1024;
 export const BATCH = 40; // emails sent per scheduled run
 
 /* =================== providers =================== */
@@ -159,9 +162,9 @@ export function compose({ body, signature, track, clicks = true, origin, secret,
 // RFC 2822 message for Gmail.
 const hdr = (s) => (/[^\x20-\x7e]/.test(s) ? `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=` : s);
 const wrap76 = (b64) => b64.replace(/.{1,76}/g, '$&\r\n');
-export function mime({ from, to, bcc, subject, text, html, attachments = [], headers = {} }) {
+export function mime({ from, to, cc, bcc, subject, text, html, attachments = [], headers = {} }) {
   const b1 = 'gw' + randomBytes(8).toString('hex'), b2 = 'gwa' + randomBytes(8).toString('hex');
-  const out = [`From: ${from}`, `To: ${to}`, ...(bcc ? [`Bcc: ${bcc}`] : []), `Subject: ${hdr(subject)}`, 'MIME-Version: 1.0', ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), `Content-Type: multipart/mixed; boundary="${b1}"`, '',
+  const out = [`From: ${from}`, `To: ${[].concat(to).join(', ')}`, ...(cc?.length ? [`Cc: ${cc.join(', ')}`] : []), ...(bcc ? [`Bcc: ${bcc}`] : []), `Subject: ${hdr(subject)}`, 'MIME-Version: 1.0', ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), `Content-Type: multipart/mixed; boundary="${b1}"`, '',
     `--${b1}`, `Content-Type: multipart/alternative; boundary="${b2}"`, '',
     `--${b2}`, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(Buffer.from(text).toString('base64')),
     `--${b2}`, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(Buffer.from(html).toString('base64')),
@@ -173,24 +176,60 @@ export function mime({ from, to, bcc, subject, text, html, attachments = [], hea
 
 /* =================== sending =================== */
 // Sends one email as `me`. Returns { via, msgId? }.
-export async function sendAs(ctx, me, { to, subject, text, html, bcc, attachments = [], gwId }) {
+// `to` is one address or a list; `cc` is an optional list.
+export async function sendAs(ctx, me, { to, cc = [], subject, text, html, bcc, attachments = [], gwId }) {
   const { env, kv, secret, mail, mailDomains = [], fallbackFrom = '', fetchImpl = fetch } = ctx;
   const mb = kv ? await getMailbox(kv, secret, me.email) : null;
+  const toList = [].concat(to).filter(Boolean);
+  const total = attachments.reduce((n, a) => n + (a.bytes?.length || 0), 0);
   if (mb && !mb.error) {
     const token = await accessToken({ env, kv, secret, mb, fetchImpl });
     if (mb.provider === 'microsoft') {
+      const rcpt = (list) => list.map((address) => ({ emailAddress: { address } }));
+      const fileAtt = (a) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type || 'application/octet-stream', contentBytes: Buffer.from(a.bytes).toString('base64') });
       const message = {
-        subject, body: { contentType: 'HTML', content: html }, toRecipients: [{ emailAddress: { address: to } }],
-        ...(bcc ? { bccRecipients: [{ emailAddress: { address: bcc } }] } : {}),
-        ...(attachments.length ? { attachments: attachments.map((a) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.type || 'application/octet-stream', contentBytes: Buffer.from(a.bytes).toString('base64') })) } : {}),
+        subject, body: { contentType: 'HTML', content: html }, toRecipients: rcpt(toList),
+        ...(cc.length ? { ccRecipients: rcpt(cc) } : {}),
+        ...(bcc ? { bccRecipients: rcpt([bcc]) } : {}),
         internetMessageHeaders: [{ name: 'X-Groundwork-Id', value: gwId }],
       };
-      const r = await fetchImpl('https://graph.microsoft.com/v1.0/me/sendMail', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, saveToSentItems: true }) });
-      if (!r.ok) { const t = await r.text(); console.error('graph send failed', r.status, t.slice(0, 300)); throw Object.assign(new Error(r.status === 403 ? 'Outlook refused to send. Reconnect your mailbox.' : 'Outlook didn’t send it. Try again in a minute.'), { status: 502 }); }
+      const fail = async (r) => { const t = await r.text().catch(() => ''); console.error('graph send failed', r.status, t.slice(0, 300)); throw Object.assign(new Error(r.status === 403 ? 'Outlook refused to send. Reconnect your mailbox.' : 'Outlook didn’t send it. Try again in a minute.'), { status: 502 }); };
+      if (total <= GRAPH_SIMPLE) {
+        const r = await fetchImpl('https://graph.microsoft.com/v1.0/me/sendMail', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { ...message, ...(attachments.length ? { attachments: attachments.map(fileAtt) } : {}) }, saveToSentItems: true }) });
+        if (!r.ok) await fail(r);
+        return { via: 'outlook' };
+      }
+      // Bigger files: save a draft, add each file (large ones through an upload session), then send it.
+      const G = 'https://graph.microsoft.com/v1.0/me/messages';
+      const H = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+      const dr = await fetchImpl(G, { method: 'POST', headers: H, body: JSON.stringify(message) });
+      if (!dr.ok) await fail(dr);
+      const draft = await dr.json();
+      for (const a of attachments) {
+        const bytes = Buffer.from(a.bytes);
+        if (bytes.length < GRAPH_SIMPLE) {
+          const r = await fetchImpl(`${G}/${draft.id}/attachments`, { method: 'POST', headers: H, body: JSON.stringify(fileAtt(a)) });
+          if (!r.ok) await fail(r);
+          continue;
+        }
+        const sr = await fetchImpl(`${G}/${draft.id}/attachments/createUploadSession`, { method: 'POST', headers: H, body: JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: a.name, size: bytes.length, contentType: a.type || 'application/octet-stream' } }) });
+        if (!sr.ok) await fail(sr);
+        const { uploadUrl } = await sr.json();
+        for (let start = 0; start < bytes.length; start += GRAPH_CHUNK) {
+          const part = bytes.subarray(start, Math.min(start + GRAPH_CHUNK, bytes.length));
+          const r = await fetchImpl(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'Content-Range': `bytes ${start}-${start + part.length - 1}/${bytes.length}` }, body: part });
+          if (!r.ok) await fail(r);
+        }
+      }
+      const r = await fetchImpl(`${G}/${draft.id}/send`, { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) await fail(r);
       return { via: 'outlook' };
     }
-    const raw = mime({ from: me.name ? `${hdr(me.name)} <${mb.address}>` : mb.address, to, bcc, subject, text, html, attachments, headers: { 'X-Groundwork-Id': gwId } });
-    const r = await fetchImpl('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
+    const raw = mime({ from: me.name ? `${hdr(me.name)} <${mb.address}>` : mb.address, to: toList, cc, bcc, subject, text, html, attachments, headers: { 'X-Groundwork-Id': gwId } });
+    // Gmail's JSON send takes small messages; bigger ones go to its upload endpoint as raw email.
+    const r = raw.length > GMAIL_SIMPLE
+      ? await fetchImpl('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'message/rfc822' }, body: raw })
+      : await fetchImpl('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }) });
     if (!r.ok) { const t = await r.text(); console.error('gmail send failed', r.status, t.slice(0, 300)); throw Object.assign(new Error('Gmail didn’t send it. Try again, or reconnect your mailbox.'), { status: 502 }); }
     const d = await r.json().catch(() => ({}));
     return { via: 'gmail', msgId: d.id };
@@ -198,7 +237,7 @@ export async function sendAs(ctx, me, { to, subject, text, html, bcc, attachment
   if (!mail) throw Object.assign(new Error('Email isn’t set up. Connect your mailbox in Email settings.'), { status: 400 });
   const own = mailDomains.includes((low(me.email).split('@')[1] || ''));
   const from = own ? `${me.name || me.email} <${me.email}>` : fallbackFrom.replace(/^[^<]*</, `${me.name || 'Groundwork'} via Groundwork <`);
-  const ok = await mail.send({ from, to, subject, html, text, replyTo: me.email, bcc, attachments: attachments.map((a) => ({ filename: a.name, content: Buffer.from(a.bytes).toString('base64') })), headers: { 'X-Groundwork-Id': gwId } });
+  const ok = await mail.send({ from, to: toList, cc, subject, html, text, replyTo: me.email, bcc, attachments: attachments.map((a) => ({ filename: a.name, content: Buffer.from(a.bytes).toString('base64') })), headers: { 'X-Groundwork-Id': gwId } });
   if (!ok) throw Object.assign(new Error('The email didn’t send. Try again in a minute.'), { status: 502 });
   return { via: 'resend' };
 }

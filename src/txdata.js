@@ -120,3 +120,53 @@ export function businessDaysBetween(from, to) {
 export const REVIEW_DAYS = 10;
 export const reviewDaysLeft = (submittedAt, now = Date.now()) => REVIEW_DAYS - businessDaysBetween(submittedAt, now);
 export const RETENTION_YEARS = 5;
+
+// Opening escrow: which checklist documents must be uploaded first, which are attached by
+// default, and who it goes to. Uploaded is enough; escrow usually opens before broker review.
+export const ESCROW = {
+  buyer: { need: ['contract'], attach: ['contract', 'counters'], client: 'Buyer', ask: 'send the earnest money wiring instructions to the buyer' },
+  listing: { need: ['contract'], attach: ['contract', 'counters'], client: 'Seller', ask: 'send the seller their opening package' },
+  comsale: { need: ['psa'], attach: ['psa', 'amend'], client: 'Client', ask: 'send the earnest money instructions to the buyer' },
+};
+export const ESCROW_MAX_BYTES = 15 * 1024 * 1024; // keeps the email under most mail servers' 20–25 MB limit
+export const TITLE_ROLES = ['Escrow officer', 'Title company'];
+export const LENDER_ROLES = ['Lender'];
+
+const first = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const usd = (n) => (n ? '$' + Number(n).toLocaleString('en-US') : '');
+const longDate = (d) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '');
+const partyLine = (p) => [p.name, p.company, p.phone, p.email].filter(Boolean).join(', ');
+
+// The prefilled "open escrow" email. Everything is editable before it's sent.
+export function escrowDraft({ tx, client, docNames = [], me = {} }) {
+  const cfg = ESCROW[tx.type] || ESCROW.buyer;
+  const parties = tx.parties || [];
+  const title = parties.find((p) => TITLE_ROLES.includes(p.role) && p.email);
+  const lenders = parties.filter((p) => LENDER_ROLES.includes(p.role) && p.email);
+  const other = parties.find((p) => ["Other side's agent", 'Listing agent', "Buyer's agent"].includes(p.role));
+  const d = tx.details || {}, dates = tx.dates || {};
+  const greet = [title, ...lenders].map((p) => first(p?.name)).filter(Boolean);
+  const facts = [
+    ['Property', tx.name],
+    [cfg.client, client ? [client.name, client.email, client.phone].filter(Boolean).join(', ') : ''],
+    ['Purchase price', usd(d.price)],
+    ['Earnest money', usd(d.earnest)],
+    ['Contract acceptance', longDate(dates.acceptance)],
+    ['Close of escrow', longDate(dates.coe)],
+    ['Financing', d.financing || ''],
+    ...(lenders.length ? lenders.map((p) => ['Lender', partyLine(p)]) : d.financing === 'Cash' ? [['Lender', 'None, cash purchase']] : []),
+    ...(other ? [[other.role === "Other side's agent" ? 'Other agent' : other.role, partyLine(other)]] : []),
+  ].filter(([, v]) => v);
+  const docs = docNames.length ? docNames.join(', ').replace(/, ([^,]*)$/, ' and $1') : 'the contract';
+  const subject = `Open escrow: ${tx.name}${client?.name ? ' | ' + client.name : ''}`;
+  const body = `Hi ${greet.length ? greet.join(' and ') : 'there'},
+
+Please open escrow for ${tx.name}. Attached: ${docs}.
+
+${facts.map(([k, v]) => `${k}: ${v}`).join('\n')}
+
+When it's open, please reply with the escrow number and ${cfg.ask}.${lenders.length ? ' Lender, please confirm you have everything you need.' : ''}
+
+Thank you,${me.signature ? '' : '\n' + (me.name || '')}`.trim();
+  return { subject, body, title, lenders };
+}

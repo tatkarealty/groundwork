@@ -1541,3 +1541,25 @@ table.grid th { padding-inline: 11px; }
 .call-row .btn { white-space: nowrap; }
 .vm-audio { display: block; width: 100%; max-width: 360px; height: 36px; margin-top: 8px; }
 .billing .bill-banner.founder { background: #eef7fc; border-color: #bfe3f4; color: #0b4e70; }
+
+/* Open escrow card + email */
+.esc-card .esc-rows { display: grid; }
+.esc-row { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); align-items: start; }
+.esc-row:first-child { border-top: 0; }
+.esc-ic { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-2, #c3c9d0); display: grid; place-items: center; margin-top: 1px; color: #fff; }
+.esc-row.ok .esc-ic { background: var(--good); border-color: var(--good); }
+.esc-row.soft:not(.ok) .esc-ic { border-style: dashed; }
+.esc-label { font-weight: 600; font-size: 13.5px; }
+.esc-add { font-size: 13px; }
+.esc-sent { padding: 10px 16px; font-size: 13px; background: var(--blue-wash); border-bottom: 1px solid var(--line); color: var(--ink-2, inherit); }
+.esc-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.esc-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.esc-quick .confirm-btns { grid-column: 1 / -1; justify-content: flex-end; }
+.esc-modal { gap: 14px; grid-template-columns: minmax(0, 1fr) !important; }
+.esc-who > div { min-width: 0; }
+.esc-from { font-size: 13px; overflow-wrap: anywhere; }
+.esc-who { display: grid; gap: 10px; }
+.esc-h { font-weight: 600; font-size: 13px; margin: 0 0 6px; }
+.esc-pick { display: flex; gap: 10px; align-items: center; padding: 6px 2px; font-weight: 400; cursor: pointer; font-size: 13.5px; min-width: 0; }
+.esc-body { font: inherit; font-size: 14px; line-height: 1.5; min-height: 260px; }
+@media (max-width: 640px) { .esc-quick { grid-template-columns: 1fr; } }
