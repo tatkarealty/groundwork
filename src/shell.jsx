@@ -10,7 +10,7 @@ import { Inbox } from './inbox.jsx';
 import { Tasks, Calendar } from './tasks.jsx';
 import { Deals } from './deals.jsx';
 import { Transactions, TxModal } from './tx.jsx';
-import { TxScreen } from './tx2.jsx';
+import { TxPage } from './tx2.jsx';
 import { SendForSignature } from './sendflow.jsx';
 import { Signatures as SignaturesPage, sigCount } from './signatures.jsx';
 import { Reporting } from './reports.jsx';
@@ -61,7 +61,7 @@ export function App() {
   else if (base === 'deals') screen = canRes ? <Deals /> : <NoAccess />;
   else if (base === 'transactions') screen = <Transactions tab={arg} />;
   else if (base === 'signatures') screen = <SignaturesPage tab={arg} />;
-  else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxScreen key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
+  else if (base === 'tx') { const t = (s.transactions || []).find((x) => x.id === arg); screen = t ? <TxPage key={t.id} tx={t} /> : <div className="panel empty">This transaction isn't available.</div>; }
   else if (base === 'reporting') screen = <Reporting />;
   else if (base === 'email') screen = <EmailSettings arg={arg} />;
   else if (base === 'platform') screen = <Platform />;

@@ -1,6 +1,6 @@
-// Transaction file, new layout (preview): a compact header, tabs, a checklist grouped by what
-// needs doing, an "Unsorted" tray for dropped files, a side preview, and a key-date timeline.
-// It reuses the same data and actions as the classic layout in tx.jsx.
+// Transaction file: a compact header, tabs, a checklist grouped by what needs doing, an
+// "Unsorted" tray for dropped files, a side preview, and a key-date timeline.
+// Shared pieces (uploads, review, details, parties, history) live in tx.jsx.
 import { useApp, contactOf, userName, canReview } from './ctx.js';
 import { Icon, ConfirmButtons, ConfirmSelect } from './ui.jsx';
 import { fullName, shortDate, stamp, iso, dayDiff } from './lib.js';
@@ -8,17 +8,9 @@ import { Signatures, loadPdfJs, PageCanvas } from './esign.jsx';
 import { SendReviewModal, OutsideReviews } from './outside-review.jsx';
 import { EscrowCard } from './escrow.jsx';
 import { TX_TYPES, DATE_LABELS, RETENTION_YEARS } from './txdata.js';
-import { TxPage, txDocs, txProgress, relDays, kb, fileType, useUpload, useDocRow, FilePick, OtherUpload, DeleteTxModal, TxDetails, Parties, TxHistory, saveTxDate } from './tx.jsx';
+import { txDocs, txProgress, relDays, kb, fileType, useUpload, useDocRow, FilePick, OtherUpload, DeleteTxModal, TxDetails, Parties, TxHistory, saveTxDate } from './tx.jsx';
 
 const { useState, useRef, useEffect } = React;
-const LAYOUT_KEY = 'gw.txLayout';
-export const getLayout = () => { try { return localStorage.getItem(LAYOUT_KEY) || 'classic'; } catch { return 'classic'; } };
-export const setLayout = (v) => { try { localStorage.setItem(LAYOUT_KEY, v); } catch { /* private mode */ } window.dispatchEvent(new Event('gw-layout')); };
-export function useLayout() {
-  const [v, setV] = useState(getLayout);
-  useEffect(() => { const f = () => setV(getLayout()); window.addEventListener('gw-layout', f); return () => window.removeEventListener('gw-layout', f); }, []);
-  return v;
-}
 const TAB_KEY = 'gw.txTab';
 const MILESTONES = ['acceptance', 'listed'];
 
@@ -41,7 +33,7 @@ export function guessItem(fileName, items) {
 }
 
 /* ---------------- page ---------------- */
-export function TxPage2({ tx }) {
+export function TxPage({ tx }) {
   const { s, dispatch, toast, account } = useApp();
   const live = !!account;
   const type = TX_TYPES[tx.type];
@@ -69,12 +61,21 @@ export function TxPage2({ tx }) {
   };
   // Drop files anywhere on the page to add them to the Unsorted tray.
   const dragDepth = useRef(0);
+  // Never leave the drop overlay stuck: clear it when a drag ends anywhere, leaves the window, or the mouse moves again.
+  useEffect(() => {
+    if (!dragging) return;
+    const clear = () => { dragDepth.current = 0; setDragging(false); };
+    const out = (e) => { if (!e.relatedTarget) clear(); };
+    ['drop', 'dragend', 'mousemove', 'keydown'].forEach((t) => window.addEventListener(t, clear));
+    window.addEventListener('dragleave', out);
+    return () => { ['drop', 'dragend', 'mousemove', 'keydown'].forEach((t) => window.removeEventListener(t, clear)); window.removeEventListener('dragleave', out); };
+  }, [dragging]);
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   const dz = live && tx.status === 'Open' ? {
     onDragEnter: (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDragging(true); },
     onDragOver: (e) => { if (hasFiles(e)) e.preventDefault(); },
     onDragLeave: () => { if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } },
-    onDrop: (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current = 0; setDragging(false); addFiles(e.dataTransfer.files); },
+    onDrop: (e) => { dragDepth.current = 0; setDragging(false); if (!hasFiles(e) || e.nativeEvent.gwRowDrop) return; e.preventDefault(); addFiles(e.dataTransfer.files); },
   } : {};
 
   const coe = tx.dates?.coe;
@@ -88,7 +89,7 @@ export function TxPage2({ tx }) {
       {sendRev && <SendReviewModal tx={tx} docs={docs} onClose={() => setSendRev(false)} />}
       {delOpen && <DeleteTxModal tx={tx} docs={docs} envs={envs} locked={locked} onClose={() => setDelOpen(false)} />}
       {preview && <Preview tx={tx} docId={preview.docId} vIndex={preview.v} live={live} save={save} onClose={() => setPreview(null)} />}
-      {dragging && <div className="tx2-drop" aria-hidden="true"><div><Icon name="upload" size={28} /><b>Drop to add to Unsorted</b><span>You’ll pick which checklist item each file is next.</span></div></div>}
+      {dragging && <div className="tx2-drop" aria-hidden="true"><div><Icon name="upload" size={20} /><span><b>Drop on a checklist item</b> to file it there, or anywhere else to add it to Unsorted.</span></div></div>}
 
       <header className="tx2-head panel">
         <div className="tx2-id">
@@ -121,7 +122,6 @@ export function TxPage2({ tx }) {
           <button key={k} role="tab" id={'tab-' + k} aria-selected={tab === k} aria-controls={'panel-' + k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}{n ? <span className={'tx2-badge' + (k === 'docs' ? ' hot' : '')}>{n}</span> : null}</button>
         ))}
         <span className="grow" />
-        <button className="linkish tx2-classic" onClick={() => setLayout('classic')}>Classic layout</button>
         {canPurge && <button className="btn xs ghost danger" id="del-tx" onClick={() => setDelOpen(true)}><Icon name="trash" size={12} />Delete file</button>}
       </nav>
 
@@ -267,9 +267,9 @@ function Row({ tx, item, doc, live, save, onPreview }) {
   const optional = !item.required && item.key !== 'other';
   // Drop a file straight onto a row to upload it to that item.
   const rowDrop = live && !na ? {
-    onDragOver: (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); e.stopPropagation(); setOver(true); } },
+    onDragOver: (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); setOver(true); } },
     onDragLeave: () => setOver(false),
-    onDrop: (e) => { const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); e.stopPropagation(); setOver(false); upload(f, { item: item.key, docId: doc?.id, name: item.name }); },
+    onDrop: (e) => { const f = e.dataTransfer?.files?.[0]; setOver(false); if (!f) return; e.preventDefault(); e.nativeEvent.gwRowDrop = true; upload(f, { item: item.key, docId: doc?.id, name: item.name }); },
   } : {};
   return (
     <div className={'cl-row tx2-row st-' + status + (over ? ' over' : '')} {...rowDrop}>
@@ -412,12 +412,4 @@ function Timeline({ tx, save }) {
       <div className="scard-empty" style={{ fontSize: 12.5 }}>Each date becomes a task for the agent on that day.</div>
     </div>
   );
-}
-
-// Only Tatka Realty sees the new layout while it's in preview.
-export const previewAllowed = (account) => !!account && (!account.company || account.company.id === 'main');
-export function TxScreen({ tx }) {
-  const { account } = useApp();
-  const layout = useLayout();
-  return previewAllowed(account) && layout === 'new' ? <TxPage2 tx={tx} /> : <TxPage tx={tx} />;
 }

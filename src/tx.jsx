@@ -1,11 +1,8 @@
 import { useApp, go, contactOf, userName, canReview, reviewQueue, relInfo } from './ctx.js';
-import { Icon, Modal, Field, ConfirmButtons, ConfirmSelect } from './ui.jsx';
+import { Icon, Modal, Field, ConfirmButtons } from './ui.jsx';
 import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateInput, num, phoneFmt, fromInputs } from './lib.js';
-import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
-import { SendReviewModal, OutsideReviews } from './outside-review.jsx';
-import { EscrowCard } from './escrow.jsx';
-import { setLayout, previewAllowed } from './tx2.jsx';
-import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft, RETENTION_YEARS } from './txdata.js';
+import { VerifyPdf } from './esign.jsx';
+import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft } from './txdata.js';
 
 const { useState, useRef } = React;
 const EXT_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain' };
@@ -301,75 +298,7 @@ export function TxModal({ deal, contactId, onClose }) {
   );
 }
 
-/* ---------- transaction file ---------- */
-export function TxPage({ tx }) {
-  const { s, dispatch, toast, account } = useApp();
-  const live = !!account;
-  const type = TX_TYPES[tx.type];
-  const docs = txDocs(s, tx.id);
-  const p = txProgress(s, tx);
-  const c = contactOf(s, tx.contactId);
-  const save = (patch, log) => dispatch({ type: 'tx/save', tx: { ...tx, ...patch }, log, by: account?.name || null });
-  const [delOpen, setDelOpen] = useState(false);
-  const [sendRev, setSendRev] = useState(false);
-  const envs = (s.envelopes || []).filter((e) => e.txId === tx.id);
-  const locked = docs.some((d) => ['approved', 'rejected'].includes(d.status) || d.versions.some((v) => v.signed)) || envs.some((e) => e.status === 'completed');
-  const meId = s.me;
-  const canPurge = live && account && (account.role === 'owner' || (!locked && (account.role === 'lead' || tx.agentId === meId)));
-  return (
-    <div className="tx-page">
-      {sendRev && <SendReviewModal tx={tx} docs={docs} onClose={() => setSendRev(false)} />}
-      {delOpen && <DeleteTxModal tx={tx} docs={docs} envs={envs} locked={locked} onClose={() => setDelOpen(false)} />}
-      <div className="tx-head panel">
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><a href={tx.status === 'Open' ? "#transactions-open" : "#transactions-closed"} className="dim back-link"><Icon name="back" size={13} />{tx.status === 'Open' ? 'Open files' : 'Closed & cancelled'}</a></div>
-          <h1 className="tx-title">{tx.name}</h1>
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <span className={'pill ' + (type?.side === 'com' ? '' : 'blue')}>{type?.name}</span>
-            {c && <a href={'#person-' + c.id}>{fullName(c)}</a>}
-            <span className="dim">· {userName(s, tx.agentId)}</span>
-            <span className="dim">· opened {shortDate(tx.created)}</span>
-            {canPurge && <button className="btn xs ghost danger del-tx" id="del-tx" onClick={() => setDelOpen(true)}><Icon name="trash" size={12} />Delete file</button>}
-            {previewAllowed(account) && <button className="btn xs tx2-try" id="try-new-layout" onClick={() => setLayout('new')}>Try the new layout</button>}
-          </div>
-        </div>
-        <div className="tx-prog">
-          <div className="row" style={{ justifyContent: 'space-between' }}><span className="label">Required documents</span><b className="num">{p.approved}/{p.required}</b></div>
-          <div className="bar"><i style={{ width: p.pct + '%', background: p.pct === 100 ? 'var(--good)' : undefined }} /></div>
-          <div className="row" style={{ gap: 8 }}><span className="dim" style={{ fontSize: 12.5 }}>Status</span><ConfirmSelect id="tx-status" value={tx.status} onSave={(v) => { save({ status: v, closedAt: v === 'Open' ? null : iso(Date.now()) }, 'Status changed to ' + v); toast('Status updated'); }}>{['Open', 'Closed', 'Cancelled'].map((x) => <option key={x}>{x}</option>)}</ConfirmSelect></div>
-        </div>
-      </div>
-
-      <div className="tx-grid">
-        <div className="col">
-          {!live && <div className="banner">Document uploads work on the live site at groundhq.app.</div>}
-          <div className="panel">
-            <div className="scard-h"><Icon name="tasks" size={15} /><span className="grow">Checklist</span>{p.complete ? <span className="pill xs good">File complete</span> : <span className="dim" style={{ fontWeight: 400, fontSize: 13 }}>{p.done} of {p.total} done · {p.waiting} waiting · {p.fix} need changes</span>}{live && docs.some((d) => d.versions?.length) && <button className="btn xs" id="send-review" style={{ marginLeft: 8 }} onClick={() => setSendRev(true)} title="Email documents to a broker who isn’t on Groundwork"><Icon name="mail" size={12} />Send for review</button>}</div>
-            <div className="checklist">{type?.items.map((it) => <ChecklistRow key={it.key} tx={tx} item={it} doc={docs.find((d) => d.item === it.key)} live={live} save={save} />)}</div>
-          </div>
-          <div className="panel">
-            <div className="scard-h"><Icon name="folder" size={15} /><span className="grow">Other documents</span></div>
-            <div className="checklist">
-              {docs.filter((d) => d.item === 'other' && d.versions.length).map((d) => <ChecklistRow key={d.id} tx={tx} item={{ key: 'other', name: d.name, required: false }} doc={d} live={live} save={save} />)}
-              {live && <OtherUpload tx={tx} />}
-            </div>
-          </div>
-          <div className="retention dim"><Icon name="lock" size={13} />A wrong file can be deleted while it's still waiting on review, and a whole transaction opened by mistake can be deleted from the top of the page. Real transaction records must be kept {RETENTION_YEARS} years after the transaction ends (Arizona).</div>
-        </div>
-        <div className="col">
-          <EscrowCard tx={tx} docs={docs} save={save} />
-          <OutsideReviews tx={tx} docs={docs} />
-          <Signatures tx={tx} />
-          <TxDetails tx={tx} save={save} />
-          <KeyDates tx={tx} save={save} />
-          <Parties tx={tx} save={save} />
-          <TxHistory tx={tx} docs={docs} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
+/* ---------- shared pieces for the transaction file (see tx2.jsx) ---------- */
 export function useUpload(tx) {
   const { dispatch, toast } = useApp();
   const [busy, setBusy] = useState(null);
@@ -439,53 +368,6 @@ export function useDocRow({ tx, item, doc, live, save }) {
   };
   const left = status === 'submitted' ? reviewDaysLeft(doc.submittedAt) : null;
   return { hasFile, delAsk, setDelAsk, lastV, canDelete, delFile, na, setNa, outFor, isOwner, upload, busy, reviewing, setReviewing, note, setNote, showVersions, setShowVersions, status, st, v, review, left };
-}
-
-function ChecklistRow({ tx, item, doc, live, save }) {
-  const { hasFile, delAsk, setDelAsk, lastV, canDelete, delFile, na, setNa, outFor, isOwner, upload, busy, reviewing, setReviewing, note, setNote, showVersions, setShowVersions, status, st, v, review, left } = useDocRow({ tx, item, doc, live, save });
-  return (
-    <div className={'cl-row st-' + status}>
-      {!item.required && item.key !== 'other' && !hasFile
-        // "If applicable" items: tick the circle when the item doesn't apply, untick to put it back.
-        ? <button type="button" className="cl-ic cl-toggle" role="checkbox" aria-checked={na} aria-label={(na ? 'Put back: ' : 'Mark not needed: ') + item.name} title={na ? 'Not needed — click to put it back on the checklist' : 'Doesn’t apply? Click to check it off'} onClick={() => setNa(!na)}>{na && <Icon name="check" size={13} stroke={3} />}</button>
-        : <span className="cl-ic" aria-hidden="true">{status === 'approved' || status === 'na' ? <Icon name="check" size={13} stroke={3} /> : status === 'rejected' ? <Icon name="x" size={13} stroke={3} /> : status === 'submitted' ? <Icon name="clock" size={13} /> : null}</span>}
-      <div className="grow" style={{ minWidth: 0 }}>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <span className="cl-name">{item.name}</span>
-          {!item.required && item.key !== 'other' && !na && <span className="pill xs">If applicable</span>}
-          <span className={'pill xs ' + st.tone}>{st.label}</span>
-          {outFor && <span className="pill xs blue">Out for signature · {outFor.signers.filter((x) => x.status === 'signed').length}/{outFor.signers.length} signed</span>}
-          {left != null && <span className={'when' + (left <= 2 ? ' late' : '')}>{left < 0 ? `review ${-left} business days overdue` : `${left} business days to review`}</span>}
-        </div>
-        {item.hint && status === 'missing' && <div className="sub-line">{item.hint}</div>}
-        {v && (
-          <div className="sub-line">
-            {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a>{v.cert && <> · <a className="cert-link" href={`/api/docs/file?docId=${doc.id}&cert=1`} target="_blank" rel="noopener">Certificate</a></>} · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
-            {canDelete && !delAsk && <button className="icon-btn xs rm-btn" aria-label={'Delete ' + v.fileName} title="Wrong file? Delete it before it's reviewed" onClick={() => setDelAsk(true)}><Icon name="trash" size={12} /></button>}
-            {doc.versions.length > 1 && <> · <button className="linkish" onClick={() => setShowVersions(!showVersions)}>{doc.versions.length} versions</button></>}
-          </div>
-        )}
-        {delAsk && canDelete && (
-          <div className="rm-confirm">
-            <b>Delete “{lastV.fileName}”?</b> <span className="dim">It hasn’t been reviewed yet, so it’s removed for good{doc.versions.length > 1 ? ' and the previous version comes back' : ''}. The history notes that it was deleted.</span>
-            <div className="row" style={{ gap: 6, marginTop: 8 }}><button className="btn sm danger" id="del-file" onClick={delFile}>Delete file</button><button className="btn sm ghost" onClick={() => setDelAsk(false)}>Cancel</button></div>
-          </div>
-        )}
-        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a>{x.cert && <> · <a href={`/api/docs/file?docId=${doc.id}&v=${i}&cert=1`} target="_blank" rel="noopener">Certificate</a></>} <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
-        {doc?.review && <div className={'review-note ' + doc.review.decision}><b>{doc.review.decision === 'approved' ? 'Approved' : 'Needs changes'}</b> by {doc.review.by?.name || doc.review.by?.email}{doc.review.by?.outside ? ' (outside review)' : ''} · {stamp(doc.review.at)}{doc.review.note && <div>{doc.review.note}</div>}</div>}
-        {reviewing === 'rejected' && (
-          <div className="col" style={{ gap: 6, marginTop: 8 }}>
-            <textarea id={'note-' + item.key} className="input" placeholder="What needs to change? The agent gets this as a task." value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
-            <div className="row" style={{ gap: 6 }}><button className="btn sm danger" disabled={!note.trim()} onClick={() => review('rejected')}>Send back</button><button className="btn sm ghost" onClick={() => { setReviewing(null); setNote(''); }}>Cancel</button></div>
-          </div>
-        )}
-      </div>
-      <div className="cl-actions">
-        {live && isOwner && status === 'submitted' && !reviewing && <><button className="btn sm ok-btn" onClick={() => review('approved')}><Icon name="check" size={14} />Approve</button><button className="btn sm" onClick={() => setReviewing('rejected')}>Needs changes</button></>}
-        {live && !na && <FilePick busy={busy} label={hasFile ? 'New version' : 'Upload'} onFile={(f) => upload(f, { item: item.key, docId: doc?.id, name: item.name })} />}
-      </div>
-    </div>
-  );
 }
 
 export function OtherUpload({ tx }) {
@@ -602,33 +484,6 @@ export function saveTxDate(tx, save, toast, k, v) {
     save({ dates }, `${DATE_LABELS[k]} ${v ? 'set to ' + shortDate(v + 'T12:00') : 'cleared'}`);
     toast(filled.length ? 'Saved — also filled ' + filled.join(' and ') + '. Check your contract.' : 'Date saved — reminder task updated');
   }
-}
-
-function KeyDates({ tx, save }) {
-  const { toast } = useApp();
-  const keys = TX_TYPES[tx.type]?.dates || [];
-  const setDate = (k, v) => saveTxDate(tx, save, toast, k, v);
-  return (
-    <div className="panel">
-      <div className="scard-h"><Icon name="cal" size={15} /><span className="grow">Key dates</span></div>
-      <div className="kd-list">{keys.map((k) => <DateRow key={k} milestone={k === 'acceptance' || k === 'listed'} label={DATE_LABELS[k]} value={tx.dates?.[k] || ''} onSave={(v) => setDate(k, v)} />)}</div>
-      <div className="scard-empty" style={{ fontSize: 12.5 }}>Each date becomes a task for the agent on that day.</div>
-    </div>
-  );
-}
-
-export function DateRow({ label, value, onSave, milestone }) {
-  const [v, setV] = useState(value);
-  React.useEffect(() => setV(value), [value]);
-  const dirty = v !== value;
-  const n = value ? dayDiff(value + 'T12:00') : null;
-  return (
-    <div className="kd-row">
-      <span className="kd-label">{label}</span>
-      <input type="date" className={'input sm' + (dirty ? ' dirty' : '')} value={v} onChange={(e) => setV(e.target.value)} aria-label={label} onKeyDown={(e) => { if (e.key === 'Enter' && dirty) onSave(v); if (e.key === 'Escape') setV(value); }} />
-      {dirty ? <ConfirmButtons onSave={() => onSave(v)} onCancel={() => setV(value)} /> : <span className={'kd-rel' + (n != null && n >= 0 && n <= 3 && !milestone ? ' soon' : n != null && n < 0 && !milestone ? ' past' : '')}>{value ? relDays(value) : ''}</span>}
-    </div>
-  );
 }
 
 const BLANK_PARTY = { role: 'Escrow officer', name: '', company: '', phone: '', email: '' };
