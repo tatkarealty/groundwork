@@ -519,8 +519,19 @@ export function editParty(tx, save, i, next) {
   return true;
 }
 
+// Spouses, partners and co-buyers saved on the client's profile, not on this file yet.
+const CO_RELS = ['Spouse', 'Partner', 'Co-buyer'];
+export function profileCoParties(s, tx) {
+  const c = contactOf(s, tx.contactId);
+  const have = (tx.parties || []).map((p) => [String(p.email || '').toLowerCase(), String(p.name || '').trim().toLowerCase()]);
+  return (c?.relationships || []).filter((r) => CO_RELS.includes(r.type)).map((r) => ({ ...relInfo(s, r), type: r.type }))
+    .filter((r) => r.name && !have.some(([e, n]) => (r.email && e === r.email.toLowerCase()) || n === r.name.trim().toLowerCase()))
+    .map((r) => ({ role: CO_ROLE[tx.type] || 'Co-buyer', name: r.name.trim(), company: '', email: r.email || '', phone: r.phone ? phoneFmt(r.phone) : '', type: r.type, client: fullName(c) }));
+}
+
 export function Parties({ tx, save }) {
-  const { toast } = useApp();
+  const { s, toast } = useApp();
+  const fromProfile = profileCoParties(s, tx);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null); // index
   const parties = tx.parties || [];
@@ -539,6 +550,17 @@ export function Parties({ tx, save }) {
         </div>
       ))}</div> : !adding && <div className="scard-empty">No parties yet — add escrow, lender and the other agent.</div>}
       {adding && <PartyForm onSave={add} onCancel={() => setAdding(false)} />}
+      {fromProfile.length > 0 && (
+        <div className="party-suggest">
+          <div className="dim">From {fromProfile[0].client}’s profile</div>
+          {fromProfile.map((p, i) => (
+            <div className="party-sug-row" key={i}>
+              <div className="grow" style={{ minWidth: 0 }}><b>{p.name}</b> <span className="dim">· {p.type}{p.email ? ' · ' + p.email : ''}</span></div>
+              <button className="btn xs" id={'add-co-' + i} onClick={() => { const { type, client, ...party } = p; add(party); }}><Icon name="plus" size={12} />Add as {p.role.toLowerCase()}</button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
