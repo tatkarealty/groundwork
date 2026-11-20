@@ -41,3 +41,6 @@ export async function sendComm(kind, body) {
 export const optedOut = (s, phone) => { const d = String(phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return (s.optouts || []).some((o) => o.id === d); };
 
 export const TEXT_STATUS = { queued: 'Sending', sending: 'Sending', accepted: 'Sending', sent: 'Sent', delivered: 'Delivered', undelivered: 'Not delivered', failed: 'Failed', read: 'Read' };
+
+// An email about the client that went to other people (title, lender, the other agent), not to them.
+export const isEscrowEmail = (a) => a?.type === 'email' && (a.escrow || (a.txId && /^open escrow/i.test(a.subject || '')));

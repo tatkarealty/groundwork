@@ -1,4 +1,5 @@
-import { useComm, sendComm, TEXT_STATUS, optedOut } from './comm.js';
+import { useComm, sendComm, TEXT_STATUS, optedOut, isEscrowEmail } from './comm.js';
+import { Clamp } from './person.jsx';
 import { useApp, go, contactOf } from './ctx.js';
 import { Icon, Avatar, StagePill, Menu } from './ui.jsx';
 import { fullName, phoneFmt, primaryPhone, primaryEmail, stamp, fill } from './lib.js';
@@ -9,7 +10,8 @@ const { useState, useEffect, useRef } = React;
 export function Inbox({ sel }) {
   const { s, dispatch, toast } = useApp();
   const [tab, setTab] = useState('all');
-  const msgs = s.activities.filter((a) => a.type === 'text' || a.type === 'email');
+  // Conversations with the person. Emails about them to other people (open escrow) stay on their profile.
+  const msgs = s.activities.filter((a) => (a.type === 'text' || a.type === 'email') && !isEscrowEmail(a));
   const threads = [...new Set(msgs.map((m) => m.contactId))]
     .map((id) => ({ c: contactOf(s, id), last: msgs.filter((m) => m.contactId === id).sort((a, b) => b.at.localeCompare(a.at))[0] }))
     .filter((t) => t.c && (tab === 'all' || (tab === 'unread' ? t.c.unread : t.c.agentId === s.me)))
@@ -44,7 +46,7 @@ function Thread({ c }) {
   const [body, setBody] = useState('');
   const [subject, setSubject] = useState('');
   const end = useRef(null);
-  const msgs = s.activities.filter((a) => a.contactId === c.id && (a.type === 'text' || a.type === 'email')).sort((a, b) => a.at.localeCompare(b.at));
+  const msgs = s.activities.filter((a) => a.contactId === c.id && (a.type === 'text' || a.type === 'email') && !isEscrowEmail(a)).sort((a, b) => a.at.localeCompare(b.at));
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, c.id]);
   const agent = s.users.find((u) => u.id === c.agentId);
   const dest = mode === 'text' ? c.phones?.[0]?.v : c.emails?.[0]?.v;
@@ -74,7 +76,8 @@ function Thread({ c }) {
         {msgs.map((m) => (
           <div key={m.id} className={'bubble ' + (m.dir === 'in' ? 'in' : 'out') + (m.type === 'email' ? ' email' : '')}>
             {m.type === 'email' && <div className="b-subj"><Icon name="mail" size={12} /> {m.subject || 'Email'}</div>}
-            <div>{m.body}</div>
+            {m.type === 'email' && m.dir === 'out' && m.to && <div className="b-to">To: {m.to}</div>}
+            <Clamp text={m.body} full={m.full} />
             <div className="b-meta">{stamp(m.at)}{m.type === 'text' && m.sent && m.status ? ' · ' + (TEXT_STATUS[m.status] || m.status) : ''}</div>
           </div>
         ))}

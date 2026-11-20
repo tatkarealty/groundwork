@@ -4,7 +4,7 @@ import { STAGES, STAGE_TONE, PIPELINES, CALL_OUTCOMES, fullName, phoneFmt, prima
 import { act } from './store.js';
 import { GROUPS, addressField, InlineField, FieldRows, filledCount } from './details.jsx';
 import { txProgress } from './tx.jsx';
-import { useComm, sendComm, TEXT_STATUS, optedOut } from './comm.js';
+import { useComm, sendComm, TEXT_STATUS, optedOut, isEscrowEmail } from './comm.js';
 import { TX_TYPES } from './txdata.js';
 import { Attachments } from './email.jsx';
 
@@ -303,7 +303,7 @@ function History({ c }) {
         {acts.map((a) => {
           const day = dayLabel(a.at); const showDay = day !== lastDay; lastDay = day;
           const who = a.dir === 'in' ? (c.first || fullName(c)) : a.by ? userName(s, a.by) : (TL[a.type] || TL.note)[1];
-          const v = VERB[a.type]; const verb = typeof v === 'function' ? v(a) : v || '';
+          const v = VERB[a.type]; const verb = isEscrowEmail(a) ? 'sent the open-escrow email' : typeof v === 'function' ? v(a) : v || '';
           const st = a.trackId ? stats.get(a.trackId) : null;
           return (
             <React.Fragment key={a.id}>
@@ -324,7 +324,8 @@ function History({ c }) {
                     <span className="dim hi-time">{time(a.at)}</span>
                   </div>
                   {a.subject && <div className="hi-subj">{a.subject}</div>}
-                  <Clamp text={a.body} />
+                  {a.type === 'email' && (a.dir === 'in' ? a.from : a.to) && <div className="hi-to">{a.dir === 'in' ? 'From' : 'To'}: {a.dir === 'in' ? a.from : a.to}{isEscrowEmail(a) && <span className="dim"> · not sent to {c.first || fullName(c)}</span>}</div>}
+                  <Clamp text={a.body} full={a.full} />
                   {a.recording && <audio className="vm-audio" controls preload="none" src={'/api/comm/recording/' + a.id}>Voicemail</audio>}
                   {a.attachments?.length > 0 && <div className="tl-att">{a.attachments.map((f, i) => <span key={i} className="att"><Icon name="note" size={12} />{f.name}</span>)}</div>}
                 </div>
@@ -337,10 +338,23 @@ function History({ c }) {
     </section>
   );
 }
-function Clamp({ text }) {
+// Long messages fold to a few lines; synced emails can also show the whole thread quoted below the reply.
+export function Clamp({ text, full }) {
   const [open, setOpen] = useState(false);
-  const long = String(text || '').length > 420 || String(text || '').split('\n').length > 6;
-  return <div className={'hi-body' + (long && !open ? ' clamp' : '')}>{text}{long && <button className="linkish more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}</div>;
+  const [all, setAll] = useState(false);
+  const shown = all && full ? full : text;
+  const long = String(shown || '').length > 420 || String(shown || '').split('\n').length > 6;
+  return (
+    <div className={'hi-body' + (long && !open ? ' clamp' : '')}>
+      {shown}
+      {(long || full) && (
+        <span className="more-row">
+          {long && <button className="linkish more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
+          {full && <button className="linkish more" onClick={() => { setAll(!all); setOpen(true); }}>{all ? 'Hide earlier messages' : 'Show full email'}</button>}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /* ---------- side panel: up next / profile / deals ---------- */

@@ -311,7 +311,10 @@ export async function syncMailbox(ctx, mb, rows) {
     const targets = m.dir === 'in' ? [byEmail.get(m.from)].filter(Boolean) : m.to.map((x) => byEmail.get(x)).filter(Boolean);
     for (const c of [...new Set(targets)]) {
       const body = stripQuote(m.text) || '(no text)';
-      s = reducer(s, { type: 'activity/add', activity: act(c.id, 'email', body, { dir: m.dir, subject: m.subject.slice(0, 300), by: m.dir === 'out' ? owner?.id || null : null, msgId: m.id, at: m.at, synced: mb.provider, ...(m.dir === 'in' ? { from: m.from } : { to: m.to.find((x) => byEmail.get(x) === c) }) }) });
+      // Keep the whole email too (earlier messages quoted below the reply), so it can be expanded.
+      const whole = String(m.text || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 20000);
+      const full = whole.length > body.length + 40 ? whole : undefined;
+      s = reducer(s, { type: 'activity/add', activity: act(c.id, 'email', body, { ...(full ? { full } : {}), dir: m.dir, subject: m.subject.slice(0, 300), by: m.dir === 'out' ? owner?.id || null : null, msgId: m.id, at: m.at, synced: mb.provider, ...(m.dir === 'in' ? { from: m.from } : { to: m.to.find((x) => byEmail.get(x) === c) }) }) });
       n++;
     }
     seen.add(m.id);

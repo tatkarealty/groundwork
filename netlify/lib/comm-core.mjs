@@ -198,7 +198,7 @@ export async function handleComm(req, ctx) {
     const escrow = { at, by: { email: me.email, name: me.name }, to, cc, docs: files.map((f) => f.doc), via: sent.via };
     let s = { ...before, me: access.myId || before.users[0]?.id, sample: false };
     s = reducer(s, { type: 'tx/save', tx: { ...tx, escrow, escrowLog: [...(tx.escrowLog || []), escrow].slice(-10) }, log: `${tx.escrow ? 'Re-sent' : 'Sent'} open-escrow email to ${[...to, ...cc].join(', ')} with ${files.map((f) => f.doc).join(', ')}`, by: me.name || me.email });
-    const activity = client ? act(client.id, 'email', body, { dir: 'out', subject, by: access.myId || null, to: [...to, ...cc].join(', '), sent: true, via: sent.via, attachments: files.map((f) => ({ name: f.name, size: f.size })), txId: tx.id }) : null;
+    const activity = client ? act(client.id, 'email', body, { dir: 'out', subject, escrow: true, by: access.myId || null, to: [...to, ...cc].join(', '), sent: true, via: sent.via, attachments: files.map((f) => ({ name: f.name, size: f.size })), txId: tx.id }) : null;
     if (activity) s = reducer(s, { type: 'activity/add', activity });
     const d = diff(before, s);
     if (d.upserts.length) await db.upsert(d.upserts, me.email);
