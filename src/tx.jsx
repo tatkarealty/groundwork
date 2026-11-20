@@ -4,12 +4,13 @@ import { fullName, shortDate, stamp, uid, iso, dayDiff, money, moneyFull, dateIn
 import { Signatures, VerifyPdf, isPdf } from './esign.jsx';
 import { SendReviewModal, OutsideReviews } from './outside-review.jsx';
 import { EscrowCard } from './escrow.jsx';
+import { setLayout, previewAllowed } from './tx2.jsx';
 import { TX_TYPES, DATE_LABELS, PARTY_ROLES, DOC_STATUS, reviewDaysLeft, RETENTION_YEARS } from './txdata.js';
 
 const { useState, useRef } = React;
 const EXT_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain' };
-const fileType = (f) => f.type || EXT_TYPES[(f.name.split('.').pop() || '').toLowerCase()] || '';
-const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+export const fileType = (f) => f.type || EXT_TYPES[(f.name.split('.').pop() || '').toLowerCase()] || '';
+export const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 
 export const txDocs = (s, txId) => (s.docs || []).filter((d) => d.txId === txId);
 export function txProgress(s, tx) {
@@ -25,11 +26,11 @@ export function txProgress(s, tx) {
   const optDone = opt.filter((i) => docs.some((d) => d.item === i.key && d.status === 'approved') || (na.includes(i.key) && !docs.some((d) => d.item === i.key && d.versions.length))).length;
   return { approved, required: req.length, waiting, fix, pct: req.length ? Math.round((approved / req.length) * 100) : 0, done: approved + optDone, total: items.length, complete: approved === req.length && optDone === opt.length };
 }
-function nextDate(tx) {
+export function nextDate(tx) {
   const keys = TX_TYPES[tx.type]?.dates || [];
   return keys.map((k) => ({ k, d: tx.dates?.[k] })).filter((x) => x.d && dayDiff(x.d + 'T12:00') >= 0 && x.k !== 'acceptance' && x.k !== 'listed').sort((a, b) => a.d.localeCompare(b.d))[0];
 }
-const relDays = (d) => { const n = dayDiff(d + 'T12:00'); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'yesterday' : `${-n} days ago`; };
+export const relDays = (d) => { const n = dayDiff(d + 'T12:00'); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? 'yesterday' : `${-n} days ago`; };
 
 /* ---------- list ---------- */
 export function Transactions({ tab: tabArg }) {
@@ -329,6 +330,7 @@ export function TxPage({ tx }) {
             <span className="dim">· {userName(s, tx.agentId)}</span>
             <span className="dim">· opened {shortDate(tx.created)}</span>
             {canPurge && <button className="btn xs ghost danger del-tx" id="del-tx" onClick={() => setDelOpen(true)}><Icon name="trash" size={12} />Delete file</button>}
+            {previewAllowed(account) && <button className="btn xs tx2-try" id="try-new-layout" onClick={() => setLayout('new')}>Try the new layout</button>}
           </div>
         </div>
         <div className="tx-prog">
@@ -368,7 +370,7 @@ export function TxPage({ tx }) {
   );
 }
 
-function useUpload(tx) {
+export function useUpload(tx) {
   const { dispatch, toast } = useApp();
   const [busy, setBusy] = useState(null);
   const upload = async (file, { item, docId, name }) => {
@@ -390,7 +392,7 @@ function useUpload(tx) {
   return { upload, busy };
 }
 
-function FilePick({ onFile, label, busy, primary }) {
+export function FilePick({ onFile, label, busy, primary }) {
   const ref = useRef(null);
   return (
     <>
@@ -400,8 +402,9 @@ function FilePick({ onFile, label, busy, primary }) {
   );
 }
 
-function ChecklistRow({ tx, item, doc, live, save }) {
-  const { s, account, dispatch, toast, open } = useApp();
+// Everything a checklist row can do (upload, review, delete, mark not needed), shared by both layouts.
+export function useDocRow({ tx, item, doc, live, save }) {
+  const { s, account, dispatch, toast } = useApp();
   const hasFile = !!doc?.versions.length;
   const [delAsk, setDelAsk] = useState(false);
   const lastV = hasFile ? doc.versions.at(-1) : null;
@@ -435,6 +438,11 @@ function ChecklistRow({ tx, item, doc, live, save }) {
     } catch (e) { toast(e.message); }
   };
   const left = status === 'submitted' ? reviewDaysLeft(doc.submittedAt) : null;
+  return { hasFile, delAsk, setDelAsk, lastV, canDelete, delFile, na, setNa, outFor, isOwner, upload, busy, reviewing, setReviewing, note, setNote, showVersions, setShowVersions, status, st, v, review, left };
+}
+
+function ChecklistRow({ tx, item, doc, live, save }) {
+  const { hasFile, delAsk, setDelAsk, lastV, canDelete, delFile, na, setNa, outFor, isOwner, upload, busy, reviewing, setReviewing, note, setNote, showVersions, setShowVersions, status, st, v, review, left } = useDocRow({ tx, item, doc, live, save });
   return (
     <div className={'cl-row st-' + status}>
       {!item.required && item.key !== 'other' && !hasFile
@@ -480,7 +488,7 @@ function ChecklistRow({ tx, item, doc, live, save }) {
   );
 }
 
-function OtherUpload({ tx }) {
+export function OtherUpload({ tx }) {
   const { upload, busy } = useUpload(tx);
   const [name, setName] = useState('');
   return (
@@ -492,7 +500,7 @@ function OtherUpload({ tx }) {
   );
 }
 
-function DeleteTxModal({ tx, docs, envs, locked, onClose }) {
+export function DeleteTxModal({ tx, docs, envs, locked, onClose }) {
   const { s, dispatch, toast } = useApp();
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
@@ -529,7 +537,7 @@ function DeleteTxModal({ tx, docs, envs, locked, onClose }) {
   );
 }
 
-function TxDetails({ tx, save }) {
+export function TxDetails({ tx, save }) {
   const { s, toast } = useApp();
   const d = tx.details || {};
   const deal = tx.dealId ? s.deals.find((x) => x.id === tx.dealId) : null;
@@ -579,10 +587,10 @@ function DetailRow({ r, value, onSave }) {
   );
 }
 
-function KeyDates({ tx, save }) {
-  const { toast } = useApp();
+// Save one key date (filling Arizona contract defaults from the acceptance date).
+export function saveTxDate(tx, save, toast, k, v) {
   const keys = TX_TYPES[tx.type]?.dates || [];
-  const setDate = (k, v) => {
+  {
     const dates = { ...(tx.dates || {}), [k]: v || undefined };
     const filled = [];
     // Arizona resale contract defaults; agents can change them.
@@ -593,7 +601,13 @@ function KeyDates({ tx, save }) {
     }
     save({ dates }, `${DATE_LABELS[k]} ${v ? 'set to ' + shortDate(v + 'T12:00') : 'cleared'}`);
     toast(filled.length ? 'Saved — also filled ' + filled.join(' and ') + '. Check your contract.' : 'Date saved — reminder task updated');
-  };
+  }
+}
+
+function KeyDates({ tx, save }) {
+  const { toast } = useApp();
+  const keys = TX_TYPES[tx.type]?.dates || [];
+  const setDate = (k, v) => saveTxDate(tx, save, toast, k, v);
   return (
     <div className="panel">
       <div className="scard-h"><Icon name="cal" size={15} /><span className="grow">Key dates</span></div>
@@ -603,7 +617,7 @@ function KeyDates({ tx, save }) {
   );
 }
 
-function DateRow({ label, value, onSave, milestone }) {
+export function DateRow({ label, value, onSave, milestone }) {
   const [v, setV] = useState(value);
   React.useEffect(() => setV(value), [value]);
   const dirty = v !== value;
@@ -650,7 +664,7 @@ export function editParty(tx, save, i, next) {
   return true;
 }
 
-function Parties({ tx, save }) {
+export function Parties({ tx, save }) {
   const { toast } = useApp();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null); // index
@@ -674,7 +688,7 @@ function Parties({ tx, save }) {
   );
 }
 
-function TxHistory({ tx, docs }) {
+export function TxHistory({ tx, docs }) {
   const events = [
     ...(tx.log || []).map((l) => ({ at: l.at, who: l.by, text: l.text })),
     ...docs.flatMap((d) => d.history.map((h) => ({ at: h.at, who: h.by?.name || h.by?.email, text: `${{ uploaded: 'Uploaded', approved: 'Approved', rejected: 'Sent back', 'sent for signature': 'Sent for signature:', signed: 'E-signed:', removed: 'Deleted a file from' }[h.action] || h.action} ${d.name}${h.note && h.action !== 'uploaded' ? ' — ' + h.note : ''}` }))),
