@@ -96,7 +96,7 @@ export const DATE_LABELS = {
   leaseStart: 'Lease start', leaseEnd: 'Lease end', ddEnd: 'Due diligence ends', renewalNotice: 'Renewal notice deadline',
 };
 
-export const PARTY_ROLES = ['Escrow officer', 'Lender', "Other side's agent", 'Listing agent', "Buyer's agent", 'Co-buyer', 'Co-seller', 'Co-tenant', 'Title company', 'Inspector', 'Attorney', 'Transaction coordinator', 'Other'];
+export const PARTY_ROLES = ['Escrow officer', 'Lender', "Other side's agent", 'Listing agent', "Buyer's agent", "Other side's broker", "Other side's TC", 'Co-buyer', 'Co-seller', 'Co-tenant', 'Title company', 'Inspector', 'Attorney', 'Transaction coordinator', 'Other'];
 
 export const DOC_STATUS = {
   missing: { label: 'Missing', tone: '' },
@@ -131,6 +131,9 @@ export const ESCROW = {
 export const ESCROW_MAX_BYTES = 15 * 1024 * 1024; // keeps the email under most mail servers' 20–25 MB limit
 export const TITLE_ROLES = ['Escrow officer', 'Title company'];
 export const LENDER_ROLES = ['Lender'];
+// The other side of the deal: copied on the open-escrow email by default, along with your own TC.
+export const OTHER_SIDE_ROLES = ["Other side's agent", 'Listing agent', "Buyer's agent", "Other side's broker", "Other side's TC"];
+export const ESCROW_CC_ROLES = [...OTHER_SIDE_ROLES, 'Transaction coordinator'];
 
 const first = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const usd = (n) => (n ? '$' + Number(n).toLocaleString('en-US') : '');
@@ -143,22 +146,23 @@ export function escrowDraft({ tx, client, docNames = [], me = {} }) {
   const parties = tx.parties || [];
   const title = parties.find((p) => TITLE_ROLES.includes(p.role) && p.email);
   const lenders = parties.filter((p) => LENDER_ROLES.includes(p.role) && p.email);
-  const other = parties.find((p) => ["Other side's agent", 'Listing agent', "Buyer's agent"].includes(p.role));
+  const others = parties.filter((p) => OTHER_SIDE_ROLES.includes(p.role));
+  const otherLabel = (r) => ({ "Other side's agent": 'Other agent', "Other side's broker": 'Other broker', "Other side's TC": 'Other side’s TC' }[r] || r);
   const d = tx.details || {}, dates = tx.dates || {};
   const greet = [title, ...lenders].map((p) => first(p?.name)).filter(Boolean);
   const facts = [
     ['Property', tx.name],
-    [cfg.client, client ? [client.name, client.email, client.phone].filter(Boolean).join(', ') : ''],
     ['Purchase price', usd(d.price)],
     ['Earnest money', usd(d.earnest)],
     ['Contract acceptance', longDate(dates.acceptance)],
     ['Close of escrow', longDate(dates.coe)],
     ['Financing', d.financing || ''],
     ...(lenders.length ? lenders.map((p) => ['Lender', partyLine(p)]) : d.financing === 'Cash' ? [['Lender', 'None, cash purchase']] : []),
-    ...(other ? [[other.role === "Other side's agent" ? 'Other agent' : other.role, partyLine(other)]] : []),
+    ...others.map((p) => [otherLabel(p.role), partyLine(p)]),
   ].filter(([, v]) => v);
   const docs = docNames.length ? docNames.join(', ').replace(/, ([^,]*)$/, ' and $1') : 'the contract';
-  const subject = `Open escrow: ${tx.name}${client?.name ? ' | ' + client.name : ''}`;
+  // No client contact details: title follows up with them directly, and the other side is copied.
+  const subject = `Open escrow: ${tx.name}`;
   const body = `Hi ${greet.length ? greet.join(' and ') : 'there'},
 
 Please open escrow for ${tx.name}. Attached: ${docs}.

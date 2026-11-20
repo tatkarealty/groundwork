@@ -6,7 +6,7 @@ import { Icon, Modal, Field, ConfirmButtons } from './ui.jsx';
 import { fullName, primaryPhone, primaryEmail, stamp, phoneFmt } from './lib.js';
 import { useComm } from './comm.js';
 import { PartyForm, editParty } from './tx.jsx';
-import { TX_TYPES, ESCROW, ESCROW_MAX_BYTES, TITLE_ROLES, LENDER_ROLES, escrowDraft } from './txdata.js';
+import { TX_TYPES, ESCROW, ESCROW_MAX_BYTES, TITLE_ROLES, LENDER_ROLES, OTHER_SIDE_ROLES, ESCROW_CC_ROLES, escrowDraft } from './txdata.js';
 
 const { useState } = React;
 const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -23,6 +23,7 @@ export function EscrowCard({ tx, docs, save }) {
   const parties = tx.parties || [];
   const titles = parties.filter((p) => TITLE_ROLES.includes(p.role) && p.email);
   const lenders = parties.filter((p) => LENDER_ROLES.includes(p.role) && p.email);
+  const otherSide = parties.filter((p) => ESCROW_CC_ROLES.includes(p.role) && p.email);
   const cash = tx.details?.financing === 'Cash';
   const needDocs = cfg.need.map((k) => ({ key: k, name: itemName(tx, k), doc: docs.find((d) => d.item === k && d.versions?.length) }));
   const docsReady = needDocs.every((d) => d.doc);
@@ -63,6 +64,11 @@ export function EscrowCard({ tx, docs, save }) {
             : cash ? <div className="sub-line">Cash purchase, no lender</div>
             : adding === 'lender' ? <QuickParty roles={LENDER_ROLES} onSave={(p) => addParty(p, 'Lender')} onCancel={() => setAdding(null)} />
             : <div className="sub-line"><button className="linkish esc-add" id="esc-add-lender" onClick={() => setAdding('lender')}>Add lender email</button> <span className="dim">· optional</span></div>}
+        </Row>
+        <Row ok={otherSide.length > 0} soft label="Other agent / TC (copied)">
+          {otherSide.map((p) => partyLine(p, OTHER_SIDE_ROLES))}
+          {adding === 'other' ? <QuickParty roles={OTHER_SIDE_ROLES} onSave={(p) => addParty(p, p.role === "Other side's TC" ? 'TC' : 'Agent')} onCancel={() => setAdding(null)} />
+            : <div className="sub-line"><button className="linkish esc-add" id="esc-add-other" onClick={() => setAdding('other')}>{otherSide.length ? 'Add another' : 'Add the other agent or their TC'}</button>{!otherSide.length && <span className="dim"> · optional</span>}</div>}
         </Row>
         {needDocs.map((d) => (
           <Row key={d.key} ok={!!d.doc} label={d.name}>
@@ -109,14 +115,13 @@ function EscrowModal({ tx, docs, onClose }) {
   const [edited, setEdited] = useState(null);
   const body = edited ?? draft.body;
   const setBody = setEdited;
-  // Who can get it: everyone on the file with an email, plus the client.
-  const people = [
-    ...(tx.parties || []).filter((p) => p.email).map((p) => ({ email: low(p.email), name: p.name, role: p.role })),
-    ...(c?.emails || []).map((e) => ({ email: low(e.v), name: fullName(c), role: cfg.client })),
-  ].filter((p, i, a) => a.findIndex((x) => x.email === p.email) === i);
+  // Who can get it: the parties on the file. The client isn't offered here: title contacts them
+  // directly, and the other side is copied on this email.
+  const people = (tx.parties || []).filter((p) => p.email).map((p) => ({ email: low(p.email), name: p.name, role: p.role }))
+    .filter((p, i, a) => a.findIndex((x) => x.email === p.email) === i);
   const isMain = (p) => TITLE_ROLES.includes(p.role) || LENDER_ROLES.includes(p.role);
   const [to, setTo] = useState(() => new Set(people.filter(isMain).map((p) => p.email)));
-  const [cc, setCc] = useState(() => new Set());
+  const [cc, setCc] = useState(() => new Set(people.filter((p) => !isMain(p) && ESCROW_CC_ROLES.includes(p.role)).map((p) => p.email)));
   const [copyMe, setCopyMe] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
