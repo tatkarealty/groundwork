@@ -617,31 +617,59 @@ function DateRow({ label, value, onSave, milestone }) {
   );
 }
 
+const BLANK_PARTY = { role: 'Escrow officer', name: '', company: '', phone: '', email: '' };
+const badEmail = (e) => !!e.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+const cleanParty = (f) => ({ ...f, name: f.name.trim(), company: f.company.trim(), phone: f.phone.trim(), email: f.email.trim() });
+// What changed on a party, for the transaction history.
+const partyChanges = (a, b) => [['role', 'role'], ['name', 'name'], ['company', 'company'], ['phone', 'phone'], ['email', 'email']]
+  .filter(([k]) => (a[k] || '') !== (b[k] || '')).map(([k, label]) => `${label} ${a[k] ? `${a[k]} → ` : ''}${b[k] || '(removed)'}`).join(', ');
+
+export function PartyForm({ initial = BLANK_PARTY, roles = PARTY_ROLES, onSave, onCancel, idp = 'pt' }) {
+  const [f, setF] = useState({ ...BLANK_PARTY, ...initial });
+  const ok = f.name.trim() && !badEmail(f.email);
+  const save = () => ok && onSave(cleanParty(f));
+  return (
+    <div className="party-form" onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') save(); if (e.key === 'Escape') onCancel(); }}>
+      <select id={idp + '-role'} className="input sm" aria-label="Role" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{[...new Set([...roles, f.role])].map((r) => <option key={r}>{r}</option>)}</select>
+      <input id={idp + '-name'} className="input sm" placeholder="Name" aria-label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />
+      <input id={idp + '-company'} className="input sm" placeholder="Company" aria-label="Company" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} />
+      <input id={idp + '-phone'} className="input sm" placeholder="Phone" aria-label="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+      <input id={idp + '-email'} className={'input sm' + (badEmail(f.email) ? ' bad' : '')} type="email" placeholder="Email" aria-label="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      {badEmail(f.email) && <div className="err-line party-err">That email doesn’t look right.</div>}
+      <ConfirmButtons onSave={save} onCancel={onCancel} disabled={!ok} />
+    </div>
+  );
+}
+
+// Save an edit to one party (by its position), logging what changed.
+export function editParty(tx, save, i, next) {
+  const parties = tx.parties || [], prev = parties[i];
+  const what = partyChanges(prev, next);
+  if (!what) return false;
+  save({ parties: parties.map((p, j) => (j === i ? { ...p, ...next } : p)) }, `Updated ${next.role.toLowerCase()} ${next.name}: ${what}`);
+  return true;
+}
+
 function Parties({ tx, save }) {
   const { toast } = useApp();
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ role: 'Escrow officer', name: '', company: '', phone: '', email: '' });
+  const [editing, setEditing] = useState(null); // index
   const parties = tx.parties || [];
-  const add = () => { if (!f.name.trim()) return; save({ parties: [...parties, { ...f, name: f.name.trim() }] }, `Added ${f.role.toLowerCase()}: ${f.name.trim()}`); setF({ role: 'Escrow officer', name: '', company: '', phone: '', email: '' }); setAdding(false); toast('Added'); };
+  const add = (p) => { save({ parties: [...parties, p] }, `Added ${p.role.toLowerCase()}: ${p.name}`); setAdding(false); toast('Added'); };
+  const update = (i, p) => { if (editParty(tx, save, i, p)) toast('Saved'); setEditing(null); };
   return (
-    <div className="panel">
-      <div className="scard-h"><Icon name="people" size={15} /><span className="grow">Parties</span><button className="round-add" onClick={() => setAdding(true)} aria-label="Add party"><Icon name="plus" size={14} stroke={2.4} /></button></div>
-      {parties.length ? <div className="list">{parties.map((x, i) => (
+    <div className="panel" id="parties">
+      <div className="scard-h"><Icon name="people" size={15} /><span className="grow">Parties</span><button className="round-add" onClick={() => { setAdding(true); setEditing(null); }} aria-label="Add party"><Icon name="plus" size={14} stroke={2.4} /></button></div>
+      {parties.length ? <div className="list">{parties.map((x, i) => editing === i ? (
+        <div className="li tight party-editing" key={i}><PartyForm idp={'pe' + i} initial={x} onSave={(p) => update(i, p)} onCancel={() => setEditing(null)} /></div>
+      ) : (
         <div className="li tight" key={i}>
           <div className="grow" style={{ minWidth: 0 }}><div className="ellipsis"><b style={{ fontWeight: 600 }}>{x.name}</b>{x.company && <span className="dim"> · {x.company}</span>}</div><div className="sub-line">{x.role}{x.phone && ' · '}{x.phone && <a href={'tel:' + x.phone}>{x.phone}</a>}{x.email && ' · '}{x.email && <a href={'mailto:' + x.email}>{x.email}</a>}</div></div>
-          <button className="icon-btn xs" aria-label={'Remove ' + x.name} onClick={() => save({ parties: parties.filter((_, j) => j !== i) }, `Removed ${x.role.toLowerCase()}: ${x.name}`)}><Icon name="x" size={12} /></button>
+          <button className="icon-btn xs" id={'party-edit-' + i} aria-label={'Edit ' + x.name} title="Edit" onClick={() => { setEditing(i); setAdding(false); }}><Icon name="edit" size={12} /></button>
+          <button className="icon-btn xs" aria-label={'Remove ' + x.name} title="Remove" onClick={() => save({ parties: parties.filter((_, j) => j !== i) }, `Removed ${x.role.toLowerCase()}: ${x.name}`)}><Icon name="x" size={12} /></button>
         </div>
       ))}</div> : !adding && <div className="scard-empty">No parties yet — add escrow, lender and the other agent.</div>}
-      {adding && (
-        <div className="party-form">
-          <select id="pt-role" className="input sm" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{PARTY_ROLES.map((r) => <option key={r}>{r}</option>)}</select>
-          <input id="pt-name" className="input sm" placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />
-          <input id="pt-company" className="input sm" placeholder="Company" value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} />
-          <input id="pt-phone" className="input sm" placeholder="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-          <input id="pt-email" className="input sm" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          <ConfirmButtons onSave={add} onCancel={() => setAdding(false)} disabled={!f.name.trim()} />
-        </div>
-      )}
+      {adding && <PartyForm onSave={add} onCancel={() => setAdding(false)} />}
     </div>
   );
 }

@@ -1563,3 +1563,10 @@ table.grid th { padding-inline: 11px; }
 .esc-pick { display: flex; gap: 10px; align-items: center; padding: 6px 2px; font-weight: 400; cursor: pointer; font-size: 13.5px; min-width: 0; }
 .esc-body { font: inherit; font-size: 14px; line-height: 1.5; min-height: 260px; }
 @media (max-width: 640px) { .esc-quick { grid-template-columns: 1fr; } }
+.party-editing { display: block; padding: 0; }
+.party-editing .party-form { border-top: 0; background: var(--blue-wash); }
+.party-form .party-err { grid-column: 1 / -1; margin: 0; }
+.input.bad { border-color: var(--bad, #c62828); }
+.esc-party { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.esc-row .party-form { padding: 8px 0 0; border-top: 0; }
+.party-form input[type=email] { grid-column: 1 / -1; }

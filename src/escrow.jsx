@@ -5,6 +5,7 @@ import { useApp, contactOf } from './ctx.js';
 import { Icon, Modal, Field, ConfirmButtons } from './ui.jsx';
 import { fullName, primaryPhone, primaryEmail, stamp, phoneFmt } from './lib.js';
 import { useComm } from './comm.js';
+import { PartyForm, editParty } from './tx.jsx';
 import { TX_TYPES, ESCROW, ESCROW_MAX_BYTES, TITLE_ROLES, LENDER_ROLES, escrowDraft } from './txdata.js';
 
 const { useState } = React;
@@ -17,6 +18,7 @@ export function EscrowCard({ tx, docs, save }) {
   const cfg = ESCROW[tx.type];
   const [adding, setAdding] = useState(null); // 'title' | 'lender'
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(null); // party index
   if (!cfg || tx.status !== 'Open') return null;
   const parties = tx.parties || [];
   const titles = parties.filter((p) => TITLE_ROLES.includes(p.role) && p.email);
@@ -26,6 +28,17 @@ export function EscrowCard({ tx, docs, save }) {
   const docsReady = needDocs.every((d) => d.doc);
   const ready = titles.length > 0 && docsReady;
   const sent = tx.escrow;
+  // A party on the card, with a pencil to fix a typo in the name or email.
+  const partyLine = (p, roles) => {
+    const i = parties.indexOf(p);
+    if (editing === i) return <PartyForm key={i} idp={'esc-e' + i} initial={p} roles={roles} onSave={(n) => { if (editParty(tx, save, i, n)) toast('Saved'); setEditing(null); }} onCancel={() => setEditing(null)} />;
+    return (
+      <div className="esc-party" key={i}>
+        <div className="sub-line ellipsis grow">{p.name}{p.company ? ` · ${p.company}` : ''} · {p.email}</div>
+        <button className="icon-btn xs" id={'esc-edit-' + i} aria-label={'Edit ' + p.name} title="Edit" onClick={() => { setEditing(i); setAdding(null); }}><Icon name="edit" size={12} /></button>
+      </div>
+    );
+  };
   const addParty = (p, label) => { save({ parties: [...parties, p] }, `Added ${p.role.toLowerCase()}: ${p.name}`); setAdding(null); toast(label + ' added'); };
 
   const Row = ({ ok, label, children, soft }) => (
@@ -41,12 +54,12 @@ export function EscrowCard({ tx, docs, save }) {
       {sent && <div className="esc-sent">Sent {stamp(sent.at)} by {sent.by?.name || sent.by?.email} to {[...sent.to, ...(sent.cc || [])].join(', ')}, with {sent.docs.join(', ')}.</div>}
       <div className="esc-rows">
         <Row ok={titles.length > 0} label="Title / escrow">
-          {titles.length ? titles.map((p, i) => <div className="sub-line ellipsis" key={i}>{p.name}{p.company ? ` · ${p.company}` : ''} · {p.email}</div>)
+          {titles.length ? titles.map((p) => partyLine(p, TITLE_ROLES))
             : adding === 'title' ? <QuickParty roles={TITLE_ROLES} onSave={(p) => addParty(p, 'Title')} onCancel={() => setAdding(null)} />
             : <button className="linkish esc-add" id="esc-add-title" onClick={() => setAdding('title')}>Add title or escrow email</button>}
         </Row>
         <Row ok={lenders.length > 0 || cash} soft label="Lender">
-          {lenders.length ? lenders.map((p, i) => <div className="sub-line ellipsis" key={i}>{p.name}{p.company ? ` · ${p.company}` : ''} · {p.email}</div>)
+          {lenders.length ? lenders.map((p) => partyLine(p, LENDER_ROLES))
             : cash ? <div className="sub-line">Cash purchase, no lender</div>
             : adding === 'lender' ? <QuickParty roles={LENDER_ROLES} onSave={(p) => addParty(p, 'Lender')} onCancel={() => setAdding(null)} />
             : <div className="sub-line"><button className="linkish esc-add" id="esc-add-lender" onClick={() => setAdding('lender')}>Add lender email</button> <span className="dim">· optional</span></div>}
