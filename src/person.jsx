@@ -324,7 +324,7 @@ function History({ c }) {
                     <span className="dim hi-time">{time(a.at)}</span>
                   </div>
                   {a.subject && <div className="hi-subj">{a.subject}</div>}
-                  {a.type === 'email' && (a.dir === 'in' ? a.from : a.to) && <div className="hi-to">{a.dir === 'in' ? 'From' : 'To'}: {a.dir === 'in' ? a.from : a.to}{isEscrowEmail(a) && <span className="dim"> · not sent to {c.first || fullName(c)}</span>}</div>}
+                  {a.type === 'email' && (a.dir === 'in' ? a.from : a.to) && <div className="hi-to">{a.dir === 'in' ? 'From' : 'To'}: {a.dir === 'in' ? a.from : a.to}</div>}
                   <Clamp text={a.body} full={a.full} />
                   {a.recording && <audio className="vm-audio" controls preload="none" src={'/api/comm/recording/' + a.id}>Voicemail</audio>}
                   {a.attachments?.length > 0 && <div className="tl-att">{a.attachments.map((f, i) => <span key={i} className="att"><Icon name="note" size={12} />{f.name}</span>)}</div>}
@@ -345,15 +345,15 @@ export function Clamp({ text, full }) {
   const shown = all && full ? full : text;
   const long = String(shown || '').length > 420 || String(shown || '').split('\n').length > 6;
   return (
-    <div className={'hi-body' + (long && !open ? ' clamp' : '')}>
-      {shown}
+    <>
+      <div className={'hi-body' + (long && !open ? ' clamp' : '')}>{shown}</div>
       {(long || full) && (
-        <span className="more-row">
+        <div className="more-row">
           {long && <button className="linkish more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
           {full && <button className="linkish more" onClick={() => { setAll(!all); setOpen(true); }}>{all ? 'Hide earlier messages' : 'Show full email'}</button>}
-        </span>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
