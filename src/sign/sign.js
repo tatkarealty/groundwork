@@ -52,7 +52,8 @@ function message(icon, title, lines, extra, tone) {
     h('h1', {}, title), ...lines.filter(Boolean).map((l) => h('p', { className: 'muted' }, l)), extra || null),
   h('div', { className: 'secure' }, svg(LOCK, 13, 2), ' Secured by Groundwork e-sign')));
 }
-const download = () => h('a', { className: 'btn primary lg', href: API + '/download', id: 'download' }, 'Download signed copy');
+// The signed copy and, for newer signings, the Certificate of Completion as its own file.
+const download = (cert = true) => h('div', { className: 'dl-row' }, h('a', { className: 'btn primary lg', href: API + '/download', id: 'download' }, 'Download signed copy'), cert ? h('a', { className: 'btn lg', href: API + '/certificate', id: 'download-cert' }, 'Download certificate') : null);
 
 let info;
 async function start() {
@@ -62,7 +63,7 @@ async function start() {
   document.title = 'Sign: ' + info.name;
   if (info.status === 'voided') return message(X, 'This request was cancelled', [`${info.sender.name} cancelled this signing request.`, info.voidReason ? 'Reason: ' + info.voidReason : '']);
   if (info.status === 'declined') return message(X, 'This request was declined', ['Someone declined to sign, so this request is closed. The sender has been notified.']);
-  if (info.status === 'completed') return message(CHECK, 'Everyone has signed', [`${info.name} is complete. Download your copy and keep it for your records.`], download());
+  if (info.status === 'completed') return message(CHECK, 'Everyone has signed', [`${info.name} is complete. Download your copy and its Certificate of Completion and keep them for your records.`], download(!!info.cert));
   if (info.signer.status === 'signed') return message(CHECK, 'You’re done — thanks!', ['Your signature has been recorded. Once everyone signs, you’ll get an email with the completed copy, and you can download it from this same link.'], othersList(info.others));
   if (info.needsCode) return codeView();
   if (info.waitingFor) return message(CLOCK, 'It’s not your turn yet', [`${info.waitingFor.join(' and ')} need${info.waitingFor.length === 1 ? 's' : ''} to sign first.`, 'We’ll email you as soon as it’s your turn. You can close this page.'], null, 'blue');
@@ -200,7 +201,7 @@ async function signView() {
       const values = {};
       for (const f of info.fields) values[f.id] = f.type === 'signature' || f.type === 'initials' ? !!state.values[f.id] : state.values[f.id];
       const r = await api('/finish', { values, signature: state.sig, initials: state.init });
-      if (r.status === 'completed') message(CHECK, 'Everyone has signed', ['You were the last signer. Download your completed copy, which includes a Certificate of Completion. We’ve also emailed it to you.'], download());
+      if (r.status === 'completed') message(CHECK, 'Everyone has signed', ['You were the last signer. Download your completed copy and its Certificate of Completion. We’ve also emailed both to you.'], download());
       else message(CHECK, 'You’re done — thanks!', ['Your signature has been recorded. Once everyone signs, you’ll get an email with the completed copy.'], othersList(info.others));
     } catch (e) { alertBox(e.message); finish.disabled = false; finish.textContent = 'Finish'; }
   });

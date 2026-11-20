@@ -135,3 +135,4 @@ textarea.input { min-height: 80px; resize: vertical; }
 }
 .code-in { font-size: 26px; letter-spacing: 10px; text-align: center; max-width: 240px; margin: 6px auto 10px; display: block; font-weight: 700; }
 .card.center .btn.lg { min-width: 200px; }
+.dl-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }

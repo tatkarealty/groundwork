@@ -8,7 +8,7 @@ import { createHmac, createHash, randomBytes, randomInt, timingSafeEqual } from 
 import { PDFDocument } from 'pdf-lib';
 import { makeAccess } from './access.mjs';
 import { safeName } from './storage.mjs';
-import { stampPdf, azDate } from './esign-pdf.mjs';
+import { stampPdf, certificatePdf, azDate } from './esign-pdf.mjs';
 import { emailHtml, emailText } from './mail.mjs';
 import { FIELD_TYPES, MAX_SIGNERS, MAX_FIELDS } from '../../src/esigndata.js';
 import { TX_TYPES } from '../../src/txdata.js';
@@ -76,19 +76,23 @@ function release(e) {
 const ATTACH_MAX = 25 * 1024 * 1024;
 // Signed copies keep the original file name with "signed" added: contract.pdf -> contract - signed.pdf
 export const signedName = (env) => `${String(env.fileName || env.name || 'document').replace(/\.pdf$/i, '')} - signed.pdf`.replace(/[\\/:*?"<>|]+/g, '');
+// The certificate is its own file: contract.pdf -> contract - Certificate of Completion.pdf
+export const certName = (env) => `${String(env.fileName || env.name || 'document').replace(/\.pdf$/i, '')} - Certificate of Completion.pdf`.replace(/[\\/:*?"<>|]+/g, '');
 const pdfName = signedName;
-async function sendCompleted(mail, env, to, url, isSender, pdf) {
-  const attached = pdf && pdf.length <= ATTACH_MAX;
+const ATTACHED_LINE = 'The signed copy and its Certificate of Completion are attached as separate files.';
+async function sendCompleted(mail, env, to, url, isSender, pdf, cert) {
+  const attached = pdf && pdf.length + (cert?.length || 0) <= ATTACH_MAX;
   const c = {
     heading: 'Everyone has signed',
-    lines: [`${env.name} is complete.`, attached ? 'The signed copy is attached to this email, including the Certificate of Completion.' : '', isSender ? 'It has also been added to the transaction file and is waiting on broker review.' : url ? 'Keep it for your records. You can also download it any time with the button below.' : attached ? 'You’re receiving a copy for your records.' : `The file is too large to attach. Reply to this email to ask ${env.createdBy.name || 'the sender'} for a copy.`].filter(Boolean),
+    lines: [`${env.name} is complete.`, attached ? (cert ? ATTACHED_LINE : 'The signed copy is attached to this email.') : '', isSender ? 'It has also been added to the transaction file and is waiting on broker review.' : url ? 'Keep it for your records. You can also download it any time with the button below.' : attached ? 'You’re receiving a copy for your records.' : `The file is too large to attach. Reply to this email to ask ${env.createdBy.name || 'the sender'} for a copy.`].filter(Boolean),
     button: isSender ? 'Open in Groundwork' : 'Download signed copy', url,
     footer: 'The Certificate of Completion shows when and how each person signed.',
   };
   const msg = { to, subject: `Completed: ${env.name}`, html: emailHtml(c), text: emailText(c), replyTo: isSender ? undefined : env.createdBy.email };
-  if (attached && (await mail.send({ ...msg, attachments: [{ filename: pdfName(env), content: Buffer.from(pdf).toString('base64') }] }))) return true;
-  // If the attachment was refused, still send the email with the download button.
-  if (attached) { msg.html = msg.html.replace('The signed copy is attached to this email, including the Certificate of Completion.', ''); msg.text = msg.text.replace('The signed copy is attached to this email, including the Certificate of Completion.\n', ''); }
+  const files = [{ filename: pdfName(env), content: Buffer.from(pdf || []).toString('base64') }, ...(cert ? [{ filename: certName(env), content: Buffer.from(cert).toString('base64') }] : [])];
+  if (attached && (await mail.send({ ...msg, attachments: files }))) return true;
+  // If the attachments were refused, still send the email with the download button.
+  if (attached) { const line = cert ? ATTACHED_LINE : 'The signed copy is attached to this email.'; msg.html = msg.html.replace(line, ''); msg.text = msg.text.replace(line + '\n', ''); }
   return mail.send(msg);
 }
 
@@ -101,7 +105,7 @@ export async function fileSigned(db, env, txId, item, who = 'esign') {
   if (item !== 'other' && !def) throw new Fail(400, 'Pick a checklist item for this transaction.');
   const at = env.completedAt || nowIso();
   const by = { name: 'Groundwork e-sign', email: null };
-  const version = { path: env.finalPath, fileName: signedName(env), size: env.finalSize || null, type: 'application/pdf', at, by, signed: true, envId: env.id, sha256: env.finalHash };
+  const version = { path: env.finalPath, fileName: signedName(env), size: env.finalSize || null, type: 'application/pdf', at, by, signed: true, envId: env.id, sha256: env.finalHash, ...(env.cert ? { cert: env.cert } : {}) };
   const hist = { at, by, action: 'signed', note: `by ${env.signers.map((x) => x.name).join(', ')}` };
   const rows = await db.all();
   const existing = item === 'other' ? null : rows.find((x) => x.kind === 'docs' && x.data.txId === txId && x.data.item === item)?.data;
@@ -142,28 +146,38 @@ export async function maybeFinalize({ db, storage, mail, origin, secret, hooks }
     const by = { name: 'Groundwork e-sign', email: null };
     const names = env.signers.map((s) => s.name).join(', ');
     let filed = null;
-    const partFiles = [];
+    // 1) Split a multi-document request back into its documents.
+    const pieces = [];
     if (env.parts?.length) {
-      // Split the signed copy back into its documents; each gets the certificate pages at the end.
       const signedPdf = await PDFDocument.load(out);
-      const total = signedPdf.getPageCount();
-      const cert = [...Array(total - env.pageCount).keys()].map((i) => env.pageCount + i);
-      for (const [i, p] of env.parts.entries()) {
+      for (const p of env.parts) {
         const one = await PDFDocument.create();
-        const copied = await one.copyPages(signedPdf, [...[...Array(p.count).keys()].map((k) => p.start + k), ...cert]);
+        const copied = await one.copyPages(signedPdf, [...Array(p.count).keys()].map((k) => p.start + k));
         copied.forEach((pg) => one.addPage(pg));
         const b = await one.save();
         const pe = { ...env, name: p.name, fileName: p.fileName, completedAt, finalPath: `${p.txId && p.docId ? p.txId + '/' + p.docId : 'esign/' + env.id}/${rid('v')}-signed-${safeName(p.fileName).replace(/\.pdf$/i, '')}.pdf`, finalHash: sha256(b), finalSize: b.length };
         await storage.put(pe.finalPath, b, 'application/pdf');
+        pieces.push({ p, pe, b });
+      }
+    }
+    // 2) The Certificate of Completion, as its own file, listing the signed files it covers.
+    const certBytes = await certificatePdf({ env, images, completedAt, events, pageCount: env.pageCount || (await PDFDocument.load(out)).getPageCount(),
+      files: pieces.length ? [...pieces.map(({ pe }) => ({ name: signedName(pe), sha256: pe.finalHash })), { name: 'all documents in one file', sha256: finalHash }] : [{ name: signedName(env), sha256: finalHash }] });
+    const certFile = { path: finalPath.replace(/\/[^/]+$/, `/${rid('v')}-certificate-${safeName(env.fileName || env.name).replace(/\.pdf$/i, '')}.pdf`), fileName: certName(env), size: certBytes.length, sha256: sha256(certBytes) };
+    await storage.put(certFile.path, certBytes, 'application/pdf');
+    // 3) File the signed copies into their transactions, each linked to the certificate.
+    const partFiles = [];
+    if (pieces.length) {
+      for (const [i, { p, pe, b }] of pieces.entries()) {
         let f = null;
         if (p.docId) {
           f = await mutate(db, 'docs', p.docId, 'esign', (d) => ({
             ...d,
-            versions: [...d.versions, { path: pe.finalPath, fileName: signedName(pe), size: b.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: pe.finalHash, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
+            versions: [...d.versions, { path: pe.finalPath, fileName: signedName(pe), size: b.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: pe.finalHash, cert: certFile, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
             status: 'submitted', submittedAt: completedAt, review: null,
             history: [...d.history, { at: completedAt, by, action: 'signed', note: `by ${names}` }],
           })).catch((e) => { console.error('filing part failed', e); return null; });
-        } else if (p.fileTo?.txId) f = await fileSigned(db, pe, p.fileTo.txId, p.fileTo.item || 'other').catch((e) => { console.error('filing part failed', e); return null; });
+        } else if (p.fileTo?.txId) f = await fileSigned(db, { ...pe, cert: certFile }, p.fileTo.txId, p.fileTo.item || 'other').catch((e) => { console.error('filing part failed', e); return null; });
         partFiles.push({ i, path: pe.finalPath, fileName: signedName(pe), size: b.length, sha256: pe.finalHash, txId: f?.txId || null, docId: f?.id || null });
       }
       const first = partFiles.find((x) => x.docId);
@@ -172,24 +186,24 @@ export async function maybeFinalize({ db, storage, mail, origin, secret, hooks }
     } else if (env.docId) {
       await mutate(db, 'docs', env.docId, 'esign', (d) => ({
         ...d,
-        versions: [...d.versions, { path: finalPath, fileName: signedName(env), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
+        versions: [...d.versions, { path: finalPath, fileName: signedName(env), size: out.length, type: 'application/pdf', at: completedAt, by, signed: true, envId: env.id, sha256: finalHash, cert: certFile, prevStatus: d.status, prevReview: d.review || null, prevSubmittedAt: d.submittedAt || null }],
         status: 'submitted', submittedAt: completedAt, review: null,
         history: [...d.history, { at: completedAt, by, action: 'signed', note: `by ${names}` }],
       }));
     } else if (env.fileTo?.txId) {
       // Signed from the Signatures tab: drop it into the checklist item picked when it was sent.
-      filed = await fileSigned(db, { ...env, completedAt, finalPath, finalHash, finalSize: out.length }, env.fileTo.txId, env.fileTo.item || 'other').catch((e) => { console.error('filing failed', e); return null; });
+      filed = await fileSigned(db, { ...env, completedAt, finalPath, finalHash, finalSize: out.length, cert: certFile }, env.fileTo.txId, env.fileTo.item || 'other').catch((e) => { console.error('filing failed', e); return null; });
     }
-    const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, finalSize: out.length, events, ...(partFiles.length ? { parts: e.parts.map((p, i) => ({ ...p, signed: partFiles[i] })) } : {}), ...(filed ? { txId: filed.txId, docId: filed.id, filedAt: completedAt } : {}) }));
+    const done = await mutate(db, 'envelopes', envId, 'esign', (e) => ({ ...e, status: 'completed', completedAt, finalPath, finalHash, finalSize: out.length, cert: certFile, events, ...(partFiles.length ? { parts: e.parts.map((p, i) => ({ ...p, signed: partFiles[i] })) } : {}), ...(filed ? { txId: filed.txId, docId: filed.id, filedAt: completedAt } : {}) }));
     if (done.contactId) {
       const note = act0(done.contactId, `Signed by everyone: ${done.name}`);
       await db.upsert([{ kind: 'activities', id: note.id, data: note }], 'esign').catch(() => {});
     }
     if (mail) {
-      for (const s of done.signers) await sendCompleted(mail, done, s.email, `${origin}/sign/api/${signerToken(secret, done, s)}/download`, false, out).catch(() => {});
+      for (const s of done.signers) await sendCompleted(mail, done, s.email, `${origin}/sign/api/${signerToken(secret, done, s)}/download`, false, out, certBytes).catch(() => {});
       // People who only receive a copy get the signed PDF attached (no download link; it's their copy).
-      for (const c of done.ccs || []) await sendCompleted(mail, done, c.email, null, false, out).catch(() => {});
-      await sendCompleted(mail, done, done.createdBy.email, done.txId ? `${origin}/#tx-${done.txId}` : `${origin}/#signatures-${done.id}`, true, out).catch(() => {});
+      for (const c of done.ccs || []) await sendCompleted(mail, done, c.email, null, false, out, certBytes).catch(() => {});
+      await sendCompleted(mail, done, done.createdBy.email, done.txId ? `${origin}/#tx-${done.txId}` : `${origin}/#signatures-${done.id}`, true, out, certBytes).catch(() => {});
     }
     if (hooks) await hooks('signing.completed', { id: done.id, name: done.name, completedAt: done.completedAt, transactionId: done.txId || null, contactId: done.contactId || null, sender: { name: done.createdBy.name, email: done.createdBy.email }, signers: done.signers.map((s) => ({ name: s.name, email: s.email, role: s.role || null, signedAt: s.signedAt || null })) }).catch(() => {});
     return done;
@@ -221,6 +235,10 @@ export async function handleEsign(req, ctx) {
       return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store' } });
     }
     if (env.status !== 'completed') throw new Fail(400, 'Not signed yet.');
+    if (url.searchParams.get('which') === 'certificate') {
+      if (!env.cert) throw new Fail(404, 'This signed copy has the certificate on its last pages.');
+      return new Response(null, { status: 302, headers: { Location: await storage.downloadUrl(env.cert.path, env.cert.fileName), 'Cache-Control': 'no-store' } });
+    }
     const part = url.searchParams.get('part');
     if (part !== null && env.parts?.[Number(part)]?.signed) {
       const p = env.parts[Number(part)].signed;
@@ -568,6 +586,12 @@ export async function handleSign(req, ctx, token, action) {
     return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
   }
 
+  if (action === 'certificate' && req.method === 'GET') {
+    if (env0.status !== 'completed' || !env0.cert) return json({ error: 'There’s no separate certificate for this document.' }, 404);
+    const u = await storage.downloadUrl(env0.cert.path, env0.cert.fileName, 120);
+    return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  }
+
   // What the signer sees.
   if (action === 'info' && req.method === 'GET') {
     let env = env0;
@@ -582,7 +606,7 @@ export async function handleSign(req, ctx, token, action) {
       });
     }
     const s = env.signers.find((x) => x.id === s0.id);
-    const base = { status: env.status, name: env.name, sender: env.createdBy, signer: { name: s.name, email: s.email, status: s.status } };
+    const base = { status: env.status, name: env.name, sender: env.createdBy, signer: { name: s.name, email: s.email, status: s.status }, cert: !!env.cert };
     if (env.status === 'sent' && s.status === 'queued') return json({ ...base, waitingFor: env.signers.filter((x) => x.status !== 'signed' && (x.order || 1) === turnOf(env)).map((x) => x.name) });
     if (env.status === 'voided') return json({ ...base, voidReason: env.voidReason });
     if (env.status === 'declined' || env.status === 'completed' || s.status === 'signed') return json({ ...base, others: env.signers.filter((x) => x.id !== s.id).map((x) => ({ name: x.name, status: x.status })) });

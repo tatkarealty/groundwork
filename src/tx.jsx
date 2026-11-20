@@ -452,7 +452,7 @@ function ChecklistRow({ tx, item, doc, live, save }) {
         {item.hint && status === 'missing' && <div className="sub-line">{item.hint}</div>}
         {v && (
           <div className="sub-line">
-            {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a> · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
+            {v.signed && <span className="pill xs good" style={{ marginRight: 6 }}>E-signed</span>}<a href={`/api/docs/file?docId=${doc.id}`} target="_blank" rel="noopener">{v.fileName}</a>{v.cert && <> · <a className="cert-link" href={`/api/docs/file?docId=${doc.id}&cert=1`} target="_blank" rel="noopener">Certificate</a></>} · {kb(v.size)} · {v.by?.name || v.by?.email} · {stamp(v.at)}
             {canDelete && !delAsk && <button className="icon-btn xs rm-btn" aria-label={'Delete ' + v.fileName} title="Wrong file? Delete it before it's reviewed" onClick={() => setDelAsk(true)}><Icon name="trash" size={12} /></button>}
             {doc.versions.length > 1 && <> · <button className="linkish" onClick={() => setShowVersions(!showVersions)}>{doc.versions.length} versions</button></>}
           </div>
@@ -463,7 +463,7 @@ function ChecklistRow({ tx, item, doc, live, save }) {
             <div className="row" style={{ gap: 6, marginTop: 8 }}><button className="btn sm danger" id="del-file" onClick={delFile}>Delete file</button><button className="btn sm ghost" onClick={() => setDelAsk(false)}>Cancel</button></div>
           </div>
         )}
-        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a> <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
+        {showVersions && <div className="versions">{doc.versions.map((x, i) => <div key={i}><a href={`/api/docs/file?docId=${doc.id}&v=${i}`} target="_blank" rel="noopener">v{i + 1} · {x.fileName}</a>{x.cert && <> · <a href={`/api/docs/file?docId=${doc.id}&v=${i}&cert=1`} target="_blank" rel="noopener">Certificate</a></>} <span className="dim">· {stamp(x.at)}</span></div>).reverse()}</div>}
         {doc?.review && <div className={'review-note ' + doc.review.decision}><b>{doc.review.decision === 'approved' ? 'Approved' : 'Needs changes'}</b> by {doc.review.by?.name || doc.review.by?.email}{doc.review.by?.outside ? ' (outside review)' : ''} · {stamp(doc.review.at)}{doc.review.note && <div>{doc.review.note}</div>}</div>}
         {reviewing === 'rejected' && (
           <div className="col" style={{ gap: 6, marginTop: 8 }}>

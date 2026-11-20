@@ -1,5 +1,5 @@
-// Builds the finished signed PDF: stamps every field onto the original pages, adds an
-// envelope ID footer to each page, and appends a Certificate of Completion.
+// Builds the finished signed PDF (every field stamped onto the original pages, with an envelope
+// ID footer on each page) and, as its own file, the Certificate of Completion.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 const AZ = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Phoenix', dateStyle: 'medium', timeStyle: 'medium' });
@@ -75,7 +75,23 @@ export async function stampPdf({ bytes, env, images, completedAt, events }) {
     page.drawText(`Groundwork e-sign · Envelope ID: ${env.id}`, { x: box.x + 14, y: box.y + 5, size: 6, font, color: gray });
   }
 
-  // ---- Certificate of Completion ----
+  pdf.setTitle(win(env.name));
+  pdf.setSubject(`Electronically signed · Envelope ${env.id}`);
+  pdf.setProducer('Groundwork e-sign');
+  pdf.setCreator('Groundwork');
+  pdf.setModificationDate(new Date(completedAt));
+  return pdf.save({ useObjectStreams: false });
+}
+
+// The Certificate of Completion as a separate PDF. `files` are the signed files it covers,
+// with their SHA-256 fingerprints, so the certificate and the signed copy stay tied together.
+export async function certificatePdf({ env, images, completedAt, events, pageCount, files = [] }) {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const gray = rgb(0.45, 0.45, 0.45);
+  const emb = {};
+  for (const [k, b] of Object.entries(images)) emb[k] = await pdf.embedPng(b);
   let page, y;
   const M = 50, W = 612 - M * 2;
   const newPage = () => { page = pdf.addPage([612, 792]); y = 792 - M; };
@@ -102,8 +118,9 @@ export async function stampPdf({ bytes, env, images, completedAt, events }) {
   kv('Sent by', `${env.createdBy.name || ''} (${env.createdBy.email})`);
   kv('Sent', azTime(env.createdAt));
   kv('Completed', azTime(completedAt));
-  kv('Original pages', String(pages.length));
+  kv('Pages signed', String(pageCount));
   kv('Original file SHA-256', env.originalHash);
+  for (const f of files) kv(files.length > 1 ? `Signed file SHA-256 (${f.name})` : 'Signed file SHA-256', f.sha256);
   rule();
   text('Signers', { size: 12, f: bold, gap: 6 });
   for (const s of env.signers) {
@@ -131,12 +148,13 @@ export async function stampPdf({ bytes, env, images, completedAt, events }) {
   text('Event history', { size: 12, f: bold, gap: 6 });
   for (const e of events) text(`${azTime(e.at)} — ${e.text}${e.ip ? ` (IP ${e.ip})` : ''}`, { size: 8 });
   rule();
-  text('Each signer agreed to use electronic records and signatures before signing, as provided by the federal ESIGN Act (15 U.S.C. § 7001 et seq.) and the Arizona Electronic Transactions Act (A.R.S. § 44-7001 et seq.). Groundwork keeps the SHA-256 fingerprint of the original file and of this completed file; if this file is changed in any way, its fingerprint will no longer match the record in Groundwork.', { size: 8, color: gray });
+  text('Each signer agreed to use electronic records and signatures before signing, as provided by the federal ESIGN Act (15 U.S.C. § 7001 et seq.) and the Arizona Electronic Transactions Act (A.R.S. § 44-7001 et seq.). This certificate goes with the signed file listed above. Groundwork keeps the SHA-256 fingerprint of the original file and of each signed file; if a signed file is changed in any way, its fingerprint will no longer match the one on this certificate or the record in Groundwork.', { size: 8, color: gray });
 
-  pdf.setTitle(win(env.name));
-  pdf.setSubject(`Electronically signed · Envelope ${env.id}`);
+  pdf.setTitle(win(`Certificate of Completion: ${env.name}`));
+  pdf.setSubject(`Certificate of Completion · Envelope ${env.id}`);
   pdf.setProducer('Groundwork e-sign');
   pdf.setCreator('Groundwork');
+  pdf.setCreationDate(new Date(completedAt));
   pdf.setModificationDate(new Date(completedAt));
   return pdf.save({ useObjectStreams: false });
 }

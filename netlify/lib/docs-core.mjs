@@ -33,7 +33,10 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
     if (!doc || !access.allowedTx(doc.txId)) return json({ error: 'Not found.' }, 404);
     const v = doc.versions[Number(url.searchParams.get('v') ?? doc.versions.length - 1)] || doc.versions.at(-1);
     if (!v) return json({ error: 'No file.' }, 404);
-    const signed = await storage.downloadUrl(v.path, url.searchParams.get('download') ? v.fileName : null);
+    // ?cert=1 opens the Certificate of Completion that goes with an e-signed version.
+    const f = url.searchParams.get('cert') ? v.cert : v;
+    if (!f?.path) return json({ error: 'No certificate for this file.' }, 404);
+    const signed = await storage.downloadUrl(f.path, url.searchParams.get('download') ? f.fileName : null);
     return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'no-store' } });
   }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
@@ -119,8 +122,8 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
         return json({ error: 'Documents in this file have already been reviewed or signed, so only the broker can delete it.' }, 403);
     }
     const paths = new Set();
-    for (const d of docs) for (const v of d.versions) if (v.path) paths.add(v.path);
-    for (const e of envs) { if (e.finalPath) paths.add(e.finalPath); for (const x of e.signers || []) { if (x.sigPath) paths.add(x.sigPath); if (x.initPath) paths.add(x.initPath); } }
+    for (const d of docs) for (const v of d.versions) { if (v.path) paths.add(v.path); if (v.cert?.path) paths.add(v.cert.path); }
+    for (const e of envs) { if (e.finalPath) paths.add(e.finalPath); if (e.cert?.path) paths.add(e.cert.path); for (const x of e.signers || []) { if (x.sigPath) paths.add(x.sigPath); if (x.initPath) paths.add(x.initPath); } }
     const list = [...paths];
     for (let i = 0; i < list.length; i += 100) await storage.remove(list.slice(i, i + 100));
     const gone = [

@@ -195,6 +195,7 @@ function EnvTableRow({ e }) {
     { label: 'View details', onClick: () => go('signatures-' + e.id) },
     ...(e.status === 'completed' && !e.docId ? [e.noFile ? { label: 'Move back to Needs filing', onClick: () => run('nofile', 'no-file', { envId: e.id, value: false }, 'Back in Needs filing') } : { label: 'No filing needed', onClick: () => run('nofile', 'no-file', { envId: e.id, value: true }, 'Marked as not needing a transaction file') }] : []),
     ...(e.status === 'completed' ? [{ label: 'Download signed copy', onClick: () => window.open(`/api/esign/file?envId=${e.id}`, '_blank', 'noopener') }] : []),
+    ...(e.status === 'completed' && e.cert ? [{ label: 'Download certificate', onClick: () => window.open(`/api/esign/file?envId=${e.id}&which=certificate`, '_blank', 'noopener') }] : []),
     { label: 'View original', onClick: () => window.open(`/api/esign/file?envId=${e.id}&which=original`, '_blank', 'noopener') },
     ...(e.status === 'sent' && canEdit ? [{ label: 'Correct', onClick: () => open({ kind: 'esign', envId: e.id }) }, { label: 'Void', onClick: () => { go('signatures-' + e.id); setTimeout(() => document.getElementById('env-void')?.click(), 50); } }] : []),
   ];
@@ -254,6 +255,7 @@ function EnvDetailInner({ e, back }) {
           {e.status === 'sent' && allSigned && <button className="btn primary" disabled={!!busy} onClick={() => run('fin', 'finalize', { envId: e.id }, 'Signed copy ready')}>Finish signed copy</button>}
           {e.status === 'sent' && e.emailed && !allSigned && <button className="btn" disabled={!!busy} onClick={remindAll} id="env-remind"><Icon name="mail" size={14} />Remind</button>}
           {e.status === 'completed' && <a className="btn primary" href={`/api/esign/file?envId=${e.id}`} target="_blank" rel="noopener"><Icon name="eye" size={14} />Signed copy</a>}
+          {e.status === 'completed' && e.cert && <a className="btn" id="env-cert" href={`/api/esign/file?envId=${e.id}&which=certificate`} target="_blank" rel="noopener"><Icon name="check" size={14} />Certificate</a>}
           {e.status === 'sent' && canEdit && <button className="btn" id="env-correct" onClick={() => open({ kind: 'esign', envId: e.id })} title="Fix the document, recipients or fields and send a new request (this one is voided)"><Icon name="edit" size={14} />Correct</button>}
           {e.status === 'sent' && canEdit && !voiding && <button className="btn ghost" id="env-void" onClick={() => { setVoiding(true); setReason(''); }}>Void</button>}
         </div>
