@@ -40,6 +40,8 @@ export default async (req, context) => {
   if (!secret) return page(unavailablePage(), 503);
 
   const url = new URL(req.url);
+  // The iPhone app (mobile/) adds GroundworkApp/<n> to its user agent.
+  const inApp = /\bGroundworkApp\//.test(req.headers.get('user-agent') || '');
   if (url.pathname === '/robots.txt') return text(ROBOTS, 'text/plain; charset=utf-8');
   if (url.pathname === '/sitemap.xml') return text(SITEMAP, 'application/xml; charset=utf-8');
   // Public landing pages for search, the same for everyone.
@@ -64,6 +66,8 @@ export default async (req, context) => {
   if (!user) {
     const err = url.searchParams.get('error');
     if (url.pathname === '/login') return page(loginPage(err || (readCookie(req) ? 'expired' : null)), 200, NOINDEX);
+    // The app has no marketing home page: signed-out people go straight to sign-in.
+    if (url.pathname === '/' && inApp) return to('/login' + (err ? '?error=' + encodeURIComponent(err) : ''));
     if (url.pathname === '/' && !err && !readCookie(req)) return page(homePage({ billing: !!Netlify.env.get('STRIPE_SECRET_KEY') }), 200, { 'Cache-Control': 'public, max-age=0, must-revalidate', 'X-Robots-Tag': 'all' });
     if (url.pathname === '/' && err) return to('/login?error=' + encodeURIComponent(err));
     if (url.pathname === '/' ) return page(loginPage('expired'), 401);
@@ -74,7 +78,7 @@ export default async (req, context) => {
   if (user.org && user.org !== 'main') {
     const org = ((await store.get('orgs', { type: 'json' })) || {})[user.org];
     if (!org || org.status !== 'active') return page(blockedPage(user, org?.status === 'suspended' ? 'suspended' : 'deleted', { billing: org?.pausedFor === 'billing' }), 403);
-    if (org.trial && !org.billing?.subscription && Date.now() > Date.parse(org.trial.endsAt) && !user.mustChange) return page(trialEndedPage(user, org, !!Netlify.env.get('STRIPE_SECRET_KEY')), 402);
+    if (org.trial && !org.billing?.subscription && Date.now() > Date.parse(org.trial.endsAt) && !user.mustChange) return page(trialEndedPage(user, org, !!Netlify.env.get('STRIPE_SECRET_KEY'), inApp), 402);
   }
   if (user.mustChange) return page(setPasswordPage(user, url.searchParams.get('pwerror')), 200);
 

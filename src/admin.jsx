@@ -4,7 +4,7 @@ import { Logins } from './account.jsx';
 import { ApiKeys, Webhooks } from './apikeys.jsx';
 import { EmailAdmin } from './email.jsx';
 import { Billing } from './billing.jsx';
-import { STAGES, SOURCES, TASK_TYPES, PIPELINES, TIMEFRAMES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
+import { isNativeApp, STAGES, SOURCES, TASK_TYPES, PIPELINES, TIMEFRAMES, uid, iso, parseCSV, toCSV, fullName, primaryPhone, primaryEmail, num, dateInput } from './lib.js';
 
 const { useState } = React;
 const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['email', 'Email'], ['flow', 'Lead Flow'], ['api', 'API & webhooks'], ['templates', 'Templates'], ['stages', 'Stages & Pipelines'], ['import', 'Import / Export']];
@@ -12,7 +12,8 @@ const TABS = [['logins', 'Users & teams'], ['plans', 'Action Plans'], ['email', 
 export function Admin({ tab }) {
   const { account } = useApp();
   // Team leads only manage their team; the local demo (no sign-in) keeps a simple agents list.
-  const billed = account?.role === 'owner' && account.company && account.company.id !== 'main';
+  // No billing inside the iPhone app: Apple doesn't allow outside payment screens there.
+  const billed = account?.role === 'owner' && account.company && account.company.id !== 'main' && !isNativeApp();
   const tabs = account?.role === 'lead' ? [['logins', 'My team']] : account ? (billed ? [...TABS, ['billing', 'Billing']] : TABS) : [...TABS.slice(1), ['team', 'Team']];
   const t = tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   return (
