@@ -20,6 +20,7 @@ import { PersonModal, DealModal, TaskModal, ApptModal } from './modals.jsx';
 import { Platform } from './platform.jsx';
 import { Capture } from './capture.jsx';
 import { AccountMenu, PasswordModal, useAccount } from './account.jsx';
+import { MobileShell, useMobile, setFullSite, MOBILE_TITLES } from './mobile.jsx';
 
 const { useState, useEffect, useReducer, useMemo } = React;
 
@@ -35,13 +36,15 @@ export function App() {
   const [modal, setModal] = useState(null);
   const [toastMsg, setToast] = useState(null);
   const route = useHash();
+  const mobile = useMobile();
   const auth = useAccount();
   const account = auth.account;
   const sync = useSync(s, dispatch, auth);
   // Browser storage is only for the offline preview; on the live site the database is the copy.
   useEffect(() => { if (sync.mode === 'local') saveState(s); }, [s, sync.mode]);
   useEffect(() => { if (sync.mode === 'synced') clearSaved(); }, [sync.mode]);
-  useEffect(() => { window.scrollTo(0, 0); }, [route.split('-')[0]]);
+  useEffect(() => { window.scrollTo(0, 0); }, [mobile ? route : route.split('-')[0]]);
+  useEffect(() => { document.documentElement.classList.toggle('m-on', mobile); }, [mobile]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToast(null), 2400); return () => clearTimeout(t); }, [toastMsg]);
 
   const sides = account?.sides || ['res', 'com'];
@@ -82,6 +85,28 @@ export function App() {
     <a href={'#' + id} className={navKey === id ? 'on' : ''}><Icon name={icon} />{label}{badge ? <span className="badge">{badge}</span> : null}</a>
   );
   const me = s.users.find((u) => u.id === s.me);
+  const modals = (<>
+      {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
+      {(modal?.kind === 'esign' || modal?.kind === 'esign-new') && (() => {
+        const from = modal.envId ? (s.envelopes || []).find((x) => x.id === modal.envId) : null;
+        if (modal.envId && !from) return null;
+        return <SendForSignature txId={modal.txId} docId={modal.docId} draft={modal.draft} from={from} contactId={modal.contactId} fileTo={modal.fileTo} onClose={() => setModal(null)} />;
+      })()}
+      {modal?.kind === 'tx' && <TxModal deal={modal.deal} contactId={modal.contactId} onClose={() => setModal(null)} />}
+      {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
+      {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}
+      {modal?.kind === 'appt' && <ApptModal appt={modal.appt} contactId={modal.contactId} date={modal.date} onClose={() => setModal(null)} />}
+      {modal?.kind === 'password' && <PasswordModal onClose={() => setModal(null)} />}
+      {modal?.kind === 'call' && <CallMode ids={modal.ids} onClose={() => setModal(null)} />}
+      {modal?.kind === 'blast' && <BlastModal ids={modal.ids} onClose={() => setModal(null)} />}
+  </>);
+  if (mobile) return (
+    <Ctx.Provider value={ctx}>
+      <MobileShell base={base} arg={arg} desktopScreen={screen} title={MOBILE_TITLES[base] || 'Groundwork'} />
+      {modals}
+      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+    </Ctx.Provider>
+  );
   return (
     <Ctx.Provider value={ctx}>
       <header className="top">
@@ -128,22 +153,18 @@ export function App() {
         <DbBanner sync={sync} />
         {['local', 'synced', 'empty'].includes(sync.mode) ? screen : sync.mode === 'error' ? null : <div className="loading-screen">Loading your data…</div>}
       </main>
-      {modal?.kind === 'person' && <PersonModal edit={modal.contact} onClose={() => setModal(null)} />}
-      {(modal?.kind === 'esign' || modal?.kind === 'esign-new') && (() => {
-        const from = modal.envId ? (s.envelopes || []).find((x) => x.id === modal.envId) : null;
-        if (modal.envId && !from) return null;
-        return <SendForSignature txId={modal.txId} docId={modal.docId} draft={modal.draft} from={from} contactId={modal.contactId} fileTo={modal.fileTo} onClose={() => setModal(null)} />;
-      })()}
-      {modal?.kind === 'tx' && <TxModal deal={modal.deal} contactId={modal.contactId} onClose={() => setModal(null)} />}
-      {modal?.kind === 'deal' && <DealModal deal={modal.deal} contactId={modal.contactId} pipeline={modal.pipeline} onClose={() => setModal(null)} />}
-      {modal?.kind === 'task' && <TaskModal task={modal.task} contactId={modal.contactId} onClose={() => setModal(null)} />}
-      {modal?.kind === 'appt' && <ApptModal appt={modal.appt} contactId={modal.contactId} date={modal.date} onClose={() => setModal(null)} />}
-      {modal?.kind === 'password' && <PasswordModal onClose={() => setModal(null)} />}
-      {modal?.kind === 'call' && <CallMode ids={modal.ids} onClose={() => setModal(null)} />}
-      {modal?.kind === 'blast' && <BlastModal ids={modal.ids} onClose={() => setModal(null)} />}
+      {modals}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      <PhoneLayoutButton />
     </Ctx.Provider>
   );
+}
+
+// On a phone where someone switched to the full layout, a way back.
+function PhoneLayoutButton() {
+  const [show, setShow] = useState(false);
+  useEffect(() => { const q = matchMedia('(max-width: 700px)'); const f = () => setShow(q.matches); f(); q.addEventListener?.('change', f); return () => q.removeEventListener?.('change', f); }, []);
+  return show ? <button className="m-back-phone" onClick={() => setFullSite(false)}>Phone layout</button> : null;
 }
 
 // Remember where you were in each workspace, so switching back lands in the same place.
