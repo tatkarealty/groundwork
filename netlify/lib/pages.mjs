@@ -114,12 +114,9 @@ export function blockedPage(user, why, { billing = false } = {}) {
 }
 
 // A no-card free trial has run out. The owner can add a card right here; data is untouched.
-// inApp: the iPhone app, where Apple doesn't allow an outside payment screen, so the card is added on the web.
-export function trialEndedPage(user, org, cardsOn, inApp = false) {
+export function trialEndedPage(user, org, cardsOn) {
   const owner = user.role === 'owner';
-  if (inApp && owner && cardsOn) cardsOn = false;
-  const body = inApp && owner ? 'Sign in to groundhq.app in a web browser to add a card. Your leads, files and settings are saved exactly as you left them.'
-    : !owner ? 'Your company’s free trial has ended. Ask your company’s owner to add a card, and everything picks up right where you left off.'
+  const body = !owner ? 'Your company’s free trial has ended. Ask your company’s owner to add a card, and everything picks up right where you left off.'
     : cardsOn ? 'Add a card to keep going. Your leads, files and settings are saved exactly as you left them.'
     : 'Reply to your welcome email and we’ll get you set up to keep going. Your leads, files and settings are saved exactly as you left them.';
   return shell('Trial ended', `<div class="card"><h1>Your free trial has ended</h1><p class="sub">${esc(body)}</p>

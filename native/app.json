@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Groundwork",
+    "slug": "groundwork",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "groundwork",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "app.groundhq.groundwork",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Groundwork uses the camera so you can photograph documents for a transaction file.",
+        "NSPhotoLibraryUsageDescription": "Groundwork opens your photos so you can attach them to a transaction file."
+      }
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0b0d10",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false,
+      "reactCompiler": true
+    }
+  }
+}

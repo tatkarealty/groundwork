@@ -1,6 +1,4 @@
 export const DAY = 864e5;
-// True inside the Groundwork iPhone app (the Capacitor shell in mobile/).
-export const isNativeApp = () => !!(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.());
 export const iso = (t) => new Date(t).toISOString();
 export const daysAgo = (n) => iso(Date.now() - n * DAY);
 export const daysFrom = (n) => iso(Date.now() + n * DAY);
