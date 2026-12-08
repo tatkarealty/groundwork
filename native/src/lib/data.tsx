@@ -6,13 +6,14 @@ import { AppState } from 'react-native';
 import { reducer } from '@shared/store.js';
 import { emptyState, makeSeed } from '@shared/seed.js';
 import { fromRecords, diff } from '@shared/records.js';
+import { demoState } from './demo';
 import { api, me, signIn as apiSignIn, signOut as apiSignOut, commStatus, ApiError, type Account, type CommStatus } from './api';
 
 const POLL_MS = 30000;
 type Mode = 'checking' | 'signed-out' | 'loading' | 'ready' | 'error' | 'demo';
 type Ctx = {
   s: any; dispatch: (a: any) => void; account: Account | null; mode: Mode; error: string; saving: 'saved' | 'saving' | 'error';
-  comm: CommStatus; signIn: (email: string, pw: string) => Promise<void>; signOut: () => Promise<void>; refresh: () => Promise<void>; demo: () => void;
+  comm: CommStatus; external: string[]; signIn: (email: string, pw: string) => Promise<void>; signOut: () => Promise<void>; refresh: () => Promise<void>; refreshComm: () => Promise<void>; demo: () => void;
   toast: (msg: string) => void; toastMsg: string | null;
 };
 const DataCtx = createContext<Ctx | null>(null);
@@ -27,6 +28,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState<'saved' | 'saving' | 'error'>('saved');
   const [comm, setComm] = useState<CommStatus>(null);
+  const [external, setExternal] = useState<string[]>([]);
   const [toastMsg, setToast] = useState<string | null>(null);
   const base = useRef<any>(null);
   const queue = useRef({ up: new Map<string, any>(), del: new Map<string, any>() });
@@ -43,7 +45,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const load = useCallback(async (initial: boolean) => {
     if (!initial && (pending() || sending.current)) return;
     try {
-      const d = await api<{ records: any[] }>('/api/data');
+      const d = await api<{ records: any[]; external?: string[] }>('/api/data');
+      setExternal((x) => (JSON.stringify(x) === JSON.stringify(d.external || []) ? x : d.external || []));
       if (!initial && (pending() || sending.current)) return;
       let next = reducer(initial ? emptyState() : sRef.current, { type: 'remote/load', data: fromRecords(d.records || []) });
       base.current = next;
@@ -111,12 +114,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   }, [mode, load, flush]);
 
   const value: Ctx = {
-    s, dispatch, account, mode, error, saving, comm, toastMsg, toast: setToast,
+    s, dispatch, account, mode, error, saving, comm, external, toastMsg, toast: setToast,
     signIn: async (email, pw) => { const a = await apiSignIn(email, pw); await start(a); },
-    signOut: async () => { await flush(); await apiSignOut(); lostSession(); },
+    signOut: async () => { if (mode === 'demo') { lostSession(); return; } await flush(); await apiSignOut(); lostSession(); },
     refresh: () => load(false),
+    refreshComm: async () => { setComm(await commStatus()); },
     // Sample data, nothing saved: for trying the app without an account (development builds only).
-    demo: () => { base.current = null; dispatch({ type: 'replace', state: makeSeed() }); setAccount(null); setMode('demo'); },
+    demo: () => { base.current = null; const seed = demoState(); dispatch({ type: 'replace', state: seed }); const u = seed.users.find((x: any) => x.id === seed.me); setAccount({ email: u?.email || 'demo@groundhq.app', name: u?.name || 'Demo', role: 'owner' }); setMode('demo'); },
   };
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;
 }

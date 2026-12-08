@@ -230,22 +230,25 @@ export async function handleEsign(req, ctx) {
 
   if (req.method === 'GET' && route === 'file') {
     const env = loadEnv(url.searchParams.get('envId'));
+    // ?json=1 hands back the signed link instead of redirecting (the iPhone app opens it itself).
+    const asJson = !!url.searchParams.get('json');
+    const redirect = (u) => (asJson ? json({ url: u }) : new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store' } }));
     if (url.searchParams.get('which') === 'original') {
       const u = await storage.downloadUrl(env.originalPath, env.fileName || env.name + '.pdf');
-      return new Response(null, { status: 302, headers: { Location: u, 'Cache-Control': 'no-store' } });
+      return redirect(u);
     }
     if (env.status !== 'completed') throw new Fail(400, 'Not signed yet.');
     if (url.searchParams.get('which') === 'certificate') {
       if (!env.cert) throw new Fail(404, 'This signed copy has the certificate on its last pages.');
-      return new Response(null, { status: 302, headers: { Location: await storage.downloadUrl(env.cert.path, env.cert.fileName), 'Cache-Control': 'no-store' } });
+      return redirect(await storage.downloadUrl(env.cert.path, env.cert.fileName));
     }
     const part = url.searchParams.get('part');
     if (part !== null && env.parts?.[Number(part)]?.signed) {
       const p = env.parts[Number(part)].signed;
-      return new Response(null, { status: 302, headers: { Location: await storage.downloadUrl(p.path, p.fileName), 'Cache-Control': 'no-store' } });
+      return redirect(await storage.downloadUrl(p.path, p.fileName));
     }
     const signed = await storage.downloadUrl(env.finalPath, signedName(env));
-    return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'no-store' } });
+    return redirect(signed);
   }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);
   const { data } = await readBody(req);

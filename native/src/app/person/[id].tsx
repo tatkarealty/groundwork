@@ -3,12 +3,13 @@ import { ActionSheetIOS, Alert, Linking, Platform, Pressable, ScrollView, StyleS
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useData } from '@/lib/data';
-import { userName } from '@shared/ctx.js';
-import { STAGES, fullName, phoneFmt, primaryPhone, primaryEmail, ago, dayDiff } from '@shared/lib.js';
+import { userName, allDeals } from '@shared/ctx.js';
+import { STAGES, money, fullName, phoneFmt, primaryPhone, primaryEmail, ago, dayDiff } from '@shared/lib.js';
 import { Avatar, C, Card, Empty, Icon, SectionTitle, Segmented, StagePill, stageColors } from '@/components/ui';
 import { Timeline } from '@/components/timeline';
 import { TaskRow, ApptRow } from '@/components/rows';
 import { callPerson } from '@/lib/actions';
+import { Row } from '@/components/list';
 import { BASE } from '@/lib/api';
 
 export default function Person() {
@@ -88,9 +89,17 @@ function Details({ c }: { c: any }) {
     (c.priceMin || c.priceMax) && { icon: 'money', label: 'Price', v: [c.priceMin, c.priceMax].filter(Boolean).map((n: number) => '$' + Math.round(n).toLocaleString('en-US')).join(' – ') },
     c.lender && { icon: 'deal', label: 'Lender', v: c.lender },
   ].filter(Boolean) as any[];
+  const deals = allDeals(s, { commercial: true }).filter((d: any) => d.contactId === c.id);
+  const txs = (s.transactions || []).filter((t: any) => t.contactId === c.id && !deals.some((d: any) => d.txId === t.id));
   return (
     <>
-      <View style={{ height: 14 }} />
+      <SectionTitle right={<Pressable onPress={() => router.push({ pathname: '/deal', params: { contactId: c.id } })} hitSlop={8}><Text style={{ color: C.blue, fontSize: 14.5 }}>Add deal</Text></Pressable>}>Deals</SectionTitle>
+      <Card>
+        {deals.length || txs.length ? <>
+          {deals.map((d: any, i: number) => <Row key={d.id} first={i === 0} left={<Icon name={d.txId ? 'folder' : 'deal'} size={17} color={C.blue} />} title={d.name} sub={`${d.stage}${d.price ? ' · ' + money(d.price) : ''}`} chevron onPress={() => (d.virtual ? router.push(`/tx/${d.txId}`) : router.push({ pathname: '/deal', params: { id: d.id } }))} />)}
+          {txs.map((t: any, i: number) => <Row key={t.id} first={!deals.length && i === 0} left={<Icon name="folder" size={17} color={C.blue} />} title={t.name} sub={'Transaction · ' + t.status} chevron onPress={() => router.push(`/tx/${t.id}`)} />)}
+        </> : <Text style={{ padding: 14, color: C.dim }}>No deals yet.</Text>}
+      </Card>
       <Card>
         {rows.map((r, i) => (
           <Pressable key={i} onPress={() => r.url && Linking.openURL(r.url)} onLongPress={() => r.copy && copy(r.copy)} style={({ pressed }) => [st.det, i > 0 && st.detSep, pressed && r.url && { backgroundColor: '#f4f5f7' }]}>

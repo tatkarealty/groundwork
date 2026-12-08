@@ -52,7 +52,8 @@ export async function signOut() {
 }
 
 // Calls, texts and email through Groundwork (Twilio + the agent's mailbox).
-export type CommStatus = { email?: boolean; emailFrom?: string; text?: boolean; textNumber?: string; voice?: boolean; phone?: { number?: string; cell?: string } } | null;
+export type Mailbox = { provider: 'microsoft' | 'google'; address: string; connectedAt?: string; lastSyncAt?: string; error?: string };
+export type CommStatus = { email?: boolean; emailFrom?: string; mailbox?: Mailbox | null; providers?: string[]; text?: boolean; textNumber?: string; voice?: boolean; phone?: { number?: string; cell?: string } } | null;
 export const commStatus = () => api<CommStatus>('/api/comm/status').catch(() => null);
 export async function sendComm(kind: 'text' | 'email' | 'call', body: Record<string, unknown>) {
   const d = await api<any>('/api/comm/' + kind, body);

@@ -37,6 +37,8 @@ export async function handleDocs(req, { me, db, storage, json, readBody, authUse
     const f = url.searchParams.get('cert') ? v.cert : v;
     if (!f?.path) return json({ error: 'No certificate for this file.' }, 404);
     const signed = await storage.downloadUrl(f.path, url.searchParams.get('download') ? f.fileName : null);
+    // ?json=1: the iPhone app asks for the short-lived link and opens it itself.
+    if (url.searchParams.get('json')) return json({ url: signed, fileName: f.fileName, type: f.type || null });
     return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'no-store' } });
   }
   if (req.method !== 'POST') return json({ error: 'Not found.' }, 404);

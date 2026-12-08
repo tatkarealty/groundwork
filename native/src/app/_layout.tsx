@@ -49,6 +49,17 @@ function Gate() {
           <Stack.Screen name="log-call" options={{ presentation: 'modal', title: 'Log call' }} />
           <Stack.Screen name="new-person" options={{ presentation: 'modal', title: 'New person' }} />
           <Stack.Screen name="task" options={{ presentation: 'modal', title: 'Task' }} />
+          <Stack.Screen name="transactions" options={{ title: 'Transactions', headerLargeTitle: true }} />
+          <Stack.Screen name="tx/[id]" options={{ title: '' }} />
+          <Stack.Screen name="doc" options={{ presentation: 'modal', title: 'Document' }} />
+          <Stack.Screen name="tx-date" options={{ presentation: 'modal', title: 'Date' }} />
+          <Stack.Screen name="dashboard" options={{ title: 'Dashboard', headerLargeTitle: true }} />
+          <Stack.Screen name="deals" options={{ title: 'Deals', headerLargeTitle: true }} />
+          <Stack.Screen name="deal" options={{ presentation: 'modal', title: 'Deal' }} />
+          <Stack.Screen name="signings" options={{ title: 'Signings', headerLargeTitle: true }} />
+          <Stack.Screen name="signing/[id]" options={{ title: '' }} />
+          <Stack.Screen name="reporting" options={{ title: 'Reporting', headerLargeTitle: true }} />
+          <Stack.Screen name="settings" options={{ title: 'Email & phone', headerLargeTitle: true }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />

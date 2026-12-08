@@ -20,7 +20,8 @@ const ICONS: Record<string, [string, string]> = {
   safari: ['safari', 'open_in_browser'], up: ['arrow.up', 'arrow_upward'], lead: ['sparkles', 'auto_awesome'], money: ['dollarsign.circle', 'paid'],
   stage: ['flag', 'flag'], appt: ['calendar.badge.clock', 'event'], deal: ['briefcase', 'work'], plan: ['list.bullet.rectangle', 'list_alt'],
   folder: ['folder', 'folder'], chart: ['chart.bar', 'bar_chart'], gear: ['gearshape', 'settings'], dash: ['square.grid.2x2', 'dashboard'], sign: ['signature', 'draw'],
-  x: ['xmark', 'close'],
+  x: ['xmark', 'close'], camera: ['camera.fill', 'photo_camera'], photo: ['photo.on.rectangle', 'image'], doc: ['doc.text', 'description'],
+  bell: ['bell', 'notifications'], trend: ['chart.line.uptrend.xyaxis', 'trending_up'], link: ['link', 'link'], key: ['key', 'key'],
 };
 export const sf = (k: string) => (ICONS[k] || ICONS.note)[0];
 
